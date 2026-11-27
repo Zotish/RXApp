@@ -16,11 +16,14 @@ dist-ssr
 # Environment secrets — never commit
 .env*
 server/.env*
+!.env.example
+!server/.env.example
 
 # SQLite database files
 server/*.db
 server/*.db-shm
 server/*.db-wal
+*.db-journal
 
 # Editor directories and files
 .vscode/*

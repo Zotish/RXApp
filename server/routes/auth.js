@@ -4,219 +4,168 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import { v4 as uuidv4 } from 'uuid';
-import db from '../db.js';
+import db, { findUserIdByEmail, transaction } from '../db.js';
 import { generateToken, authenticate } from '../middleware/auth.js';
+import { rateLimit } from '../middleware/security.js';
+import * as v from '../utils/validate.js';
 
 const router = Router();
 
-// POST /api/auth/register
-router.post('/register', (req, res) => {
+const BCRYPT_ROUNDS = 10;
+// Used so a login for an unknown email costs the same as a wrong password.
+const DUMMY_HASH = bcrypt.hashSync('veda-timing-equaliser', BCRYPT_ROUNDS);
+
+const PROFILE_COLUMNS = 'id, email, name, phone, avatar, role, language, subscription_plan, subscription_expiry, age_group, created_at';
+const selectProfile = db.prepare(`SELECT ${PROFILE_COLUMNS} FROM users WHERE id = ?`);
+
+export const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  keyGenerator: (req) => `${req.ip}:${String(req.body?.email || '').toLowerCase().trim()}`,
+  message: 'Too many attempts. Please wait a few minutes and try again.',
+});
+
+function track(eventType, userId) {
   try {
-    const { email, password, name, phone, language } = req.body;
+    db.prepare('INSERT INTO analytics (event_type, user_id) VALUES (?, ?)').run(eventType, userId);
+  } catch { /* analytics must never break auth */ }
+}
 
-    if (!email || !password || !name) {
-      return res.status(400).json({ error: 'Email, password, and name are required' });
-    }
+// POST /api/auth/register
+router.post('/register', authLimiter, async (req, res) => {
+  const body = req.body || {};
+  const email = v.email(body.email);
+  const password = v.password(body.password);
+  const name = v.requiredString(body.name, 'Name', { max: 80 });
+  const phone = v.phone(body.phone) ?? null;
+  const language = v.LANGUAGES.includes(body.language) ? body.language : 'en';
+  const ageGroup = v.AGE_GROUPS.includes(body.age_group) ? body.age_group : null;
 
-    const existing = db.prepare('SELECT id FROM users WHERE email = ?').get(email);
-    if (existing) {
-      return res.status(409).json({ error: 'Email already registered' });
-    }
-
-    const id = uuidv4();
-    const hashedPassword = bcrypt.hashSync(password, 10);
-
-    db.prepare(`
-      INSERT INTO users (id, email, password, name, phone, language)
-      VALUES (?, ?, ?, ?, ?, ?)
-    `).run(id, email, hashedPassword, name, phone || null, language || 'en');
-
-    const user = db.prepare('SELECT id, email, name, role, language, subscription_plan, age_group FROM users WHERE id = ?').get(id);
-    const token = generateToken(user);
-
-    // Track analytics
-    db.prepare('INSERT INTO analytics (event_type, event_data, user_id) VALUES (?, ?, ?)').run(
-      'user_registered', JSON.stringify({ email }), id
-    );
-
-    res.status(201).json({ user, token });
-  } catch (err) {
-    console.error('Registration error:', err);
-    res.status(500).json({ error: 'Internal server error' });
+  if (findUserIdByEmail(email)) {
+    throw v.conflict('An account with this email already exists');
   }
+
+  const id = uuidv4();
+  const hashed = await bcrypt.hash(password, BCRYPT_ROUNDS);
+  try {
+    db.prepare(`
+      INSERT INTO users (id, email, password, name, phone, language, age_group)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `).run(id, email, hashed, name, phone, language, ageGroup);
+  } catch (err) {
+    if (String(err.message).includes('UNIQUE')) throw v.conflict('An account with this email already exists');
+    throw err;
+  }
+
+  const user = selectProfile.get(id);
+  track('user_registered', id);
+  res.status(201).json({ user, token: generateToken({ ...user, token_version: 0 }) });
 });
 
 // POST /api/auth/login
-router.post('/login', (req, res) => {
-  try {
-    const { email, password } = req.body;
-
-    if (!email || !password) {
-      return res.status(400).json({ error: 'Email and password are required' });
-    }
-
-    const user = db.prepare('SELECT * FROM users WHERE email = ?').get(email);
-    if (!user) {
-      return res.status(401).json({ error: 'Invalid email or password' });
-    }
-
-    const isValid = bcrypt.compareSync(password, user.password);
-    if (!isValid) {
-      return res.status(401).json({ error: 'Invalid email or password' });
-    }
-
-    const safeUser = { ...user };
-    delete safeUser.password;
-    const token = generateToken(safeUser);
-
-    // Track analytics
-    db.prepare('INSERT INTO analytics (event_type, event_data, user_id) VALUES (?, ?, ?)').run(
-      'user_login', JSON.stringify({ email }), user.id
-    );
-
-    res.json({ user: safeUser, token });
-  } catch (err) {
-    console.error('Login error:', err);
-    res.status(500).json({ error: 'Internal server error' });
+router.post('/login', authLimiter, async (req, res) => {
+  const body = req.body || {};
+  if (typeof body.email !== 'string' || typeof body.password !== 'string' || !body.email.trim() || !body.password) {
+    throw v.badRequest('Email and password are required');
   }
+  const email = body.email.trim().toLowerCase();
+
+  const userId = findUserIdByEmail(email);
+  const record = userId ? db.prepare('SELECT id, password, token_version FROM users WHERE id = ?').get(userId) : undefined;
+  const valid = await bcrypt.compare(body.password, record?.password || DUMMY_HASH);
+  if (!record || !valid) {
+    return res.status(401).json({ error: 'Incorrect email or password' });
+  }
+
+  const user = selectProfile.get(record.id);
+  track('user_login', record.id);
+  res.json({ user, token: generateToken({ ...user, token_version: record.token_version }) });
 });
 
 // GET /api/auth/me
 router.get('/me', authenticate, (req, res) => {
-  try {
-    const user = db.prepare('SELECT id, email, name, phone, avatar, role, language, subscription_plan, subscription_expiry, age_group, two_factor_phone, two_factor_totp, created_at FROM users WHERE id = ?').get(req.user.id);
-    if (!user) return res.status(404).json({ error: 'User not found' });
-    res.json({ user });
-  } catch {
-    res.status(500).json({ error: 'Internal server error' });
-  }
+  const user = selectProfile.get(req.user.id);
+  if (!user) throw v.notFound('User not found');
+  res.json({ user });
 });
 
-// PUT /api/auth/profile
+// PUT /api/auth/profile  (partial update: only supplied fields change)
 router.put('/profile', authenticate, (req, res) => {
-  try {
-    const { name, phone, language, email, avatar } = req.body;
+  const body = req.body || {};
+  const updates = {};
 
-    if (email && email.trim() !== '') {
-      const existing = db.prepare('SELECT id FROM users WHERE email = ? AND id != ?').get(email.trim(), req.user.id);
-      if (existing) {
-        return res.status(409).json({ error: 'This email is already in use by another account' });
-      }
-    }
+  if (body.name !== undefined) updates.name = v.requiredString(body.name, 'Name', { max: 80 });
+  if (body.email !== undefined) updates.email = v.email(body.email);
+  if (body.phone !== undefined) updates.phone = v.phone(body.phone);
+  if (body.language !== undefined) updates.language = v.oneOf(body.language, v.LANGUAGES, 'Language');
+  if (body.avatar !== undefined) updates.avatar = v.avatar(body.avatar);
 
-    db.prepare(`
-      UPDATE users SET 
-        name = COALESCE(?, name), 
-        phone = COALESCE(?, phone), 
-        language = COALESCE(?, language),
-        email = COALESCE(?, email),
-        avatar = CASE WHEN ? = '__REMOVE__' THEN NULL WHEN ? IS NOT NULL THEN ? ELSE avatar END,
-        updated_at = datetime('now')
-      WHERE id = ?
-    `).run(
-      name || null,
-      phone || null,
-      language || null,
-      email ? email.trim() : null,
-      avatar || null,
-      avatar || null,
-      avatar || null,
-      req.user.id
-    );
-
-    const user = db.prepare('SELECT id, email, name, phone, avatar, role, language, subscription_plan, subscription_expiry, age_group, two_factor_phone, two_factor_totp, created_at FROM users WHERE id = ?').get(req.user.id);
-    res.json({ user, message: 'Profile updated successfully' });
-  } catch (err) {
-    res.status(500).json({ error: err.message || 'Internal server error' });
+  if (updates.email) {
+    if (findUserIdByEmail(updates.email, req.user.id)) throw v.conflict('This email is already used by another account');
   }
+
+  const fields = Object.keys(updates);
+  if (fields.length > 0) {
+    const assignments = fields.map((f) => `${f} = ?`).join(', ');
+    db.prepare(`UPDATE users SET ${assignments}, updated_at = datetime('now') WHERE id = ?`)
+      .run(...fields.map((f) => updates[f]), req.user.id);
+  }
+
+  res.json({ user: selectProfile.get(req.user.id), message: 'Profile updated' });
 });
 
 // PUT /api/auth/password
-router.put('/password', authenticate, (req, res) => {
-  try {
-    const { currentPassword, newPassword } = req.body;
-    if (!currentPassword || !newPassword) {
-      return res.status(400).json({ error: 'Current password and new password are required' });
-    }
-    if (newPassword.length < 6) {
-      return res.status(400).json({ error: 'New password must be at least 6 characters' });
-    }
-
-    const user = db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id);
-    if (!user) return res.status(404).json({ error: 'User not found' });
-
-    const isValid = bcrypt.compareSync(currentPassword, user.password);
-    if (!isValid) {
-      return res.status(401).json({ error: 'Current password is incorrect' });
-    }
-
-    const hashed = bcrypt.hashSync(newPassword, 10);
-    db.prepare('UPDATE users SET password = ?, updated_at = datetime(\'now\') WHERE id = ?').run(hashed, req.user.id);
-
-    res.json({ success: true, message: 'Password changed successfully' });
-  } catch (err) {
-    res.status(500).json({ error: err.message || 'Internal server error' });
+router.put('/password', authenticate, authLimiter, async (req, res) => {
+  const body = req.body || {};
+  if (typeof body.currentPassword !== 'string' || !body.currentPassword) {
+    throw v.badRequest('Current password is required');
   }
-});
+  const newPassword = v.password(body.newPassword, 'New password');
 
-// PUT /api/auth/plan
-router.put('/plan', authenticate, (req, res) => {
-  try {
-    const { plan } = req.body;
-    const validPlans = ['free', 'basic', 'premium'];
-    if (!validPlans.includes(plan)) {
-      return res.status(400).json({ error: 'Invalid subscription plan' });
-    }
-
-    const expiry = plan === 'free' ? null : new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
-
-    db.prepare(`
-      UPDATE users SET subscription_plan = ?, subscription_expiry = ?, updated_at = datetime('now')
-      WHERE id = ?
-    `).run(plan, expiry, req.user.id);
-
-    const user = db.prepare('SELECT id, email, name, phone, avatar, role, language, subscription_plan, subscription_expiry, age_group, two_factor_phone, two_factor_totp, created_at FROM users WHERE id = ?').get(req.user.id);
-    res.json({ user, message: `Subscription plan updated to ${plan}` });
-  } catch (err) {
-    res.status(500).json({ error: err.message || 'Internal server error' });
+  const record = db.prepare('SELECT password, token_version FROM users WHERE id = ?').get(req.user.id);
+  if (!record) throw v.notFound('User not found');
+  if (!(await bcrypt.compare(body.currentPassword, record.password))) {
+    return res.status(400).json({ error: 'Current password is incorrect' });
   }
-});
 
-// POST /api/auth/2fa
-router.post('/2fa', authenticate, (req, res) => {
-  try {
-    const { type, enabled } = req.body; // type: 'phone' | 'totp'
-    if (type === 'phone') {
-      db.prepare('UPDATE users SET two_factor_phone = ?, updated_at = datetime(\'now\') WHERE id = ?')
-        .run(enabled ? 1 : 0, req.user.id);
-    } else if (type === 'totp') {
-      db.prepare('UPDATE users SET two_factor_totp = ?, updated_at = datetime(\'now\') WHERE id = ?')
-        .run(enabled ? 1 : 0, req.user.id);
-    } else {
-      return res.status(400).json({ error: 'Invalid 2FA type' });
-    }
+  const hashed = await bcrypt.hash(newPassword, BCRYPT_ROUNDS);
+  const nextVersion = (record.token_version || 0) + 1;
+  db.prepare(`UPDATE users SET password = ?, token_version = ?, updated_at = datetime('now') WHERE id = ?`)
+    .run(hashed, nextVersion, req.user.id);
 
-    const user = db.prepare('SELECT id, email, name, phone, avatar, role, language, subscription_plan, subscription_expiry, age_group, two_factor_phone, two_factor_totp, created_at FROM users WHERE id = ?').get(req.user.id);
-    res.json({ user, message: `${type === 'totp' ? 'Google Authenticator' : 'Mobile SMS'} 2FA ${enabled ? 'enabled' : 'disabled'}` });
-  } catch (err) {
-    res.status(500).json({ error: err.message || 'Internal server error' });
-  }
+  // Other devices are signed out; this one gets a fresh token.
+  const user = selectProfile.get(req.user.id);
+  res.json({ message: 'Password changed', token: generateToken({ ...user, token_version: nextVersion }) });
 });
 
 // PUT /api/auth/age-group
 router.put('/age-group', authenticate, (req, res) => {
-  try {
-    const { age_group } = req.body;
-    const valid = ['infant', 'child_s', 'child', 'teen', 'adult'];
-    if (!valid.includes(age_group)) {
-      return res.status(400).json({ error: 'Invalid age group' });
-    }
-    db.prepare(`UPDATE users SET age_group = ?, updated_at = datetime('now') WHERE id = ?`).run(age_group, req.user.id);
-    const user = db.prepare('SELECT id, email, name, phone, role, language, subscription_plan, age_group FROM users WHERE id = ?').get(req.user.id);
-    res.json({ user });
-  } catch {
-    res.status(500).json({ error: 'Internal server error' });
+  const ageGroup = v.oneOf(req.body?.age_group, v.AGE_GROUPS, 'Age group');
+  db.prepare(`UPDATE users SET age_group = ?, updated_at = datetime('now') WHERE id = ?`).run(ageGroup, req.user.id);
+  res.json({ user: selectProfile.get(req.user.id) });
+});
+
+// DELETE /api/auth/account — permanently removes the account and personal health data.
+router.delete('/account', authenticate, async (req, res) => {
+  const body = req.body || {};
+  const record = db.prepare('SELECT password, role FROM users WHERE id = ?').get(req.user.id);
+  if (!record) throw v.notFound('User not found');
+  if (typeof body.password !== 'string' || !(await bcrypt.compare(body.password, record.password))) {
+    return res.status(400).json({ error: 'Password is incorrect' });
   }
+  if (record.role === 'admin') {
+    const admins = db.prepare("SELECT COUNT(*) AS n FROM users WHERE role = 'admin'").get().n;
+    if (admins <= 1) throw v.badRequest('The last admin account cannot be deleted');
+  }
+
+  transaction(() => {
+    db.prepare('DELETE FROM symptom_history WHERE user_id = ?').run(req.user.id);
+    db.prepare('DELETE FROM consultations WHERE user_id = ?').run(req.user.id);
+    db.prepare('UPDATE analytics SET user_id = NULL WHERE user_id = ?').run(req.user.id);
+    db.prepare('UPDATE doctors SET user_id = NULL, is_active = 0 WHERE user_id = ?').run(req.user.id);
+    db.prepare('DELETE FROM users WHERE id = ?').run(req.user.id);
+  });
+  res.json({ message: 'Account deleted' });
 });
 
 export default router;

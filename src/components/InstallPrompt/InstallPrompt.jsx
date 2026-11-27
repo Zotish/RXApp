@@ -1,92 +1,116 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Download, X, Smartphone, Share, PlusSquare, WifiOff, CheckCircle2, RefreshCw } from 'lucide-react';
 import './InstallPrompt.css';
 
+const SNOOZE_KEY = 'veda_pwa_dismissed_at';
+const SNOOZE_MS = 14 * 24 * 60 * 60 * 1000;
+
+function detectStandalone() {
+  return window.matchMedia('(display-mode: standalone)').matches
+    || window.navigator.standalone === true
+    || document.referrer.includes('android-app://');
+}
+
+function detectIOS() {
+  const ua = window.navigator.userAgent.toLowerCase();
+  return /iphone|ipad|ipod/.test(ua) || (ua.includes('macintosh') && navigator.maxTouchPoints > 1);
+}
+
+function isSnoozed() {
+  try {
+    const at = Number(localStorage.getItem(SNOOZE_KEY));
+    return Number.isFinite(at) && Date.now() - at < SNOOZE_MS;
+  } catch {
+    return false;
+  }
+}
+
 export default function InstallPrompt({ language = 'en' }) {
   const [deferredPrompt, setDeferredPrompt] = useState(null);
-  const [isStandalone, setIsStandalone] = useState(false);
-  const [isIOS, setIsIOS] = useState(false);
+  const [isStandalone, setIsStandalone] = useState(detectStandalone);
+  const [isIOS] = useState(detectIOS);
   const [showBanner, setShowBanner] = useState(false);
   const [showIOSGuide, setShowIOSGuide] = useState(false);
-  const [isOffline, setIsOffline] = useState(!navigator.onLine);
+  const [isOffline, setIsOffline] = useState(typeof navigator !== 'undefined' && navigator.onLine === false);
   const [justCameOnline, setJustCameOnline] = useState(false);
   const [hasUpdate, setHasUpdate] = useState(false);
+  const [hint, setHint] = useState('');
+  const promptRef = useRef(null);
 
   const isBn = language === 'bn';
+  // Keep the latest language available to the long-lived listeners below.
+  const isBnRef = useRef(isBn);
+  useEffect(() => { isBnRef.current = isBn; }, [isBn]);
 
   useEffect(() => {
-    // Check if already installed in standalone mode
-    const standaloneMode =
-      window.matchMedia('(display-mode: standalone)').matches ||
-      window.navigator.standalone === true ||
-      document.referrer.includes('android-app://');
+    const standaloneMode = detectStandalone();
+    const iOSDevice = detectIOS();
 
-    setIsStandalone(standaloneMode);
+    let bannerTimer;
+    let hintTimer;
+    const onlineTimer = { id: null };
 
-    // Detect iOS device (iPhone/iPad/iPod)
-    const userAgent = window.navigator.userAgent.toLowerCase();
-    const iOSDevice = /iphone|ipad|ipod/.test(userAgent) && !window.MSStream;
-    setIsIOS(iOSDevice);
-
-    // Capture beforeinstallprompt for Android / Chrome / Edge / Desktop
     const handleBeforeInstallPrompt = (e) => {
       e.preventDefault();
+      promptRef.current = e;
       setDeferredPrompt(e);
-      // If user hasn't dismissed the banner in this session, show it after a brief delay
-      const dismissed = sessionStorage.getItem('veda_pwa_dismissed');
-      if (!dismissed && !standaloneMode) {
-        setTimeout(() => setShowBanner(true), 2500);
+      if (!standaloneMode && !isSnoozed()) {
+        bannerTimer = setTimeout(() => setShowBanner(true), 4000);
       }
     };
 
-    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
-
-    // App installed event
     const handleAppInstalled = () => {
       setIsStandalone(true);
       setShowBanner(false);
+      promptRef.current = null;
       setDeferredPrompt(null);
-      sessionStorage.setItem('veda_pwa_dismissed', 'true');
     };
-    window.addEventListener('appinstalled', handleAppInstalled);
 
-    // Listen for manual trigger from settings or navbar
-    const handleManualTrigger = () => {
-      if (deferredPrompt) {
-        deferredPrompt.prompt();
-        deferredPrompt.userChoice.then((choiceResult) => {
-          if (choiceResult.outcome === 'accepted') {
-            setDeferredPrompt(null);
-            setShowBanner(false);
-          }
-        });
-      } else if (iOSDevice && !standaloneMode) {
-        setShowIOSGuide(true);
-      } else {
-        setShowBanner(true);
+    const handleManualTrigger = async () => {
+      const promptEvent = promptRef.current;
+      if (promptEvent) {
+        promptEvent.prompt();
+        const choice = await promptEvent.userChoice.catch(() => null);
+        if (choice?.outcome === 'accepted') {
+          promptRef.current = null;
+          setDeferredPrompt(null);
+          setShowBanner(false);
+        }
+        return;
       }
+      if (iOSDevice && !standaloneMode) {
+        setShowIOSGuide(true);
+        return;
+      }
+      setHint(standaloneMode
+        ? (isBnRef.current ? 'Veda ইতিমধ্যে ইনস্টল করা আছে।' : 'Veda is already installed on this device.')
+        : (isBnRef.current
+          ? 'ব্রাউজারের মেনু থেকে "Install app" বা "Add to Home screen" বেছে নিন।'
+          : 'Open your browser menu and choose “Install app” or “Add to Home screen”.'));
+      clearTimeout(hintTimer);
+      hintTimer = setTimeout(() => setHint(''), 5000);
     };
-    window.addEventListener('veda-trigger-install', handleManualTrigger);
 
-    // Online / Offline tracking
     const handleOnline = () => {
       setIsOffline(false);
       setJustCameOnline(true);
-      setTimeout(() => setJustCameOnline(false), 3500);
+      clearTimeout(onlineTimer.id);
+      onlineTimer.id = setTimeout(() => setJustCameOnline(false), 3500);
     };
-    const handleOffline = () => {
-      setIsOffline(true);
-    };
+    const handleOffline = () => setIsOffline(true);
+    const handleUpdate = () => setHasUpdate(true);
+
+    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+    window.addEventListener('appinstalled', handleAppInstalled);
+    window.addEventListener('veda-trigger-install', handleManualTrigger);
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
-
-    // SW update available event
-    const handleUpdate = () => {
-      setHasUpdate(true);
-    };
     window.addEventListener('veda-sw-update-available', handleUpdate);
 
     return () => {
+      clearTimeout(bannerTimer);
+      clearTimeout(hintTimer);
+      clearTimeout(onlineTimer.id);
       window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
       window.removeEventListener('appinstalled', handleAppInstalled);
       window.removeEventListener('veda-trigger-install', handleManualTrigger);
@@ -94,24 +118,13 @@ export default function InstallPrompt({ language = 'en' }) {
       window.removeEventListener('offline', handleOffline);
       window.removeEventListener('veda-sw-update-available', handleUpdate);
     };
-  }, [deferredPrompt]);
+  }, []);
 
-  const handleInstallClick = async () => {
-    if (deferredPrompt) {
-      deferredPrompt.prompt();
-      const choiceResult = await deferredPrompt.userChoice;
-      if (choiceResult.outcome === 'accepted') {
-        setShowBanner(false);
-        setDeferredPrompt(null);
-      }
-    } else if (isIOS) {
-      setShowIOSGuide(true);
-    }
-  };
+  const handleInstallClick = () => window.dispatchEvent(new CustomEvent('veda-trigger-install'));
 
   const handleDismiss = () => {
     setShowBanner(false);
-    sessionStorage.setItem('veda_pwa_dismissed', 'true');
+    try { localStorage.setItem(SNOOZE_KEY, String(Date.now())); } catch { /* ignore */ }
   };
 
   const reloadApp = () => {
@@ -119,7 +132,7 @@ export default function InstallPrompt({ language = 'en' }) {
   };
 
   // If already standalone and no network/update alerts, return null
-  if (isStandalone && !isOffline && !justCameOnline && !hasUpdate) {
+  if (isStandalone && !isOffline && !justCameOnline && !hasUpdate && !hint) {
     return null;
   }
 
@@ -132,7 +145,7 @@ export default function InstallPrompt({ language = 'en' }) {
           <span>
             {isBn
               ? 'আপনি অফলাইনে আছেন। পূর্বের ফার্স্ট এইড ও লক্ষণ গাইড কাজ করছে।'
-              : 'You are offline. First aid guides & cached health tools are still available.'}
+              : 'You are offline. First aid and saved guides still work.'}
           </span>
         </div>
       )}
@@ -159,6 +172,13 @@ export default function InstallPrompt({ language = 'en' }) {
         </div>
       )}
 
+      {hint && (
+        <div className="toast" role="status">
+          <span>{hint}</span>
+          <button type="button" onClick={() => setHint('')} aria-label={isBn ? 'বন্ধ করুন' : 'Dismiss'}>×</button>
+        </div>
+      )}
+
       {/* ── Install Floating Banner (Desktop & Mobile) ── */}
       {showBanner && !isStandalone && (deferredPrompt || isIOS) && (
         <aside className="pwa-install-banner" aria-label="Install App Prompt">
@@ -172,22 +192,22 @@ export default function InstallPrompt({ language = 'en' }) {
             <div className="pwa-banner-copy">
               <div className="pwa-banner-tag">{isBn ? 'অফিসিয়াল অ্যাপ' : 'Official App'}</div>
               <h4 className="pwa-banner-title">
-                {isBn ? 'Veda – Home Doctor অ্যাপ ইনস্টল করুন' : 'Install Veda – Home Doctor'}
+                {isBn ? 'Veda অ্যাপ ইনস্টল করুন' : 'Install the Veda app'}
               </h4>
               <p className="pwa-banner-desc">
                 {isBn
-                  ? 'দ্রুত অ্যাক্সেস, অফলাইন ফার্স্ট এইড এবং ওষুধের রিমাইন্ডারের জন্য ইনস্টল করুন।'
-                  : 'Fast 1-tap access, offline first aid guides & timely medicine reminders.'}
+                  ? 'এক ট্যাপে খুলুন, অফলাইনেও প্রাথমিক চিকিৎসার গাইড দেখুন।'
+                  : 'Open it in one tap and use first aid guides offline.'}
               </p>
             </div>
           </div>
           <div className="pwa-banner-actions">
             <button className="pwa-banner-btn-secondary" onClick={handleDismiss}>
-              {isBn ? 'পরে' : 'Maybe Later'}
+              {isBn ? 'এখন না' : 'Not now'}
             </button>
             <button className="pwa-banner-btn-primary" onClick={handleInstallClick}>
               <Download size={16} />
-              <span>{isBn ? 'ইনস্টল করুন' : 'Install App'}</span>
+              <span>{isBn ? 'ইনস্টল' : 'Install'}</span>
             </button>
           </div>
         </aside>

@@ -1,70 +1,51 @@
-import fetch from 'node-fetch';
+/* =============================================
+   VEDA - Machine translation for admin-created content
+   Uses the free MyMemory API. Failures never block saving: the
+   original English text is kept and the admin can edit it later.
+   ============================================= */
+import config from '../config.js';
 
 const SUPPORTED_LANGUAGES = ['bn'];
+const REQUEST_TIMEOUT_MS = 4000;
+// Total budget per save, so an admin request always finishes well inside the app's 15 s client timeout.
+const TOTAL_BUDGET_MS = 8000;
+const DELAY_BETWEEN_REQUESTS_MS = 300; // free tier is rate limited
+const MAX_TEXT_LENGTH = 450; // MyMemory rejects queries over 500 bytes
 
-/**
- * Translates text to a target language using MyMemory API (Free, Non-Google)
- * @param {string} text - The text to translate
- * @param {string} targetLang - The target language code
- * @returns {Promise<string>} - Translated text
- */
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
 export async function translateText(text, targetLang) {
-  if (!text) return '';
+  if (!text || !config.translationEnabled) return text || '';
+  if (text.length > MAX_TEXT_LENGTH) return text;
   try {
     const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=en|${targetLang}`;
-    const response = await fetch(url);
+    const response = await fetch(url, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+    if (!response.ok) return text;
     const data = await response.json();
-    
-    if (data && data.responseData && data.responseData.translatedText) {
-      return data.responseData.translatedText;
-    }
-    return text;
+    return data?.responseData?.translatedText || text;
   } catch (error) {
-    console.error(`Translation error for ${targetLang}:`, error);
-    return text; // Fallback to original text on failure
+    console.warn(`[veda] Translation to ${targetLang} failed:`, error.message);
+    return text;
   }
 }
 
 /**
- * Translates a single string into all supported languages.
- * @param {string} text - English text
- * @returns {Promise<Object>} - Object with language codes as keys
- */
-export async function translateToAll(text) {
-  if (!text) return {};
-  
-  const translations = {};
-  
-  // To avoid rate limiting, we do this sequentially or in small batches
-  for (const lang of SUPPORTED_LANGUAGES) {
-    translations[lang] = await translateText(text, lang);
-    // Add a small delay to respect MyMemory API rate limits (1 request/sec for free tier)
-    await new Promise(resolve => setTimeout(resolve, 500));
-  }
-  
-  return translations;
-}
-
-/**
- * Translates an object containing multiple text fields into all supported languages.
- * Example: translateObject({ title: "Hello", desc: "World" })
- * Returns: { bn: { title: "হ্যালো", desc: "বিশ্ব" }, hi: { ... } }
+ * Translate every string field of `obj` into each supported language.
+ * Returns e.g. { bn: { title: '…', desc: '…' } }.
  */
 export async function translateObject(obj) {
-  const translations = {};
-  
-  for (const lang of SUPPORTED_LANGUAGES) {
-    translations[lang] = {};
-  }
+  const translations = Object.fromEntries(SUPPORTED_LANGUAGES.map((lang) => [lang, {}]));
+  if (!config.translationEnabled) return translations;
 
+  const deadline = Date.now() + TOTAL_BUDGET_MS;
   for (const [key, text] of Object.entries(obj)) {
     if (!text || typeof text !== 'string') continue;
-    
     for (const lang of SUPPORTED_LANGUAGES) {
+      // Out of time: keep the English text; admins can edit translations later.
+      if (Date.now() + REQUEST_TIMEOUT_MS > deadline) return translations;
       translations[lang][key] = await translateText(text, lang);
-      await new Promise(resolve => setTimeout(resolve, 300));
+      await sleep(DELAY_BETWEEN_REQUESTS_MS);
     }
   }
-  
   return translations;
 }

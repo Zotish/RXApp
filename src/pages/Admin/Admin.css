@@ -346,3 +346,42 @@
     grid-template-columns: repeat(2, 1fr);
   }
 }
+
+/* Production polish */
+.admin-page-error { margin-bottom: 16px; }
+.admin-modal .modal-head { margin-bottom: 14px; }
+.admin-modal .modal-head h3 { margin: 0; display: block; font-size: 1.1rem; }
+.admin-modal .notice { margin-bottom: 12px; }
+.admin-modal-actions { margin-top: 16px; }
+
+.admin-inline-select {
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--color-text-primary);
+  font-size: .82rem;
+}
+
+.severity-badge,
+.firstaid-card-urgency {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--color-bg-secondary);
+  color: var(--color-text-secondary);
+  font-size: .72rem;
+  font-weight: 700;
+  text-transform: capitalize;
+}
+
+.admin-page .loader-spinner {
+  width: 28px;
+  height: 28px;
+  margin: 140px auto;
+  border: 3px solid var(--color-border);
+  border-top-color: var(--color-accent-primary);
+  border-radius: 50%;
+  animation: spin .8s linear infinite;
+}

@@ -1,7 +1,6 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
 import { Routes, Route, useLocation, Navigate } from 'react-router-dom';
-import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowUp } from 'lucide-react';
+import { MotionConfig } from 'framer-motion';
 
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { VoiceProvider } from './context/VoiceContext';
@@ -9,36 +8,41 @@ import VoiceAssistant from './components/VoiceAssistant/VoiceAssistant';
 import Navbar from './components/Navbar/Navbar';
 import BottomNav from './components/BottomNav/BottomNav';
 import InstallPrompt from './components/InstallPrompt/InstallPrompt';
+import ErrorBoundary from './components/ErrorBoundary/ErrorBoundary';
 import Home from './pages/Home/Home';
-import SymptomChecker from './pages/SymptomChecker/SymptomChecker';
-import FirstAid from './pages/FirstAid/FirstAid';
-import BodyMap from './pages/BodyMap/BodyMap';
-import About from './pages/About/About';
-import Teleconsultation from './pages/Teleconsultation/Teleconsultation';
-import AuthPage from './pages/Auth/AuthPage';
-import AdminPanel from './pages/Admin/AdminPanel';
-import Dashboard from './pages/Dashboard/Dashboard';
-import Settings from './pages/Settings/Settings';
-import Nearby from './pages/Nearby/Nearby';
 
 import './App.css';
 import './redesign.css';
 
-// ── Global medicine reminder checker — fires every 60s ──
+// Secondary pages are loaded on demand to keep the first load small.
+const SymptomChecker = lazy(() => import('./pages/SymptomChecker/SymptomChecker'));
+const FirstAid = lazy(() => import('./pages/FirstAid/FirstAid'));
+const BodyMap = lazy(() => import('./pages/BodyMap/BodyMap'));
+const About = lazy(() => import('./pages/About/About'));
+const Teleconsultation = lazy(() => import('./pages/Teleconsultation/Teleconsultation'));
+const AuthPage = lazy(() => import('./pages/Auth/AuthPage'));
+const AdminPanel = lazy(() => import('./pages/Admin/AdminPanel'));
+const Dashboard = lazy(() => import('./pages/Dashboard/Dashboard'));
+const Settings = lazy(() => import('./pages/Settings/Settings'));
+const Nearby = lazy(() => import('./pages/Nearby/Nearby'));
+
+const notificationsSupported = () => typeof window !== 'undefined' && 'Notification' in window;
+
+// ── Medicine reminders saved on this device — checked once a minute ──
 function ReminderChecker() {
   useEffect(() => {
+    if (!notificationsSupported()) return undefined;
     const check = () => {
       if (Notification.permission !== 'granted') return;
       try {
         const reminders = JSON.parse(localStorage.getItem('veda_reminders') || '[]');
-        const now     = new Date();
+        const now = new Date();
         const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-        reminders.filter(r => r.active).forEach(r => {
+        reminders.filter((r) => r.active && Array.isArray(r.times)).forEach((r) => {
           if (r.times.includes(timeStr)) {
-            new Notification('💊 Veda Medicine Reminder', {
-              body:  `Time to take: ${r.medicine}${r.condition ? ` — ${r.condition}` : ''}`,
-              icon:  '/veda-icon.svg',
-              badge: '/veda-icon.svg',
+            new Notification('Veda medicine reminder', {
+              body: `Time to take: ${r.medicine}${r.condition ? ` — ${r.condition}` : ''}`,
+              icon: '/veda-icon.svg',
             });
           }
         });
@@ -51,7 +55,7 @@ function ReminderChecker() {
   return null;
 }
 
-// Syncs app language from logged-in user's profile on initial login
+// Syncs the app language from the signed-in user's profile once per login.
 function LanguageSync({ setLanguage }) {
   const { user } = useAuth();
   const syncedUserId = useRef(null);
@@ -63,62 +67,71 @@ function LanguageSync({ setLanguage }) {
     } else if (!user) {
       syncedUserId.current = null;
     }
-  }, [user?.id, user?.language, setLanguage]);
+  }, [user, setLanguage]);
 
   return null;
 }
 
+function PageFallback() {
+  return (
+    <div className="page-loading" role="status" aria-live="polite">
+      <span className="page-loading-spinner" aria-hidden="true" />
+      <span className="sr-only">Loading…</span>
+    </div>
+  );
+}
+
+function readLanguage() {
+  try { return localStorage.getItem('veda_language') === 'bn' ? 'bn' : 'en'; } catch { return 'en'; }
+}
+
 export default function App() {
-  const [language, setLanguageState] = useState(() => localStorage.getItem('veda_language') || 'en');
+  const [language, setLanguageState] = useState(readLanguage);
   const setLanguage = useCallback((lang) => {
     const next = lang === 'bn' ? 'bn' : 'en';
-    localStorage.setItem('veda_language', next);
+    try { localStorage.setItem('veda_language', next); } catch { /* ignore */ }
     setLanguageState(next);
   }, []);
-  const [showScrollTop, setShowScrollTop] = useState(false);
   const location = useLocation();
 
-  useEffect(() => { window.scrollTo({ top: 0, behavior: 'smooth' }); }, [location.pathname]);
-  useEffect(() => {
-    const h = () => setShowScrollTop(window.scrollY > 400);
-    window.addEventListener('scroll', h);
-    return () => window.removeEventListener('scroll', h);
-  }, []);
+  useEffect(() => { document.documentElement.lang = language; }, [language]);
+  useEffect(() => { window.scrollTo(0, 0); }, [location.pathname]);
 
   return (
-    <AuthProvider>
-      <VoiceProvider>
-        <LanguageSync setLanguage={setLanguage} />
-        <ReminderChecker />
-        <div className="app-wrapper bg-grid" id="app-root">
-          <Navbar language={language} setLanguage={setLanguage} />
-          <AnimatePresence mode="wait">
-            <motion.div key={location.pathname} className="page-wrapper"
-              initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.22 }}>
-              <Routes location={location}>
-                <Route path="/" element={<Home language={language} />} />
-                <Route path="/symptom-checker" element={<SymptomChecker language={language} />} />
-                <Route path="/first-aid" element={<FirstAid language={language} />} />
-                <Route path="/body-map" element={<BodyMap language={language} />} />
-                <Route path="/about" element={<About language={language} />} />
-                <Route path="/teleconsultation" element={<Teleconsultation language={language} />} />
-                <Route path="/nearby" element={<Nearby language={language} />} />
-                <Route path="/login" element={<AuthPage language={language} setLanguage={setLanguage} />} />
-                <Route path="/dashboard" element={<Dashboard language={language} setLanguage={setLanguage} />} />
-                <Route path="/settings" element={<Settings language={language} setLanguage={setLanguage} />} />
-                <Route path="/admin" element={<AdminPanel />} />
-                <Route path="*" element={<Navigate to="/" replace />} />
-              </Routes>
-            </motion.div>
-          </AnimatePresence>
-          <button className={`scroll-top-btn ${showScrollTop ? 'visible' : ''}`} onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} aria-label="Scroll to top" id="scroll-top-btn">
-            <ArrowUp size={20} />
-          </button>
-          <BottomNav language={language} />
-        </div>
-        <InstallPrompt language={language} />
-        <VoiceAssistant language={language} />
-      </VoiceProvider>
-    </AuthProvider>
+    <MotionConfig reducedMotion="user">
+      <AuthProvider>
+        <VoiceProvider>
+          <LanguageSync setLanguage={setLanguage} />
+          <ReminderChecker />
+          <div className="app-wrapper" id="app-root">
+            <a className="skip-link" href="#main-content">{language === 'bn' ? 'মূল অংশে যান' : 'Skip to content'}</a>
+            <Navbar language={language} setLanguage={setLanguage} />
+            <div className="page-wrapper" id="main-content">
+              <ErrorBoundary language={language} resetKey={location.pathname}>
+                <Suspense fallback={<PageFallback />}>
+                  <Routes>
+                    <Route path="/" element={<Home language={language} />} />
+                    <Route path="/symptom-checker" element={<SymptomChecker language={language} />} />
+                    <Route path="/first-aid" element={<FirstAid language={language} />} />
+                    <Route path="/body-map" element={<BodyMap language={language} />} />
+                    <Route path="/about" element={<About language={language} />} />
+                    <Route path="/teleconsultation" element={<Teleconsultation language={language} />} />
+                    <Route path="/nearby" element={<Nearby language={language} />} />
+                    <Route path="/login" element={<AuthPage language={language} setLanguage={setLanguage} />} />
+                    <Route path="/dashboard" element={<Dashboard language={language} />} />
+                    <Route path="/settings" element={<Settings language={language} setLanguage={setLanguage} />} />
+                    <Route path="/admin" element={<AdminPanel />} />
+                    <Route path="*" element={<Navigate to="/" replace />} />
+                  </Routes>
+                </Suspense>
+              </ErrorBoundary>
+            </div>
+            <BottomNav language={language} />
+          </div>
+          <InstallPrompt language={language} />
+          <VoiceAssistant language={language} />
+        </VoiceProvider>
+      </AuthProvider>
+    </MotionConfig>
   );
 }

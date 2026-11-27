@@ -1,12 +1,10 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { motion } from 'framer-motion';
-import { Globe } from 'lucide-react';
+import { Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useVoice } from '../../context/VoiceContext';
-import { t } from '../../i18n/translations';
-import { supportedLanguages } from '../../data/medicalData';
-import '../Teleconsultation/Teleconsultation.css';
+import { safeRedirect } from '../../utils/format';
+import './AuthPage.css';
 
 export default function AuthPage({ language, setLanguage }) {
   const [searchParams] = useSearchParams();
@@ -15,14 +13,21 @@ export default function AuthPage({ language, setLanguage }) {
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
-  const [selectedLang, setSelectedLang] = useState(language || 'en');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [voiceStep, setVoiceStep] = useState(null);
 
-  const { login, register } = useAuth();
+  const { user, login, register } = useAuth();
+  const bn = language === 'bn';
+  const redirectTo = safeRedirect(searchParams.get('redirect'), '/dashboard');
+
   const navigate = useNavigate();
   const { voiceEnabled, speak, listenForResponse, setPageBusy, voiceLang } = useVoice();
+  // Already signed in: nothing to do here.
+  useEffect(() => {
+    if (user) navigate(redirectTo, { replace: true });
+  }, [user, navigate, redirectTo]);
   const isBangla = voiceLang.startsWith('bn');
 
   const handleVoiceResult = useCallback((text) => {
@@ -93,20 +98,27 @@ export default function AuthPage({ language, setLanguage }) {
     return () => setPageBusy(false);
   }, [setPageBusy]);
 
+  const switchMode = (next) => {
+    setMode(next);
+    setError('');
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
+    if (mode === 'register' && password.length < 8) {
+      setError(bn ? 'পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে।' : 'Password must be at least 8 characters.');
+      return;
+    }
     setLoading(true);
-
     try {
       if (mode === 'login') {
-        await login(email, password);
+        await login(email.trim(), password);
       } else {
-        await register({ email, password, name, phone, language: selectedLang });
+        await register({ email: email.trim(), password, name: name.trim(), phone: phone.trim(), language });
+        if (setLanguage) setLanguage(language);
       }
-      // Set app language from user's choice
-      if (setLanguage && mode === 'register') setLanguage(selectedLang);
-      navigate(searchParams.get('redirect') || '/dashboard');
+      navigate(redirectTo, { replace: true });
     } catch (err) {
       setError(err.message);
     } finally {
@@ -114,121 +126,104 @@ export default function AuthPage({ language, setLanguage }) {
     }
   };
 
+  const isLogin = mode === 'login';
+
   return (
-    <div className="auth-page" id="auth-page">
-      <div className="bg-radial-glow" />
+    <main className="auth-page" id="auth-page">
+      <div className="auth-card">
+        <h1 className="auth-title">
+          {isLogin ? (bn ? 'লগ ইন করুন' : 'Sign in to Veda') : (bn ? 'অ্যাকাউন্ট তৈরি করুন' : 'Create your account')}
+        </h1>
+        <p className="auth-subtitle">
+          {isLogin
+            ? (bn ? 'আপনার ইতিহাস ও অ্যাপয়েন্টমেন্ট দেখতে লগ ইন করুন।' : 'See your check history and appointments.')
+            : (bn ? 'ফ্রি অ্যাকাউন্ট — ডাক্তারের অ্যাপয়েন্টমেন্ট নিতে প্রয়োজন।' : 'Free account — needed to book doctor appointments.')}
+        </p>
 
-      <motion.div
-        className="auth-card"
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5 }}
-      >
-        <div className="auth-logo">
-          <div className="navbar-logo-icon" style={{ width: 48, height: 48, fontSize: 24 }}>✚</div>
-          <div>
-            <div style={{ fontFamily: 'var(--font-display)', fontWeight: 800, fontSize: '1.3rem' }}>
-              <span className="gradient-text">Veda</span>
+        {error && <div className="notice notice-error auth-error" role="alert"><p>{error}</p></div>}
+
+        <form onSubmit={handleSubmit} noValidate={false}>
+          {!isLogin && (
+            <div className="field">
+              <label htmlFor="auth-name">{bn ? 'পূর্ণ নাম' : 'Full name'}</label>
+              <input
+                id="auth-name"
+                type="text"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                autoComplete="name"
+                maxLength={80}
+                required
+              />
             </div>
-            <div style={{ fontSize: '0.6rem', color: 'var(--color-text-muted)', letterSpacing: '1px', textTransform: 'uppercase' }}>Home Doctor</div>
-          </div>
-        </div>
-
-        <h2 className="auth-title">
-          {mode === 'login' ? t('loginTitle', language) : t('registerTitle', language)}
-        </h2>
-
-        {error && <div className="auth-error">{error}</div>}
-
-        <form onSubmit={handleSubmit}>
-          {mode === 'register' && (
-            <>
-              <div className="auth-field">
-                <label>{t('name', language)}</label>
-                <input
-                  type="text"
-                  value={name}
-                  onChange={e => setName(e.target.value)}
-                  placeholder="Enter your full name"
-                  required
-                  id="auth-name"
-                />
-              </div>
-              <div className="auth-field">
-                <label>{t('phone', language)}</label>
-                <input
-                  type="tel"
-                  value={phone}
-                  onChange={e => setPhone(e.target.value)}
-                  placeholder="+880 1XXX XXXXXX"
-                  id="auth-phone"
-                />
-              </div>
-              <div className="auth-field">
-                <label><Globe size={14} style={{ verticalAlign: 'middle', marginRight: '4px' }} />
-                  {t('chooseLanguage', language)}
-                </label>
-                <select
-                  value={selectedLang}
-                  onChange={e => setSelectedLang(e.target.value)}
-                  id="auth-language"
-                  style={{ width: '100%', padding: '12px 16px', borderRadius: 'var(--radius-md)', background: 'var(--color-bg-elevated)', border: '1px solid var(--color-border)', color: 'var(--color-text-primary)', fontSize: '0.95rem' }}
-                >
-                  {supportedLanguages.map(l => (
-                    <option key={l.code} value={l.code}>{l.flag} {l.nativeName} ({l.name})</option>
-                  ))}
-                </select>
-              </div>
-            </>
           )}
 
-          <div className="auth-field">
-            <label>{t('email', language)}</label>
+          <div className="field">
+            <label htmlFor="auth-email">{bn ? 'ইমেইল' : 'Email'}</label>
             <input
+              id="auth-email"
               type="email"
               value={email}
-              onChange={e => setEmail(e.target.value)}
-              placeholder="your@email.com"
+              onChange={(e) => setEmail(e.target.value)}
+              autoComplete="email"
+              inputMode="email"
+              placeholder="you@example.com"
               required
-              id="auth-email"
             />
           </div>
 
-          <div className="auth-field">
-            <label>{t('password', language)}</label>
-            <input
-              type="password"
-              value={password}
-              onChange={e => setPassword(e.target.value)}
-              placeholder="••••••••"
-              required
-              minLength={6}
-              id="auth-password"
-            />
+          {!isLogin && (
+            <div className="field">
+              <label htmlFor="auth-phone">{bn ? 'মোবাইল নম্বর (ঐচ্ছিক)' : 'Mobile number (optional)'}</label>
+              <input
+                id="auth-phone"
+                type="tel"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                autoComplete="tel"
+                inputMode="tel"
+                placeholder="+880 1XXX XXXXXX"
+              />
+            </div>
+          )}
+
+          <div className="field">
+            <label htmlFor="auth-password">{bn ? 'পাসওয়ার্ড' : 'Password'}</label>
+            <div className="password-input">
+              <input
+                id="auth-password"
+                type={showPassword ? 'text' : 'password'}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                autoComplete={isLogin ? 'current-password' : 'new-password'}
+                minLength={isLogin ? undefined : 8}
+                required
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                aria-label={showPassword ? (bn ? 'পাসওয়ার্ড লুকান' : 'Hide password') : (bn ? 'পাসওয়ার্ড দেখুন' : 'Show password')}
+              >
+                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+              </button>
+            </div>
+            {!isLogin && <span className="field-hint">{bn ? 'কমপক্ষে ৮ অক্ষর' : 'At least 8 characters'}</span>}
           </div>
 
-          <button
-            type="submit"
-            className="auth-btn"
-            disabled={loading}
-            id="auth-submit-btn"
-          >
-            {loading ? t('loading', language) : (mode === 'login' ? t('loginBtn', language) : t('registerBtn', language))}
+          <button type="submit" className="btn btn-primary btn-block auth-submit" disabled={loading} id="auth-submit-btn">
+            {loading
+              ? (bn ? 'অপেক্ষা করুন…' : 'Please wait…')
+              : isLogin ? (bn ? 'লগ ইন' : 'Sign in') : (bn ? 'অ্যাকাউন্ট তৈরি করুন' : 'Create account')}
           </button>
         </form>
 
-        <div className="auth-switch">
-          {mode === 'login' ? (
-            <button onClick={() => { setMode('register'); setError(''); }}>
-              {t('noAccount', language)}
-            </button>
-          ) : (
-            <button onClick={() => { setMode('login'); setError(''); }}>
-              {t('hasAccount', language)}
-            </button>
-          )}
-        </div>
-      </motion.div>
-    </div>
+        <p className="auth-switch">
+          {isLogin ? (bn ? 'অ্যাকাউন্ট নেই?' : 'New to Veda?') : (bn ? 'অ্যাকাউন্ট আছে?' : 'Already have an account?')}{' '}
+          <button type="button" onClick={() => switchMode(isLogin ? 'register' : 'login')}>
+            {isLogin ? (bn ? 'নিবন্ধন করুন' : 'Create an account') : (bn ? 'লগ ইন করুন' : 'Sign in')}
+          </button>
+        </p>
+      </div>
+    </main>
   );
 }

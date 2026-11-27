@@ -1,176 +1,228 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Download, Languages, LogIn, LogOut, Menu, Settings, ShieldCheck, UserRound, X } from 'lucide-react';
+import { ChevronDown, LayoutDashboard, LogOut, Menu, Settings, ShieldCheck, UserRound, X } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useVoice } from '../../context/VoiceContext';
 import { authAPI } from '../../services/api';
-import { t } from '../../i18n/translations';
 import './Navbar.css';
 
 export default function Navbar({ language, setLanguage }) {
   const [scrolled, setScrolled] = useState(false);
-  const [mobileOpen, setMobileOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const accountRef = useRef(null);
   const { user, logout, updateUser } = useAuth();
   const { setVoiceEnabled, resetDialog } = useVoice();
   const navigate = useNavigate();
   const location = useLocation();
-  const L = (key) => t(key, language);
   const bn = language === 'bn';
 
-  const toggleLanguage = (e) => {
-    e?.preventDefault?.();
-    e?.stopPropagation?.();
-    const nextLang = bn ? 'en' : 'bn';
-    setLanguage(nextLang);
-    if (user && updateUser) {
-      updateUser({ language: nextLang });
-      authAPI.updateProfile({ language: nextLang }).catch(() => {});
-    }
-  };
-
-  useEffect(() => {
-    const handleScroll = () => setScrolled(window.scrollY > 14);
-    window.addEventListener('scroll', handleScroll, { passive: true });
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
-
-  useEffect(() => {
-    // Route changes close the transient mobile menu.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setMobileOpen(false);
-  }, [location.pathname]);
-
-  useEffect(() => {
-    const openMenu = () => setMobileOpen(true);
-    window.addEventListener('veda-open-menu', openMenu);
-    return () => window.removeEventListener('veda-open-menu', openMenu);
-  }, []);
-
-  const go = (path) => navigate(path);
-  const signOut = () => {
-    setVoiceEnabled(false);
-    resetDialog();
-    logout();
-    navigate('/');
-  };
-
-  const navItems = [
-    { path: '/first-aid', label: L('firstAid') },
-    { path: '/body-map', label: L('bodyMap') },
+  const links = [
+    { path: '/symptom-checker', label: bn ? 'লক্ষণ যাচাই' : 'Check symptoms' },
+    { path: '/first-aid', label: bn ? 'প্রাথমিক চিকিৎসা' : 'First aid' },
     { path: '/nearby', label: bn ? 'হাসপাতাল' : 'Hospitals' },
     { path: '/teleconsultation', label: bn ? 'ডাক্তার' : 'Doctors' },
   ];
+  const secondaryLinks = [
+    { path: '/body-map', label: bn ? 'বডি ম্যাপ' : 'Body map' },
+    { path: '/about', label: bn ? 'Veda সম্পর্কে' : 'About Veda' },
+  ];
+
+  const toggleLanguage = () => {
+    const next = bn ? 'en' : 'bn';
+    setLanguage(next);
+    if (user) {
+      updateUser({ language: next });
+      authAPI.updateProfile({ language: next }).catch(() => {});
+    }
+  };
+
+  const signOut = useCallback(() => {
+    setVoiceEnabled(false);
+    resetDialog();
+    logout();
+    setAccountOpen(false);
+    setMenuOpen(false);
+    navigate('/');
+  }, [setVoiceEnabled, resetDialog, logout, navigate]);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 8);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  // Route changes close any open menu.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setMenuOpen(false);
+    setAccountOpen(false);
+  }, [location.pathname]);
+
+  // Voice commands can open the menu or sign out.
+  useEffect(() => {
+    const open = () => setMenuOpen(true);
+    window.addEventListener('veda-open-menu', open);
+    window.addEventListener('veda-logout', signOut);
+    return () => {
+      window.removeEventListener('veda-open-menu', open);
+      window.removeEventListener('veda-logout', signOut);
+    };
+  }, [signOut]);
+
+  // Close the account menu on outside click / Escape.
+  useEffect(() => {
+    if (!accountOpen && !menuOpen) return undefined;
+    const onClick = (e) => {
+      if (accountRef.current && !accountRef.current.contains(e.target)) setAccountOpen(false);
+    };
+    const onKey = (e) => {
+      if (e.key === 'Escape') { setAccountOpen(false); setMenuOpen(false); }
+    };
+    document.addEventListener('mousedown', onClick);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onClick);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [accountOpen, menuOpen]);
+
+  const isActive = (path) => location.pathname.startsWith(path);
+  const firstName = (user?.name || '').split(' ')[0] || (bn ? 'প্রোফাইল' : 'Account');
+
+  const accountItems = user ? [
+    { path: '/dashboard', icon: LayoutDashboard, label: bn ? 'ড্যাশবোর্ড' : 'Dashboard' },
+    { path: '/settings', icon: Settings, label: bn ? 'সেটিংস' : 'Settings' },
+    ...(user.role === 'admin' ? [{ path: '/admin', icon: ShieldCheck, label: bn ? 'অ্যাডমিন' : 'Admin' }] : []),
+  ] : [];
+
+  const avatar = () => (
+    user?.avatar
+      ? <img src={user.avatar} alt="" className="nav-avatar" />
+      : <span className="nav-avatar nav-avatar-fallback" aria-hidden="true"><UserRound size={15} /></span>
+  );
 
   return (
-    <nav className={`navbar ${scrolled ? 'scrolled' : ''}`} id="main-navbar">
+    <header className={`navbar ${scrolled ? 'scrolled' : ''}`} id="main-navbar">
       <div className="navbar-inner">
-        <button className="navbar-logo" onClick={() => go('/')} id="navbar-logo" aria-label={bn ? 'Veda হোম' : 'Veda home'}>
-          <span className="navbar-logo-icon">✚</span>
-          <span className="navbar-brand-copy">
-            <strong className="navbar-logo-text">Veda</strong>
-            <small className="navbar-logo-subtitle">Home Doctor</small>
-          </span>
+        <button className="navbar-logo" onClick={() => navigate('/')} id="navbar-logo" aria-label={bn ? 'Veda হোম' : 'Veda home'}>
+          <span className="navbar-logo-icon" aria-hidden="true">✚</span>
+          <span className="navbar-logo-text">Veda</span>
         </button>
 
-        <div className={`navbar-nav ${mobileOpen ? 'mobile-open' : ''}`} id="primary-navigation">
-          <button className={`nav-link mobile-home-link ${location.pathname === '/' ? 'active' : ''}`} onClick={() => go('/')}>
-            {L('home')}
-          </button>
-
-          {navItems.map((item) => (
+        <nav className="navbar-links" aria-label={bn ? 'প্রধান মেনু' : 'Primary'}>
+          {links.map((item) => (
             <button
               key={item.path}
-              className={`nav-link ${location.pathname.startsWith(item.path) ? 'active' : ''}`}
-              onClick={() => go(item.path)}
-              id={`nav-${item.path.replace('/', '')}`}
+              className={`nav-link ${isActive(item.path) ? 'active' : ''}`}
+              aria-current={isActive(item.path) ? 'page' : undefined}
+              onClick={() => navigate(item.path)}
             >
               {item.label}
             </button>
           ))}
+        </nav>
 
-          <button className="nav-link mobile-only-link" onClick={() => go('/about')}>{L('about')}</button>
-
-          <button
-            type="button"
-            className="nav-link nav-install-link"
-            onClick={() => window.dispatchEvent(new CustomEvent('veda-trigger-install'))}
-            title={bn ? 'অ্যাপ ইনস্টল করুন' : 'Install App'}
-            id="nav-install-app"
-          >
-            <Download size={16} />
-            <span>{bn ? 'অ্যাপ ইনস্টল' : 'Install App'}</span>
-          </button>
-
-          {user?.role === 'admin' && (
-            <button className="nav-link" onClick={() => go('/admin')} id="nav-admin">
-              <ShieldCheck size={16} /> {L('admin')}
-            </button>
-          )}
-
-          <button
-            className={`nav-account ${location.pathname === '/dashboard' && !location.search.includes('settings=true') ? 'active' : ''}`}
-            onClick={() => go(user ? '/dashboard' : '/login')}
-            id={user ? 'nav-dashboard' : 'nav-login'}
-          >
-            {user ? (
-              user.avatar ? (
-                <img src={user.avatar} alt="" className="nav-user-avatar-mini" />
-              ) : (
-                <UserRound size={17} />
-              )
-            ) : (
-              <LogIn size={17} />
-            )}
-            <span>{user ? (user.name || L('profile')) : L('login')}</span>
-          </button>
-
-          {user && (
-            <button
-              className={`nav-link nav-settings ${location.pathname === '/settings' ? 'active' : ''}`}
-              onClick={() => go('/settings')}
-              id="nav-settings"
-              title={L('settings')}
-            >
-              <Settings size={17} />
-              <span>{L('settings')}</span>
-            </button>
-          )}
-
-          {user && (
-            <button className="nav-logout" onClick={signOut} id="nav-logout" title={L('logout')} aria-label={L('logout')}>
-              <LogOut size={17} /><span>{L('logout')}</span>
-            </button>
-          )}
-
-          <button className="nav-cta" onClick={() => go('/symptom-checker')} id="nav-check-symptoms-cta">
-            {L('checkSymptoms')}
-          </button>
-        </div>
-
-        <div className="navbar-utility">
+        <div className="navbar-actions">
           <button
             type="button"
             className="nav-language"
             onClick={toggleLanguage}
             aria-label={bn ? 'Switch to English' : 'বাংলায় দেখুন'}
-            title={bn ? 'Switch to English' : 'বাংলায় দেখুন'}
             id="language-selector"
+            lang={bn ? 'en' : 'bn'}
           >
-            <Languages size={18} />
+            {bn ? 'EN' : 'বাং'}
           </button>
+
+          {user ? (
+            <div className="nav-account-wrap" ref={accountRef}>
+              <button
+                type="button"
+                className={`nav-account ${accountOpen ? 'open' : ''}`}
+                onClick={() => setAccountOpen((o) => !o)}
+                aria-haspopup="menu"
+                aria-expanded={accountOpen}
+                id="nav-dashboard"
+              >
+                {avatar()}
+                <span className="nav-account-name">{firstName}</span>
+                <ChevronDown size={15} aria-hidden="true" />
+              </button>
+              {accountOpen && (
+                <div className="nav-menu" role="menu">
+                  <div className="nav-menu-head">
+                    <strong>{user.name}</strong>
+                    <span>{user.email}</span>
+                  </div>
+                  {accountItems.map(({ path, icon: Icon, label }) => (
+                    <button key={path} role="menuitem" className="nav-menu-item" onClick={() => navigate(path)}>
+                      <Icon size={16} aria-hidden="true" /> {label}
+                    </button>
+                  ))}
+                  <button role="menuitem" className="nav-menu-item danger" onClick={signOut} id="nav-logout">
+                    <LogOut size={16} aria-hidden="true" /> {bn ? 'লগ আউট' : 'Sign out'}
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : (
+            <button type="button" className="nav-signin" onClick={() => navigate('/login')} id="nav-login">
+              {bn ? 'লগ ইন' : 'Sign in'}
+            </button>
+          )}
 
           <button
             className="mobile-menu-btn"
-            onClick={() => setMobileOpen(!mobileOpen)}
-            aria-label={mobileOpen ? (bn ? 'মেনু বন্ধ করুন' : 'Close menu') : (bn ? 'মেনু খুলুন' : 'Open menu')}
-            aria-expanded={mobileOpen}
-            aria-controls="primary-navigation"
+            onClick={() => setMenuOpen((o) => !o)}
+            aria-label={menuOpen ? (bn ? 'মেনু বন্ধ করুন' : 'Close menu') : (bn ? 'মেনু খুলুন' : 'Open menu')}
+            aria-expanded={menuOpen}
+            aria-controls="mobile-menu"
             id="mobile-menu-toggle"
           >
-            {mobileOpen ? <X size={21} /> : <Menu size={21} />}
+            {menuOpen ? <X size={20} /> : <Menu size={20} />}
           </button>
         </div>
       </div>
-    </nav>
+
+      {menuOpen && (
+        <>
+          <div className="mobile-menu-backdrop" onClick={() => setMenuOpen(false)} aria-hidden="true" />
+          <nav className="mobile-menu" id="mobile-menu" aria-label={bn ? 'মেনু' : 'Menu'}>
+            {user && (
+              <div className="mobile-menu-user">
+                {avatar()}
+                <div>
+                  <strong>{user.name}</strong>
+                  <span>{user.email}</span>
+                </div>
+              </div>
+            )}
+            {[...links, ...secondaryLinks].map((item) => (
+              <button key={item.path} className={`mobile-menu-item ${isActive(item.path) ? 'active' : ''}`} onClick={() => navigate(item.path)}>
+                {item.label}
+              </button>
+            ))}
+            <div className="mobile-menu-divider" />
+            {user ? (
+              <>
+                {accountItems.map(({ path, icon: Icon, label }) => (
+                  <button key={path} className={`mobile-menu-item ${isActive(path) ? 'active' : ''}`} onClick={() => navigate(path)}>
+                    <Icon size={17} aria-hidden="true" /> {label}
+                  </button>
+                ))}
+                <button className="mobile-menu-item danger" onClick={signOut}>
+                  <LogOut size={17} aria-hidden="true" /> {bn ? 'লগ আউট' : 'Sign out'}
+                </button>
+              </>
+            ) : (
+              <button className="btn btn-primary btn-block" onClick={() => navigate('/login')}>
+                {bn ? 'লগ ইন / নিবন্ধন' : 'Sign in / Create account'}
+              </button>
+            )}
+          </nav>
+        </>
+      )}
+    </header>
   );
 }

@@ -1,56 +1,57 @@
+/* =============================================
+   VEDA - SQLite database (node:sqlite)
+   ============================================= */
 import fs from 'fs';
 import path from 'path';
-import { fileURLToPath } from 'url';
 import { DatabaseSync } from 'node:sqlite';
 import bcrypt from 'bcryptjs';
+import config from './config.js';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
+function prepareDatabaseFile() {
+  const target = config.databasePath;
+  fs.mkdirSync(path.dirname(target), { recursive: true });
 
-// In Vercel serverless environment, /var/task is read-only.
-// We store/copy the SQLite database in /tmp.
-let dbPath;
-if (process.env.VERCEL) {
-  dbPath = path.join('/tmp', 'veda.db');
-  const sourceDb = path.join(__dirname, 'veda.db');
-  if (fs.existsSync(sourceDb) && !fs.existsSync(dbPath)) {
+  // On serverless cold starts, start from the bundled seed database when available.
+  if (
+    config.isServerless &&
+    !fs.existsSync(target) &&
+    target !== config.seedDatabasePath &&
+    fs.existsSync(config.seedDatabasePath)
+  ) {
     try {
-      fs.copyFileSync(sourceDb, dbPath);
-    } catch (e) {
-      console.warn('Could not copy initial veda.db to /tmp:', e);
+      fs.copyFileSync(config.seedDatabasePath, target);
+    } catch (err) {
+      console.warn('[veda] Could not copy seed database:', err.message);
     }
   }
-} else {
-  dbPath = path.join(__dirname, 'veda.db');
+  return target;
 }
 
-const db = new DatabaseSync(dbPath);
-try { db.exec('PRAGMA journal_mode = WAL;'); } catch { /* ignore if not supported in env */ }
+const db = new DatabaseSync(prepareDatabaseFile());
+
+try { db.exec('PRAGMA journal_mode = WAL;'); } catch { /* not supported on every filesystem */ }
 db.exec('PRAGMA foreign_keys = ON;');
+db.exec('PRAGMA busy_timeout = 5000;');
 
-// Add age_group and 2FA columns if not present (safe migration)
-try { db.exec("ALTER TABLE users ADD COLUMN age_group TEXT"); } catch { /* Column already exists. */ }
-try { db.exec("ALTER TABLE users ADD COLUMN two_factor_phone INTEGER DEFAULT 0"); } catch { /* Column already exists. */ }
-try { db.exec("ALTER TABLE users ADD COLUMN two_factor_totp INTEGER DEFAULT 0"); } catch { /* Column already exists. */ }
-try { db.exec("ALTER TABLE users ADD COLUMN avatar TEXT"); } catch { /* Column already exists. */ }
-
-// --- Create Tables ---
+// --- Schema ---
 db.exec(`
-  -- Users table
   CREATE TABLE IF NOT EXISTS users (
     id TEXT PRIMARY KEY,
     email TEXT UNIQUE,
     password TEXT,
     name TEXT,
     phone TEXT,
+    avatar TEXT,
     role TEXT DEFAULT 'user' CHECK(role IN ('user', 'admin', 'doctor')),
     language TEXT DEFAULT 'en',
+    age_group TEXT,
     subscription_plan TEXT DEFAULT 'free' CHECK(subscription_plan IN ('free', 'basic', 'premium')),
     subscription_expiry TEXT,
+    token_version INTEGER DEFAULT 0,
     created_at TEXT DEFAULT (datetime('now')),
     updated_at TEXT DEFAULT (datetime('now'))
   );
 
-  -- Conditions/Diseases table
   CREATE TABLE IF NOT EXISTS conditions (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -72,13 +73,12 @@ db.exec(`
     prevention_tips_hi TEXT,
     match_symptoms TEXT,
     min_match INTEGER DEFAULT 2,
-    translations TEXT, -- stores JSON of all 12 languages
+    translations TEXT,
     is_active INTEGER DEFAULT 1,
     created_at TEXT DEFAULT (datetime('now')),
     updated_at TEXT DEFAULT (datetime('now'))
   );
 
-  -- Symptoms table
   CREATE TABLE IF NOT EXISTS symptoms (
     id TEXT PRIMARY KEY,
     label TEXT NOT NULL,
@@ -88,12 +88,11 @@ db.exec(`
     icon TEXT,
     body_region TEXT,
     is_emergency INTEGER DEFAULT 0,
-    translations TEXT, -- stores JSON of all 12 languages
+    translations TEXT,
     is_active INTEGER DEFAULT 1,
     created_at TEXT DEFAULT (datetime('now'))
   );
 
-  -- Medicines table
   CREATE TABLE IF NOT EXISTS medicines (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -106,13 +105,12 @@ db.exec(`
     description TEXT,
     description_bn TEXT,
     description_hi TEXT,
-    translations TEXT, -- stores JSON of all 12 languages
+    translations TEXT,
     is_otc INTEGER DEFAULT 1,
     is_active INTEGER DEFAULT 1,
     created_at TEXT DEFAULT (datetime('now'))
   );
 
-  -- Condition-Medicine mapping
   CREATE TABLE IF NOT EXISTS condition_medicines (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     condition_id TEXT REFERENCES conditions(id),
@@ -121,7 +119,6 @@ db.exec(`
     UNIQUE(condition_id, medicine_id)
   );
 
-  -- Doctors table
   CREATE TABLE IF NOT EXISTS doctors (
     id TEXT PRIMARY KEY,
     user_id TEXT REFERENCES users(id),
@@ -139,7 +136,6 @@ db.exec(`
     created_at TEXT DEFAULT (datetime('now'))
   );
 
-  -- Consultations/Appointments table
   CREATE TABLE IF NOT EXISTS consultations (
     id TEXT PRIMARY KEY,
     user_id TEXT REFERENCES users(id),
@@ -154,7 +150,6 @@ db.exec(`
     updated_at TEXT DEFAULT (datetime('now'))
   );
 
-  -- Symptom check history
   CREATE TABLE IF NOT EXISTS symptom_history (
     id TEXT PRIMARY KEY,
     user_id TEXT,
@@ -165,7 +160,6 @@ db.exec(`
     created_at TEXT DEFAULT (datetime('now'))
   );
 
-  -- Analytics events
   CREATE TABLE IF NOT EXISTS analytics (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     event_type TEXT NOT NULL,
@@ -177,7 +171,6 @@ db.exec(`
     created_at TEXT DEFAULT (datetime('now'))
   );
 
-  -- Subscription plans
   CREATE TABLE IF NOT EXISTS subscription_plans (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -188,7 +181,6 @@ db.exec(`
     is_active INTEGER DEFAULT 1
   );
 
-  -- First Aid guides
   CREATE TABLE IF NOT EXISTS first_aid_guides (
     id TEXT PRIMARY KEY,
     title TEXT NOT NULL,
@@ -199,12 +191,11 @@ db.exec(`
     steps TEXT,
     steps_bn TEXT,
     steps_hi TEXT,
-    translations TEXT, -- stores JSON of all 12 languages
+    translations TEXT,
     is_active INTEGER DEFAULT 1,
     created_at TEXT DEFAULT (datetime('now'))
   );
 
-  -- Treatment Protocols from Prescription Notebook
   CREATE TABLE IF NOT EXISTS treatment_protocols (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     photo_num INTEGER NOT NULL,
@@ -218,7 +209,6 @@ db.exec(`
     created_at TEXT DEFAULT (datetime('now'))
   );
 
-  -- Normalized Protocol Medicines
   CREATE TABLE IF NOT EXISTS protocol_medicines (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     protocol_id INTEGER REFERENCES treatment_protocols(id) ON DELETE CASCADE,
@@ -237,39 +227,112 @@ db.exec(`
   );
 `);
 
-// --- Seed Default Admin ---
-function seedAdmin() {
-  const adminEmail = process.env.ADMIN_EMAIL || 'admin@vedahome.com';
-  const adminPassword = process.env.ADMIN_PASSWORD || 'VedaAdmin@2026';
-  
-  const existing = db.prepare('SELECT id FROM users WHERE email = ?').get(adminEmail);
-  if (!existing) {
-    const hashedPassword = bcrypt.hashSync(adminPassword, 10);
-    db.prepare(`
-      INSERT INTO users (id, email, password, name, role)
-      VALUES (?, ?, ?, ?, ?)
-    `).run('admin-001', adminEmail, hashedPassword, 'Veda Admin', 'admin');
-    console.log('✅ Default admin created:', adminEmail);
+// --- Migrations for databases created by older versions ---
+// These must run AFTER the CREATE TABLE statements, otherwise a fresh database
+// ends up without the columns (and every auth query fails).
+function columnExists(table, column) {
+  return db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === column);
+}
+
+const userColumns = [
+  ['age_group', 'TEXT'],
+  ['avatar', 'TEXT'],
+  ['token_version', 'INTEGER DEFAULT 0'],
+];
+for (const [column, type] of userColumns) {
+  if (!columnExists('users', column)) db.exec(`ALTER TABLE users ADD COLUMN ${column} ${type}`);
+}
+
+db.exec(`
+  CREATE INDEX IF NOT EXISTS idx_symptom_history_user ON symptom_history(user_id, created_at);
+  CREATE INDEX IF NOT EXISTS idx_consultations_user ON consultations(user_id, created_at);
+  CREATE INDEX IF NOT EXISTS idx_consultations_doctor ON consultations(doctor_id, scheduled_at);
+  CREATE INDEX IF NOT EXISTS idx_analytics_created ON analytics(created_at);
+  CREATE INDEX IF NOT EXISTS idx_protocols_age ON treatment_protocols(age_group);
+`);
+
+// Emails used to be stored as typed. Normalise them one row at a time so a clash between two
+// accounts that differ only by case leaves just those rows untouched (lookups are case-insensitive anyway).
+{
+  const mixedCase = db.prepare(
+    'SELECT id, email FROM users WHERE email IS NOT NULL AND email != lower(trim(email))',
+  ).all();
+  const normalise = db.prepare('UPDATE users SET email = ? WHERE id = ?');
+  for (const row of mixedCase) {
+    try {
+      normalise.run(row.email.trim().toLowerCase(), row.id);
+    } catch {
+      console.warn(`[veda] Left email for user ${row.id} as-is: another account uses the same address in different case.`);
+    }
   }
 }
 
-// --- Seed Subscription Plans ---
+/** Case-insensitive user lookup by email (older rows may still contain capitals). */
+export function findUserIdByEmail(email, excludeId = null) {
+  const normalized = String(email || '').trim().toLowerCase();
+  const row = excludeId
+    ? db.prepare('SELECT id FROM users WHERE lower(email) = ? AND id != ? LIMIT 1').get(normalized, excludeId)
+    : db.prepare('SELECT id FROM users WHERE lower(email) = ? ORDER BY email = ? DESC LIMIT 1').get(normalized, normalized);
+  return row ? row.id : null;
+}
+
+// --- Seed data ---
+function seedAdmin() {
+  const { email, password } = config.admin;
+  if (!email || !password) {
+    if (!config.isTest) {
+      console.warn('[veda] ADMIN_EMAIL / ADMIN_PASSWORD not set; no admin account was seeded.');
+    }
+    return;
+  }
+  if (findUserIdByEmail(email)) return;
+
+  const adminId = db.prepare("SELECT id FROM users WHERE id = 'admin-001'").get() ? `admin-${Date.now()}` : 'admin-001';
+  db.prepare(`
+    INSERT INTO users (id, email, password, name, role)
+    VALUES (?, ?, ?, ?, 'admin')
+  `).run(adminId, email, bcrypt.hashSync(password, 10), 'Veda Admin');
+  if (!config.isTest) console.log('[veda] Admin account created:', email);
+}
+
 function seedPlans() {
   const plans = [
-    { id: 'free', name: 'Free', price: 0, duration_days: 36500, features: JSON.stringify(['planFeat_symptomChecker', 'planFeat_firstAid', 'planFeat_bodyMap', 'planFeat_3langs']) },
-    { id: 'basic', name: 'Basic', price: 4.99, duration_days: 30, features: JSON.stringify(['planFeat_everythingFree', 'planFeat_5consults', 'planFeat_medicineDB', 'planFeat_allLangs', 'planFeat_history']) },
-    { id: 'premium', name: 'Premium', price: 14.99, duration_days: 30, features: JSON.stringify(['planFeat_everythingBasic', 'planFeat_unlimited', 'planFeat_priority', 'planFeat_family', 'planFeat_offline', 'planFeat_aiReports']) },
+    { id: 'free', name: 'Free', price: 0, duration_days: 36500, features: ['planFeat_symptomChecker', 'planFeat_firstAid', 'planFeat_bodyMap', 'planFeat_3langs'] },
+    { id: 'basic', name: 'Basic', price: 4.99, duration_days: 30, features: ['planFeat_everythingFree', 'planFeat_5consults', 'planFeat_medicineDB', 'planFeat_allLangs', 'planFeat_history'] },
+    { id: 'premium', name: 'Premium', price: 14.99, duration_days: 30, features: ['planFeat_everythingBasic', 'planFeat_unlimited', 'planFeat_priority', 'planFeat_family', 'planFeat_offline', 'planFeat_aiReports'] },
   ];
-
   const upsert = db.prepare(`
     INSERT INTO subscription_plans (id, name, price, duration_days, features)
     VALUES (?, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET features = excluded.features
   `);
-  plans.forEach(p => upsert.run(p.id, p.name, p.price, p.duration_days, p.features));
+  for (const p of plans) upsert.run(p.id, p.name, p.price, p.duration_days, JSON.stringify(p.features));
 }
 
 seedAdmin();
 seedPlans();
+
+/** Run `fn` inside a transaction; rolls back on any thrown error. */
+export function transaction(fn) {
+  db.exec('BEGIN');
+  try {
+    const result = fn();
+    db.exec('COMMIT');
+    return result;
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+}
+
+/** Parse a JSON column without letting one corrupt row take down a whole response. */
+export function parseJson(value, fallback) {
+  if (value === null || value === undefined || value === '') return fallback;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return fallback;
+  }
+}
 
 export default db;

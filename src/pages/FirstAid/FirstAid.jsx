@@ -89,9 +89,17 @@ export default function FirstAid({ language = 'en' }) {
 
   return (
     <div className="firstaid-page" id="first-aid-page">
-      <div className="bg-radial-glow" />
       <div className="firstaid-container">
-        <h1 className="sr-only">{L('faTitle')}</h1>
+        {!selectedAction && (
+          <header className="page-head">
+            <h1>{language === 'bn' ? 'প্রাথমিক চিকিৎসা' : 'First aid'}</h1>
+            <p>
+              {language === 'bn'
+                ? 'জরুরি অবস্থায় আগে ৯৯৯-এ কল করুন, তারপর এই ধাপগুলো অনুসরণ করুন।'
+                : 'In an emergency, call 999 first, then follow these steps while help is on the way.'}
+            </p>
+          </header>
+        )}
 
         <AnimatePresence mode="wait">
           {!selectedAction ? (
@@ -129,12 +137,10 @@ export default function FirstAid({ language = 'en' }) {
                   </motion.li>
                 ))}
               </ol>
-              <div className="disclaimer-bar" style={{ marginTop: '32px' }}>
-                <p style={{ color: 'var(--color-warning)', fontSize: '0.85rem' }}>
-                  ⚠️ {L('faDisclaimer')}
-                </p>
+              <div className="notice notice-warning firstaid-disclaimer" role="note">
+                <p>{L('faDisclaimer')}</p>
               </div>
-              <a href="tel:999" className="emergency-btn" style={{ marginTop: '16px', display: 'inline-flex' }}>
+              <a href="tel:999" className="btn btn-danger firstaid-call">
                 <Phone size={18} /> {language === 'bn' ? 'জরুরি কল ৯৯৯' : 'Call emergency 999'}
               </a>
             </motion.div>

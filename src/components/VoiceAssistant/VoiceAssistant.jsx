@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Mic, MicOff, Volume2, Sparkles } from 'lucide-react';
+import { Mic, Volume2, Sparkles } from 'lucide-react';
 import { useVoice } from '../../context/VoiceContext';
 import { useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
@@ -112,17 +112,17 @@ export default function VoiceAssistant({ language }) {
               {speaking ? (
                 <div className="voice-status-indicator speaking">
                   <Volume2 size={18} className="voice-pulse-icon" />
-                  <span>{isBangla ? 'ভয়েস বলছে...' : 'Assistant Speaking...'}</span>
+                  <span>{isBangla ? 'বলছে…' : 'Speaking…'}</span>
                 </div>
               ) : listening ? (
                 <div className="voice-status-indicator listening">
                   <Mic size={18} className="voice-pulse-icon" />
-                  <span>{isBangla ? 'আপনার কথা শুনছে...' : 'Listening...'}</span>
+                  <span>{isBangla ? 'শুনছি…' : 'Listening…'}</span>
                 </div>
               ) : (
                 <button type="button" className="voice-status-indicator ready" onClick={() => startListening()}>
                   <Sparkles size={18} />
-                  <span>{isBangla ? 'ভয়েস রেডি (মাইকে চাপুন)' : 'Voice Ready (Click Mic)'}</span>
+                  <span>{isBangla ? 'ভয়েস প্রস্তুত — মাইকে চাপুন' : 'Voice ready — tap the mic'}</span>
                 </button>
               )}
 
@@ -174,8 +174,8 @@ export default function VoiceAssistant({ language }) {
         onClick={handleMicClick}
         whileTap={{ scale: 0.9 }}
         whileHover={{ scale: 1.1 }}
-        title={voiceEnabled ? (isBangla ? 'শুনতে মাইক্রোফোনে চাপুন' : 'Click to listen') : (isBangla ? 'ভয়েস চালু করুন' : 'Enable voice')}
-        aria-label={voiceEnabled ? (listening ? 'Disable voice listening' : 'Start voice listening') : 'Enable voice control'}
+        title={voiceEnabled ? (isBangla ? 'শুনতে মাইক্রোফোনে চাপুন' : 'Tap to speak') : (isBangla ? 'ভয়েস সহকারী চালু করুন' : 'Turn on voice assistant')}
+        aria-label={voiceEnabled ? (listening ? (isBangla ? 'ভয়েস বন্ধ করুন' : 'Turn off voice assistant') : (isBangla ? 'কথা বলুন' : 'Start listening')) : (isBangla ? 'ভয়েস সহকারী চালু করুন' : 'Turn on voice assistant')}
         aria-pressed={voiceEnabled}
         id="voice-toggle-btn"
       >
@@ -183,10 +183,8 @@ export default function VoiceAssistant({ language }) {
           <Volume2 size={24} />
         ) : listening ? (
           <Mic size={24} />
-        ) : voiceEnabled ? (
-          <Mic size={24} />
         ) : (
-          <MicOff size={24} />
+          <Mic size={22} />
         )}
       </motion.button>
     </>

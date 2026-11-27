@@ -4,300 +4,331 @@
 import { Router } from 'express';
 import { v4 as uuidv4 } from 'uuid';
 import bcrypt from 'bcryptjs';
-import db from '../db.js';
+import db, { findUserIdByEmail, parseJson, transaction } from '../db.js';
 import { authenticate, requireAdmin } from '../middleware/auth.js';
+import { noStore } from '../middleware/security.js';
 import { translateObject } from '../utils/translator.js';
+import * as v from '../utils/validate.js';
 
 const router = Router();
 
-// All admin routes require authentication + admin role
-router.use(authenticate, requireAdmin);
+// All admin routes require authentication + admin role, and are never cached.
+router.use(authenticate, requireAdmin, noStore);
 
-// ============= DASHBOARD STATS =============
-router.get('/dashboard', (req, res) => {
-  try {
-    const totalUsers = db.prepare('SELECT COUNT(*) as count FROM users').get().count;
-    const totalConditions = db.prepare('SELECT COUNT(*) as count FROM conditions WHERE is_active = 1').get().count;
-    const totalSymptoms = db.prepare('SELECT COUNT(*) as count FROM symptoms WHERE is_active = 1').get().count;
-    const totalMedicines = db.prepare('SELECT COUNT(*) as count FROM medicines WHERE is_active = 1').get().count;
-    const totalDoctors = db.prepare('SELECT COUNT(*) as count FROM doctors WHERE is_active = 1').get().count;
-    const totalConsultations = db.prepare('SELECT COUNT(*) as count FROM consultations').get().count;
-    const pendingConsultations = db.prepare("SELECT COUNT(*) as count FROM consultations WHERE status = 'pending'").get().count;
-    const totalChecks = db.prepare('SELECT COUNT(*) as count FROM symptom_history').get().count;
-
-    // Recent analytics
-    const recentEvents = db.prepare(`
-      SELECT event_type, COUNT(*) as count 
-      FROM analytics 
-      WHERE created_at > datetime('now', '-7 days')
-      GROUP BY event_type
-    `).all();
-
-    // Recent users
-    const recentUsers = db.prepare(`
-      SELECT id, name, email, role, subscription_plan, created_at 
-      FROM users ORDER BY created_at DESC LIMIT 10
-    `).all();
-
-    // Subscription breakdown
-    const subscriptionStats = db.prepare(`
-      SELECT subscription_plan, COUNT(*) as count FROM users GROUP BY subscription_plan
-    `).all();
-
-    res.json({
-      stats: {
-        totalUsers,
-        totalConditions,
-        totalSymptoms,
-        totalMedicines,
-        totalDoctors,
-        totalConsultations,
-        pendingConsultations,
-        totalChecks,
-      },
-      recentEvents,
-      recentUsers,
-      subscriptionStats,
-    });
-  } catch (err) {
-    console.error('Dashboard error:', err);
-    res.status(500).json({ error: 'Internal server error' });
+/** Run a partial UPDATE with only the fields that were supplied. Throws 404 if no row matched. */
+function updateRow(table, id, fields, { touch = false, label = 'Record' } = {}) {
+  const entries = Object.entries(fields).filter(([, value]) => value !== undefined);
+  if (entries.length === 0) {
+    if (!db.prepare(`SELECT 1 FROM ${table} WHERE id = ?`).get(id)) throw v.notFound(`${label} not found`);
+    return;
   }
+  const assignments = entries.map(([key]) => `${key} = ?`);
+  if (touch) assignments.push("updated_at = datetime('now')");
+  const { changes } = db.prepare(`UPDATE ${table} SET ${assignments.join(', ')} WHERE id = ?`)
+    .run(...entries.map(([, value]) => value), id);
+  if (Number(changes) === 0) throw v.notFound(`${label} not found`);
+}
+
+function deactivate(table, id, label) {
+  const { changes } = db.prepare(`UPDATE ${table} SET is_active = 0 WHERE id = ?`).run(id);
+  if (Number(changes) === 0) throw v.notFound(`${label} not found`);
+}
+
+function insertOrConflict(run, message) {
+  try {
+    return run();
+  } catch (err) {
+    if (String(err.message).includes('UNIQUE') || String(err.message).includes('PRIMARY KEY')) {
+      throw v.conflict(message);
+    }
+    throw err;
+  }
+}
+
+const jsonList = (value, field, opts) => {
+  const list = v.stringList(value, field, opts);
+  return list === undefined ? undefined : JSON.stringify(list);
+};
+
+// ============= DASHBOARD =============
+router.get('/dashboard', (req, res) => {
+  const count = (sql) => db.prepare(sql).get().count;
+  res.json({
+    stats: {
+      totalUsers: count('SELECT COUNT(*) AS count FROM users'),
+      totalConditions: count('SELECT COUNT(*) AS count FROM conditions WHERE is_active = 1'),
+      totalSymptoms: count('SELECT COUNT(*) AS count FROM symptoms WHERE is_active = 1'),
+      totalMedicines: count('SELECT COUNT(*) AS count FROM medicines WHERE is_active = 1'),
+      totalDoctors: count('SELECT COUNT(*) AS count FROM doctors WHERE is_active = 1'),
+      totalConsultations: count('SELECT COUNT(*) AS count FROM consultations'),
+      pendingConsultations: count("SELECT COUNT(*) AS count FROM consultations WHERE status = 'pending'"),
+      totalChecks: count('SELECT COUNT(*) AS count FROM symptom_history'),
+    },
+    recentEvents: db.prepare(`
+      SELECT event_type, COUNT(*) AS count FROM analytics
+      WHERE created_at > datetime('now', '-7 days')
+      GROUP BY event_type ORDER BY count DESC
+    `).all(),
+    recentUsers: db.prepare(`
+      SELECT id, name, email, role, subscription_plan, created_at
+      FROM users ORDER BY created_at DESC LIMIT 10
+    `).all(),
+    subscriptionStats: db.prepare(`
+      SELECT subscription_plan, COUNT(*) AS count FROM users GROUP BY subscription_plan
+    `).all(),
+  });
 });
 
-// ============= CONDITIONS CRUD =============
+// ============= CONDITIONS =============
+const parseCondition = (c) => ({
+  ...c,
+  primary_care: parseJson(c.primary_care, []),
+  when_to_see_doctor: parseJson(c.when_to_see_doctor, []),
+  prevention_tips: parseJson(c.prevention_tips, []),
+  match_symptoms: parseJson(c.match_symptoms, []),
+  translations: parseJson(c.translations, null),
+});
+
 router.get('/conditions', (req, res) => {
-  const conditions = db.prepare('SELECT * FROM conditions ORDER BY created_at DESC').all();
-  // Parse JSON fields
-  const parsed = conditions.map(c => ({
-    ...c,
-    primary_care: c.primary_care ? JSON.parse(c.primary_care) : [],
-    when_to_see_doctor: c.when_to_see_doctor ? JSON.parse(c.when_to_see_doctor) : [],
-    prevention_tips: c.prevention_tips ? JSON.parse(c.prevention_tips) : [],
-    match_symptoms: c.match_symptoms ? JSON.parse(c.match_symptoms) : [],
-  }));
-  res.json({ conditions: parsed });
+  const rows = db.prepare('SELECT * FROM conditions ORDER BY created_at DESC').all();
+  res.json({ conditions: rows.map(parseCondition) });
 });
 
 router.post('/conditions', async (req, res) => {
-  try {
-    const { name, severity, category, description, primary_care, when_to_see_doctor, prevention_tips, match_symptoms, min_match } = req.body;
-
-    const id = req.body.id || name.toLowerCase().replace(/[^a-z0-9]+/g, '_');
-    
-    // Dynamically translate all textual fields
-    const translatedFields = await translateObject({
-      name,
-      description,
-      primary_care: Array.isArray(primary_care) ? primary_care.join('|') : primary_care,
-      when_to_see_doctor: Array.isArray(when_to_see_doctor) ? when_to_see_doctor.join('|') : when_to_see_doctor,
-      prevention_tips: Array.isArray(prevention_tips) ? prevention_tips.join('|') : prevention_tips
-    });
-
-    db.prepare(`
-      INSERT INTO conditions (id, name, severity, category, description, primary_care, when_to_see_doctor, prevention_tips, match_symptoms, min_match, translations)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(
-      id, name, severity || 'mild', category, description,
-      JSON.stringify(primary_care || []),
-      JSON.stringify(when_to_see_doctor || []),
-      JSON.stringify(prevention_tips || []),
-      JSON.stringify(match_symptoms || []), min_match || 2,
-      JSON.stringify(translatedFields)
-    );
-
-    res.status(201).json({ message: 'Condition created & translated', id });
-  } catch (err) {
-    console.error('Create condition error:', err);
-    res.status(500).json({ error: err.message });
+  const b = req.body || {};
+  const name = v.requiredString(b.name, 'Name', { max: 120 });
+  const id = b.id ? v.slugify(b.id) : v.slugify(name);
+  if (!id) throw v.badRequest('Name must contain letters or numbers');
+  if (db.prepare('SELECT 1 FROM conditions WHERE id = ?').get(id)) {
+    throw v.conflict('A condition with this name already exists');
   }
+
+  const primaryCare = v.stringList(b.primary_care, 'Primary care') || [];
+  const whenToSee = v.stringList(b.when_to_see_doctor, 'When to see a doctor') || [];
+  const prevention = v.stringList(b.prevention_tips, 'Prevention tips') || [];
+  const matchSymptoms = v.stringList(b.match_symptoms, 'Matching symptoms', { maxItems: 100, maxLength: 120 }) || [];
+  const description = v.optionalString(b.description, 'Description', { max: 4000 }) || null;
+
+  const translations = await translateObject({
+    name,
+    description,
+    primary_care: primaryCare.join('|'),
+    when_to_see_doctor: whenToSee.join('|'),
+    prevention_tips: prevention.join('|'),
+  });
+
+  insertOrConflict(() => db.prepare(`
+    INSERT INTO conditions (id, name, name_bn, severity, category, description, description_bn,
+      primary_care, when_to_see_doctor, prevention_tips, match_symptoms, min_match, translations)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    id, name,
+    v.optionalString(b.name_bn, 'Name (BN)', { max: 120 }) || null,
+    v.optionalOneOf(b.severity, v.SEVERITIES, 'Severity') || 'mild',
+    v.optionalString(b.category, 'Category', { max: 80 }) || null,
+    description,
+    v.optionalString(b.description_bn, 'Description (BN)', { max: 4000 }) || null,
+    JSON.stringify(primaryCare), JSON.stringify(whenToSee), JSON.stringify(prevention), JSON.stringify(matchSymptoms),
+    v.optionalNumber(b.min_match, 'Min matches', { min: 1, max: 20, integer: true }) ?? 2,
+    JSON.stringify(translations),
+  ), 'A condition with this name already exists');
+
+  res.status(201).json({ message: 'Condition created', id });
 });
 
 router.put('/conditions/:id', (req, res) => {
-  try {
-    const { name, name_bn, name_hi, severity, category, description, description_bn, description_hi,
-      primary_care, primary_care_bn, primary_care_hi, when_to_see_doctor, when_to_see_doctor_bn, when_to_see_doctor_hi,
-      prevention_tips, prevention_tips_bn, prevention_tips_hi, match_symptoms, min_match, is_active } = req.body;
-
-    db.prepare(`
-      UPDATE conditions SET 
-        name = COALESCE(?, name), name_bn = COALESCE(?, name_bn), name_hi = COALESCE(?, name_hi),
-        severity = COALESCE(?, severity), category = COALESCE(?, category),
-        description = COALESCE(?, description), description_bn = COALESCE(?, description_bn), description_hi = COALESCE(?, description_hi),
-        primary_care = COALESCE(?, primary_care), primary_care_bn = COALESCE(?, primary_care_bn), primary_care_hi = COALESCE(?, primary_care_hi),
-        when_to_see_doctor = COALESCE(?, when_to_see_doctor), when_to_see_doctor_bn = COALESCE(?, when_to_see_doctor_bn), when_to_see_doctor_hi = COALESCE(?, when_to_see_doctor_hi),
-        prevention_tips = COALESCE(?, prevention_tips), prevention_tips_bn = COALESCE(?, prevention_tips_bn), prevention_tips_hi = COALESCE(?, prevention_tips_hi),
-        match_symptoms = COALESCE(?, match_symptoms), min_match = COALESCE(?, min_match),
-        is_active = COALESCE(?, is_active), updated_at = datetime('now')
-      WHERE id = ?
-    `).run(
-      name, name_bn, name_hi, severity, category,
-      description, description_bn, description_hi,
-      primary_care ? JSON.stringify(primary_care) : null, primary_care_bn ? JSON.stringify(primary_care_bn) : null, primary_care_hi ? JSON.stringify(primary_care_hi) : null,
-      when_to_see_doctor ? JSON.stringify(when_to_see_doctor) : null, when_to_see_doctor_bn ? JSON.stringify(when_to_see_doctor_bn) : null, when_to_see_doctor_hi ? JSON.stringify(when_to_see_doctor_hi) : null,
-      prevention_tips ? JSON.stringify(prevention_tips) : null, prevention_tips_bn ? JSON.stringify(prevention_tips_bn) : null, prevention_tips_hi ? JSON.stringify(prevention_tips_hi) : null,
-      match_symptoms ? JSON.stringify(match_symptoms) : null, min_match, is_active, req.params.id
-    );
-
-    res.json({ message: 'Condition updated' });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
+  const b = req.body || {};
+  updateRow('conditions', req.params.id, {
+    name: b.name === undefined ? undefined : v.requiredString(b.name, 'Name', { max: 120 }),
+    name_bn: v.optionalString(b.name_bn, 'Name (BN)', { max: 120 }),
+    name_hi: v.optionalString(b.name_hi, 'Name (HI)', { max: 120 }),
+    severity: v.optionalOneOf(b.severity, v.SEVERITIES, 'Severity'),
+    category: v.optionalString(b.category, 'Category', { max: 80 }),
+    description: v.optionalString(b.description, 'Description', { max: 4000 }),
+    description_bn: v.optionalString(b.description_bn, 'Description (BN)', { max: 4000 }),
+    description_hi: v.optionalString(b.description_hi, 'Description (HI)', { max: 4000 }),
+    primary_care: jsonList(b.primary_care, 'Primary care'),
+    when_to_see_doctor: jsonList(b.when_to_see_doctor, 'When to see a doctor'),
+    prevention_tips: jsonList(b.prevention_tips, 'Prevention tips'),
+    match_symptoms: jsonList(b.match_symptoms, 'Matching symptoms', { maxItems: 100, maxLength: 120 }),
+    min_match: v.optionalNumber(b.min_match, 'Min matches', { min: 1, max: 20, integer: true }),
+    is_active: v.optionalBoolean(b.is_active, 'Active'),
+  }, { touch: true, label: 'Condition' });
+  res.json({ message: 'Condition updated' });
 });
 
 router.delete('/conditions/:id', (req, res) => {
-  db.prepare('UPDATE conditions SET is_active = 0 WHERE id = ?').run(req.params.id);
+  deactivate('conditions', req.params.id, 'Condition');
   res.json({ message: 'Condition deactivated' });
 });
 
-// ============= SYMPTOMS CRUD =============
+// ============= SYMPTOMS =============
 router.get('/symptoms', (req, res) => {
-  const symptoms = db.prepare('SELECT * FROM symptoms ORDER BY created_at DESC').all();
+  const symptoms = db.prepare('SELECT * FROM symptoms ORDER BY created_at DESC').all()
+    .map((s) => ({ ...s, translations: parseJson(s.translations, null) }));
   res.json({ symptoms });
 });
 
 router.post('/symptoms', async (req, res) => {
-  try {
-    const { id, label, category, icon, body_region, is_emergency } = req.body;
-    const symptomId = id || label.toLowerCase().replace(/[^a-z0-9]+/g, '_');
+  const b = req.body || {};
+  const label = v.requiredString(b.label, 'Label', { max: 120 });
+  const id = b.id ? v.slugify(b.id) : v.slugify(label);
+  if (!id) throw v.badRequest('Label must contain letters or numbers');
+  if (db.prepare('SELECT 1 FROM symptoms WHERE id = ?').get(id)) throw v.conflict('A symptom with this ID already exists');
 
-    // Dynamically translate the symptom label
-    const translatedFields = await translateObject({ label });
+  const translations = await translateObject({ label });
+  insertOrConflict(() => db.prepare(`
+    INSERT INTO symptoms (id, label, label_bn, category, icon, body_region, is_emergency, translations)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    id, label,
+    v.optionalString(b.label_bn, 'Label (BN)', { max: 120 }) || null,
+    v.optionalString(b.category, 'Category', { max: 80 }) || null,
+    v.optionalString(b.icon, 'Icon', { max: 16 }) || null,
+    v.optionalString(b.body_region, 'Body region', { max: 80 }) || null,
+    v.optionalBoolean(b.is_emergency, 'Emergency') ?? 0,
+    JSON.stringify(translations),
+  ), 'A symptom with this ID already exists');
 
-    db.prepare(`
-      INSERT INTO symptoms (id, label, category, icon, body_region, is_emergency, translations)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
-    `).run(symptomId, label, category, icon, body_region, is_emergency ? 1 : 0, JSON.stringify(translatedFields));
-
-    res.status(201).json({ message: 'Symptom created & translated', id: symptomId });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
+  res.status(201).json({ message: 'Symptom created', id });
 });
 
 router.put('/symptoms/:id', (req, res) => {
-  const { label, label_bn, label_hi, category, icon, body_region, is_emergency, is_active } = req.body;
-  db.prepare(`
-    UPDATE symptoms SET label = COALESCE(?, label), label_bn = COALESCE(?, label_bn), label_hi = COALESCE(?, label_hi),
-    category = COALESCE(?, category), icon = COALESCE(?, icon), body_region = COALESCE(?, body_region),
-    is_emergency = COALESCE(?, is_emergency), is_active = COALESCE(?, is_active) WHERE id = ?
-  `).run(label, label_bn, label_hi, category, icon, body_region, is_emergency, is_active, req.params.id);
+  const b = req.body || {};
+  updateRow('symptoms', req.params.id, {
+    label: b.label === undefined ? undefined : v.requiredString(b.label, 'Label', { max: 120 }),
+    label_bn: v.optionalString(b.label_bn, 'Label (BN)', { max: 120 }),
+    label_hi: v.optionalString(b.label_hi, 'Label (HI)', { max: 120 }),
+    category: v.optionalString(b.category, 'Category', { max: 80 }),
+    icon: v.optionalString(b.icon, 'Icon', { max: 16 }),
+    body_region: v.optionalString(b.body_region, 'Body region', { max: 80 }),
+    is_emergency: v.optionalBoolean(b.is_emergency, 'Emergency'),
+    is_active: v.optionalBoolean(b.is_active, 'Active'),
+  }, { label: 'Symptom' });
   res.json({ message: 'Symptom updated' });
 });
 
 router.delete('/symptoms/:id', (req, res) => {
-  db.prepare('UPDATE symptoms SET is_active = 0 WHERE id = ?').run(req.params.id);
+  deactivate('symptoms', req.params.id, 'Symptom');
   res.json({ message: 'Symptom deactivated' });
 });
 
-// ============= MEDICINES CRUD =============
+// ============= MEDICINES =============
 router.get('/medicines', (req, res) => {
-  const medicines = db.prepare('SELECT * FROM medicines ORDER BY created_at DESC').all();
+  const medicines = db.prepare('SELECT * FROM medicines ORDER BY created_at DESC').all()
+    .map((m) => ({ ...m, translations: parseJson(m.translations, null) }));
   res.json({ medicines });
 });
 
+const medicineText = (b) => ({
+  generic_name: v.optionalString(b.generic_name, 'Generic name', { max: 120 }),
+  category: v.optionalString(b.category, 'Category', { max: 80 }),
+  dosage_adults: v.optionalString(b.dosage_adults, 'Adult dosage', { max: 500 }),
+  dosage_children: v.optionalString(b.dosage_children, 'Child dosage', { max: 500 }),
+  side_effects: v.optionalString(b.side_effects, 'Side effects', { max: 2000 }),
+  contraindications: v.optionalString(b.contraindications, 'Contraindications', { max: 2000 }),
+  description: v.optionalString(b.description, 'Description', { max: 4000 }),
+});
+
 router.post('/medicines', async (req, res) => {
-  try {
-    const { name, generic_name, category, dosage_adults, dosage_children,
-      side_effects, contraindications, description, is_otc } = req.body;
-    const id = uuidv4();
+  const b = req.body || {};
+  const name = v.requiredString(b.name, 'Name', { max: 120 });
+  const text = medicineText(b);
+  const id = uuidv4();
 
-    // Dynamically translate medicine details
-    const translatedFields = await translateObject({
-      name,
-      generic_name,
-      dosage_adults,
-      dosage_children,
-      side_effects,
-      contraindications,
-      description
-    });
-
-    db.prepare(`
-      INSERT INTO medicines (id, name, generic_name, category, dosage_adults, dosage_children,
-        side_effects, contraindications, description, translations, is_otc)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(id, name, generic_name, category, dosage_adults, dosage_children,
-      side_effects, contraindications, description, JSON.stringify(translatedFields), is_otc ? 1 : 0);
-
-    res.status(201).json({ message: 'Medicine created & translated', id });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
+  const translations = await translateObject({ name, ...text });
+  db.prepare(`
+    INSERT INTO medicines (id, name, generic_name, category, dosage_adults, dosage_children,
+      side_effects, contraindications, description, translations, is_otc)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    id, name, text.generic_name ?? null, text.category ?? null, text.dosage_adults ?? null, text.dosage_children ?? null,
+    text.side_effects ?? null, text.contraindications ?? null, text.description ?? null,
+    JSON.stringify(translations), v.optionalBoolean(b.is_otc, 'OTC') ?? 1,
+  );
+  res.status(201).json({ message: 'Medicine created', id });
 });
 
 router.put('/medicines/:id', (req, res) => {
-  const { name, generic_name, category, dosage_adults, dosage_children,
-    side_effects, contraindications, description, description_bn, description_hi, is_otc, is_active } = req.body;
-  db.prepare(`
-    UPDATE medicines SET name = COALESCE(?, name), generic_name = COALESCE(?, generic_name),
-    category = COALESCE(?, category), dosage_adults = COALESCE(?, dosage_adults), dosage_children = COALESCE(?, dosage_children),
-    side_effects = COALESCE(?, side_effects), contraindications = COALESCE(?, contraindications),
-    description = COALESCE(?, description), description_bn = COALESCE(?, description_bn), description_hi = COALESCE(?, description_hi),
-    is_otc = COALESCE(?, is_otc), is_active = COALESCE(?, is_active) WHERE id = ?
-  `).run(name, generic_name, category, dosage_adults, dosage_children,
-    side_effects, contraindications, description, description_bn, description_hi, is_otc, is_active, req.params.id);
+  const b = req.body || {};
+  updateRow('medicines', req.params.id, {
+    name: b.name === undefined ? undefined : v.requiredString(b.name, 'Name', { max: 120 }),
+    ...medicineText(b),
+    description_bn: v.optionalString(b.description_bn, 'Description (BN)', { max: 4000 }),
+    description_hi: v.optionalString(b.description_hi, 'Description (HI)', { max: 4000 }),
+    is_otc: v.optionalBoolean(b.is_otc, 'OTC'),
+    is_active: v.optionalBoolean(b.is_active, 'Active'),
+  }, { label: 'Medicine' });
   res.json({ message: 'Medicine updated' });
 });
 
 router.delete('/medicines/:id', (req, res) => {
-  db.prepare('UPDATE medicines SET is_active = 0 WHERE id = ?').run(req.params.id);
+  deactivate('medicines', req.params.id, 'Medicine');
   res.json({ message: 'Medicine deactivated' });
 });
 
-// ============= DOCTORS MANAGEMENT =============
+// ============= DOCTORS =============
 router.get('/doctors', (req, res) => {
   const doctors = db.prepare(`
-    SELECT d.*, u.email, u.name as user_name FROM doctors d 
-    LEFT JOIN users u ON d.user_id = u.id 
+    SELECT d.*, u.email FROM doctors d
+    LEFT JOIN users u ON d.user_id = u.id
     ORDER BY d.created_at DESC
   `).all();
   res.json({ doctors });
 });
 
-router.post('/doctors', (req, res) => {
-  try {
-    const { email, password, name, specialization, qualification, experience_years, bio, consultation_fee,
-      available_days, available_hours } = req.body;
+const doctorProfile = (b) => ({
+  specialization: v.optionalString(b.specialization, 'Specialization', { max: 120 }),
+  qualification: v.optionalString(b.qualification, 'Qualification', { max: 200 }),
+  experience_years: v.optionalNumber(b.experience_years, 'Experience', { min: 0, max: 70, integer: true }),
+  bio: v.optionalString(b.bio, 'Bio', { max: 2000 }),
+  consultation_fee: v.optionalNumber(b.consultation_fee, 'Fee', { min: 0, max: 100000 }),
+  available_days: v.optionalString(b.available_days, 'Available days', { max: 120 }),
+  available_hours: v.optionalString(b.available_hours, 'Available hours', { max: 120 }),
+});
 
-    // Create user account for doctor
-    const userId = uuidv4();
-    const hashedPassword = bcrypt.hashSync(password || 'Doctor@123', 10);
-    db.prepare(`
-      INSERT INTO users (id, email, password, name, role)
-      VALUES (?, ?, ?, ?, 'doctor')
-    `).run(userId, email, hashedPassword, name);
+router.post('/doctors', async (req, res) => {
+  const b = req.body || {};
+  const name = v.requiredString(b.name, 'Name', { max: 120 });
+  const email = v.email(b.email);
+  const password = v.password(b.password);
+  const profile = doctorProfile(b);
 
-    // Create doctor profile
-    const doctorId = uuidv4();
+  if (findUserIdByEmail(email)) {
+    throw v.conflict('An account with this email already exists');
+  }
+  const hashed = await bcrypt.hash(password, 10);
+  const userId = uuidv4();
+  const doctorId = uuidv4();
+
+  transaction(() => {
+    db.prepare(`INSERT INTO users (id, email, password, name, role) VALUES (?, ?, ?, ?, 'doctor')`)
+      .run(userId, email, hashed, name);
     db.prepare(`
       INSERT INTO doctors (id, user_id, name, specialization, qualification, experience_years, bio,
         consultation_fee, available_days, available_hours)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(doctorId, userId, name, specialization, qualification, experience_years, bio,
-      consultation_fee || 0, available_days, available_hours);
+    `).run(
+      doctorId, userId, name, profile.specialization ?? null, profile.qualification ?? null,
+      profile.experience_years ?? null, profile.bio ?? null, profile.consultation_fee ?? 0,
+      profile.available_days ?? null, profile.available_hours ?? null,
+    );
+  });
 
-    res.status(201).json({ message: 'Doctor created', id: doctorId });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
+  res.status(201).json({ message: 'Doctor created', id: doctorId });
 });
 
 router.put('/doctors/:id', (req, res) => {
-  const { name, specialization, qualification, experience_years, bio, consultation_fee,
-    available_days, available_hours, is_active } = req.body;
-  db.prepare(`
-    UPDATE doctors SET name = COALESCE(?, name), specialization = COALESCE(?, specialization),
-    qualification = COALESCE(?, qualification), experience_years = COALESCE(?, experience_years),
-    bio = COALESCE(?, bio), consultation_fee = COALESCE(?, consultation_fee),
-    available_days = COALESCE(?, available_days), available_hours = COALESCE(?, available_hours),
-    is_active = COALESCE(?, is_active) WHERE id = ?
-  `).run(name, specialization, qualification, experience_years, bio, consultation_fee,
-    available_days, available_hours, is_active, req.params.id);
+  const b = req.body || {};
+  updateRow('doctors', req.params.id, {
+    name: b.name === undefined ? undefined : v.requiredString(b.name, 'Name', { max: 120 }),
+    ...doctorProfile(b),
+    is_active: v.optionalBoolean(b.is_active, 'Active'),
+  }, { label: 'Doctor' });
   res.json({ message: 'Doctor updated' });
 });
 
-// ============= USERS MANAGEMENT =============
+// ============= USERS =============
 router.get('/users', (req, res) => {
   const users = db.prepare(`
     SELECT id, email, name, phone, role, language, subscription_plan, subscription_expiry, created_at
@@ -306,105 +337,132 @@ router.get('/users', (req, res) => {
   res.json({ users });
 });
 
+function assertNotLastAdmin(userId, nextRole) {
+  if (nextRole === 'admin') return;
+  const current = db.prepare('SELECT role FROM users WHERE id = ?').get(userId);
+  if (!current) throw v.notFound('User not found');
+  if (current.role === 'admin') {
+    const admins = db.prepare("SELECT COUNT(*) AS n FROM users WHERE role = 'admin'").get().n;
+    if (admins <= 1) throw v.badRequest('At least one admin account is required');
+  }
+}
+
 router.put('/users/:id/role', (req, res) => {
-  const { role } = req.body;
-  db.prepare('UPDATE users SET role = ?, updated_at = datetime(\'now\') WHERE id = ?').run(role, req.params.id);
+  const role = v.oneOf(req.body?.role, v.ROLES, 'Role');
+  assertNotLastAdmin(req.params.id, role);
+  updateRow('users', req.params.id, { role }, { touch: true, label: 'User' });
   res.json({ message: 'User role updated' });
 });
 
-// ============= CONSULTATIONS MANAGEMENT =============
+router.put('/users/:id/plan', (req, res) => {
+  const plan = v.oneOf(req.body?.plan, v.PLANS, 'Plan');
+  const expiry = plan === 'free' ? null : new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+  updateRow('users', req.params.id, { subscription_plan: plan, subscription_expiry: expiry }, { touch: true, label: 'User' });
+  res.json({ message: 'User plan updated' });
+});
+
+// ============= CONSULTATIONS =============
 router.get('/consultations', (req, res) => {
   const consultations = db.prepare(`
-    SELECT c.*, u.name as user_name, u.email as user_email, d.name as doctor_name, d.specialization
+    SELECT c.*, u.name AS user_name, u.email AS user_email, d.name AS doctor_name, d.specialization
     FROM consultations c
     LEFT JOIN users u ON c.user_id = u.id
     LEFT JOIN doctors d ON c.doctor_id = d.id
-    ORDER BY c.created_at DESC
+    ORDER BY c.scheduled_at DESC
   `).all();
   res.json({ consultations });
 });
 
 router.put('/consultations/:id/status', (req, res) => {
-  const { status, meeting_link } = req.body;
-  db.prepare(`
-    UPDATE consultations SET status = ?, meeting_link = COALESCE(?, meeting_link), updated_at = datetime('now')
-    WHERE id = ?
-  `).run(status, meeting_link, req.params.id);
+  const b = req.body || {};
+  const status = v.oneOf(b.status, v.CONSULTATION_STATUSES, 'Status');
+  let meetingLink;
+  if (b.meeting_link !== undefined && b.meeting_link !== null && b.meeting_link !== '') {
+    meetingLink = v.optionalString(b.meeting_link, 'Meeting link', { max: 500 });
+    if (!/^https:\/\//i.test(meetingLink)) throw v.badRequest('Meeting link must start with https://');
+  }
+  updateRow('consultations', req.params.id, { status, meeting_link: meetingLink }, { touch: true, label: 'Consultation' });
   res.json({ message: 'Consultation updated' });
 });
 
 // ============= ANALYTICS =============
 router.get('/analytics', (req, res) => {
-  const { days = 30 } = req.query;
+  const days = Math.min(365, Math.max(1, Number.parseInt(req.query.days, 10) || 30));
+  const since = `-${days} days`;
 
-  const eventCounts = db.prepare(`
-    SELECT event_type, COUNT(*) as count, DATE(created_at) as date
-    FROM analytics
-    WHERE created_at > datetime('now', '-' || ? || ' days')
-    GROUP BY event_type, DATE(created_at)
-    ORDER BY date DESC
-  `).all(days);
-
-  const topSymptoms = db.prepare(`
-    SELECT symptoms, COUNT(*) as count FROM symptom_history
-    WHERE created_at > datetime('now', '-' || ? || ' days')
-    GROUP BY symptoms ORDER BY count DESC LIMIT 20
-  `).all(days);
-
-  const dailyUsers = db.prepare(`
-    SELECT DATE(created_at) as date, COUNT(*) as count FROM users
-    WHERE created_at > datetime('now', '-' || ? || ' days')
-    GROUP BY DATE(created_at) ORDER BY date
-  `).all(days);
-
-  res.json({ eventCounts, topSymptoms, dailyUsers });
+  res.json({
+    days,
+    eventCounts: db.prepare(`
+      SELECT event_type, COUNT(*) AS count, DATE(created_at) AS date
+      FROM analytics WHERE created_at > datetime('now', ?)
+      GROUP BY event_type, DATE(created_at) ORDER BY date DESC
+    `).all(since),
+    topSymptoms: db.prepare(`
+      SELECT symptoms, COUNT(*) AS count FROM symptom_history
+      WHERE created_at > datetime('now', ?)
+      GROUP BY symptoms ORDER BY count DESC LIMIT 20
+    `).all(since),
+    dailyUsers: db.prepare(`
+      SELECT DATE(created_at) AS date, COUNT(*) AS count FROM users
+      WHERE created_at > datetime('now', ?)
+      GROUP BY DATE(created_at) ORDER BY date
+    `).all(since),
+  });
 });
 
-// ============= FIRST AID CRUD =============
+// ============= FIRST AID =============
+const URGENCIES = ['low', 'moderate', 'high', 'critical'];
+const urgencyInput = (value) => (typeof value === 'string' && value.trim() ? value.trim().toLowerCase() : undefined);
+
 router.get('/first-aid', (req, res) => {
-  const guides = db.prepare('SELECT * FROM first_aid_guides ORDER BY created_at DESC').all();
-  const parsed = guides.map(g => ({
+  const guides = db.prepare('SELECT * FROM first_aid_guides ORDER BY created_at DESC').all().map((g) => ({
     ...g,
-    steps: g.steps ? JSON.parse(g.steps) : [],
-    steps_bn: g.steps_bn ? JSON.parse(g.steps_bn) : [],
-    steps_hi: g.steps_hi ? JSON.parse(g.steps_hi) : [],
+    steps: parseJson(g.steps, []),
+    steps_bn: parseJson(g.steps_bn, []),
+    steps_hi: parseJson(g.steps_hi, []),
+    translations: parseJson(g.translations, null),
   }));
-  res.json({ guides: parsed });
+  res.json({ guides });
 });
 
 router.post('/first-aid', async (req, res) => {
-  try {
-    const { title, icon, urgency, steps } = req.body;
-    const id = title.toLowerCase().replace(/[^a-z0-9]+/g, '_');
-
-    // Dynamically translate title and steps
-    const translatedFields = await translateObject({
-      title,
-      steps: Array.isArray(steps) ? steps.join('|') : steps
-    });
-
-    db.prepare(`
-      INSERT INTO first_aid_guides (id, title, icon, urgency, steps, translations)
-      VALUES (?, ?, ?, ?, ?, ?)
-    `).run(id, title, icon, urgency,
-      JSON.stringify(steps || []), JSON.stringify(translatedFields));
-
-    res.status(201).json({ message: 'First aid guide created & translated', id });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
+  const b = req.body || {};
+  const title = v.requiredString(b.title, 'Title', { max: 120 });
+  const id = v.slugify(title);
+  if (!id) throw v.badRequest('Title must contain letters or numbers');
+  if (db.prepare('SELECT 1 FROM first_aid_guides WHERE id = ?').get(id)) {
+    throw v.conflict('A guide with this title already exists');
   }
+  const steps = v.stringList(b.steps, 'Steps', { maxItems: 40, maxLength: 600 }) || [];
+  const translations = await translateObject({ title, steps: steps.join('|') });
+
+  insertOrConflict(() => db.prepare(`
+    INSERT INTO first_aid_guides (id, title, title_bn, icon, urgency, steps, translations)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    id, title,
+    v.optionalString(b.title_bn, 'Title (BN)', { max: 120 }) || null,
+    v.optionalString(b.icon, 'Icon', { max: 16 }) || null,
+    v.optionalOneOf(urgencyInput(b.urgency), URGENCIES, 'Urgency') || 'moderate',
+    JSON.stringify(steps), JSON.stringify(translations),
+  ), 'A guide with this title already exists');
+
+  res.status(201).json({ message: 'First aid guide created', id });
 });
 
 router.put('/first-aid/:id', (req, res) => {
-  const { title, title_bn, title_hi, icon, urgency, steps, steps_bn, steps_hi, is_active } = req.body;
-  db.prepare(`
-    UPDATE first_aid_guides SET title = COALESCE(?, title), title_bn = COALESCE(?, title_bn), title_hi = COALESCE(?, title_hi),
-    icon = COALESCE(?, icon), urgency = COALESCE(?, urgency),
-    steps = COALESCE(?, steps), steps_bn = COALESCE(?, steps_bn), steps_hi = COALESCE(?, steps_hi),
-    is_active = COALESCE(?, is_active) WHERE id = ?
-  `).run(title, title_bn, title_hi, icon, urgency,
-    steps ? JSON.stringify(steps) : null, steps_bn ? JSON.stringify(steps_bn) : null, steps_hi ? JSON.stringify(steps_hi) : null,
-    is_active, req.params.id);
+  const b = req.body || {};
+  updateRow('first_aid_guides', req.params.id, {
+    title: b.title === undefined ? undefined : v.requiredString(b.title, 'Title', { max: 120 }),
+    title_bn: v.optionalString(b.title_bn, 'Title (BN)', { max: 120 }),
+    title_hi: v.optionalString(b.title_hi, 'Title (HI)', { max: 120 }),
+    icon: v.optionalString(b.icon, 'Icon', { max: 16 }),
+    urgency: v.optionalOneOf(urgencyInput(b.urgency), URGENCIES, 'Urgency'),
+    steps: jsonList(b.steps, 'Steps', { maxItems: 40, maxLength: 600 }),
+    steps_bn: jsonList(b.steps_bn, 'Steps (BN)', { maxItems: 40, maxLength: 600 }),
+    steps_hi: jsonList(b.steps_hi, 'Steps (HI)', { maxItems: 40, maxLength: 600 }),
+    is_active: v.optionalBoolean(b.is_active, 'Active'),
+  }, { label: 'Guide' });
   res.json({ message: 'Guide updated' });
 });
 

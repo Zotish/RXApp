@@ -1,0 +1,23 @@
+.error-boundary {
+  max-width: 520px;
+  margin: 0 auto;
+  padding: 140px 20px 80px;
+  text-align: center;
+}
+
+.error-boundary h1 {
+  margin-bottom: 10px;
+  font-size: 1.5rem;
+}
+
+.error-boundary p {
+  margin-bottom: 24px;
+  color: var(--color-text-secondary);
+}
+
+.error-boundary-actions {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}

@@ -968,7 +968,7 @@ export function VoiceProvider({ children }) {
 
   const handleConfirmLogoutResponse = (lower) => {
     if (isYes(lower)) {
-      if (document.getElementById('nav-logout')) document.getElementById('nav-logout').click();
+      window.dispatchEvent(new CustomEvent('veda-logout'));
       speak(t('লগ আউট সম্পন্ন হয়েছে।', 'You are logged out.', 'लॉग आउट हो गए।')).then(() => {
         updateVoiceEnabled(false);
         resetDialog();

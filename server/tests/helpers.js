@@ -1,0 +1,69 @@
+/* Shared test harness: boots the API against a throwaway SQLite file. */
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+
+export const ADMIN = { email: 'admin@test.local', password: 'AdminPass#2026' };
+
+export async function startServer() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'veda-test-'));
+  process.env.NODE_ENV = 'test';
+  process.env.DATABASE_PATH = path.join(dir, 'test.db');
+  process.env.JWT_SECRET = 'test-secret-that-is-long-enough-for-hs256-signing';
+  process.env.ADMIN_EMAIL = ADMIN.email;
+  process.env.ADMIN_PASSWORD = ADMIN.password;
+  process.env.TRANSLATION_ENABLED = 'false';
+  delete process.env.VERCEL;
+
+  const { default: app } = await import('../app.js');
+  const { default: db } = await import('../db.js');
+
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, '127.0.0.1', () => resolve(s));
+  });
+  const base = `http://127.0.0.1:${server.address().port}/api`;
+
+  async function request(method, url, { body, token, headers = {}, raw } = {}) {
+    const res = await fetch(base + url, {
+      method,
+      headers: {
+        ...(body !== undefined || raw !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...headers,
+      },
+      body: raw !== undefined ? raw : body !== undefined ? JSON.stringify(body) : undefined,
+    });
+    const text = await res.text();
+    let json = null;
+    try { json = text ? JSON.parse(text) : null; } catch { /* non-JSON */ }
+    return { status: res.status, body: json, headers: res.headers };
+  }
+
+  let counter = 0;
+  async function registerUser(overrides = {}) {
+    counter += 1;
+    const payload = {
+      name: `Test User ${counter}`,
+      email: `user${counter}-${Date.now()}@test.local`,
+      password: 'Password#123',
+      ...overrides,
+    };
+    const res = await request('POST', '/auth/register', { body: payload });
+    if (res.status !== 201) throw new Error(`register failed: ${res.status} ${JSON.stringify(res.body)}`);
+    return { ...res.body, password: payload.password };
+  }
+
+  async function adminToken() {
+    const res = await request('POST', '/auth/login', { body: ADMIN });
+    if (res.status !== 200) throw new Error(`admin login failed: ${res.status}`);
+    return res.body.token;
+  }
+
+  async function stop() {
+    await new Promise((resolve) => server.close(resolve));
+    try { db.close(); } catch { /* ignore */ }
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+
+  return { request, registerUser, adminToken, stop, db, base };
+}

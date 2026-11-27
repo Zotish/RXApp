@@ -1,0 +1,135 @@
+import { test, before, after, describe } from 'node:test';
+import assert from 'node:assert/strict';
+import { startServer } from './helpers.js';
+
+let t;
+let doctorId;
+
+before(async () => {
+  t = await startServer();
+  const admin = await t.adminToken();
+  const res = await t.request('POST', '/admin/doctors', {
+    token: admin,
+    body: { name: 'Dr. Test', email: 'doc@test.local', password: 'DoctorPass#1', specialization: 'Medicine', consultation_fee: 500 },
+  });
+  assert.equal(res.status, 201);
+  doctorId = res.body.id;
+});
+after(async () => { await t.stop(); });
+
+const inHours = (h) => new Date(Date.now() + h * 3600 * 1000).toISOString();
+
+describe('public content', () => {
+  test('lists doctors, plans and content without auth', async () => {
+    const doctors = await t.request('GET', '/public/doctors');
+    assert.equal(doctors.status, 200);
+    assert.equal(doctors.body.doctors.length, 1);
+    assert.equal(doctors.body.doctors[0].user_id, undefined, 'internal ids are not exposed');
+
+    const plans = await t.request('GET', '/public/subscription-plans');
+    assert.deepEqual(plans.body.plans.map((p) => p.id), ['free', 'basic', 'premium']);
+    assert.ok(Array.isArray(plans.body.plans[0].features));
+
+    for (const path of ['/public/conditions', '/public/symptoms', '/public/first-aid', '/public/protocols']) {
+      assert.equal((await t.request('GET', path)).status, 200, path);
+    }
+  });
+
+  test('protocol search treats LIKE wildcards literally', async () => {
+    const res = await t.request('GET', '/public/protocols?condition=%25');
+    assert.equal(res.status, 200);
+    assert.deepEqual(res.body.protocols, []);
+  });
+});
+
+describe('symptom checks', () => {
+  test('anonymous checks are logged; signed-in checks show in history', async () => {
+    const anon = await t.request('POST', '/public/symptom-check', { body: { symptoms: ['fever'], matched_conditions: ['Flu'] } });
+    assert.equal(anon.status, 201);
+
+    const u = await t.registerUser();
+    await t.request('POST', '/public/symptom-check', {
+      token: u.token,
+      body: { symptoms: ['cough', 'fever'], matched_conditions: ['Cold'], follow_up_answers: { age_group: 'adult' } },
+    });
+    const history = await t.request('GET', '/public/history', { token: u.token });
+    assert.equal(history.status, 200);
+    assert.equal(history.headers.get('cache-control'), 'no-store');
+    assert.equal(history.body.history.length, 1);
+    assert.deepEqual(history.body.history[0].symptoms, ['cough', 'fever']);
+    assert.deepEqual(history.body.history[0].follow_up_answers, { age_group: 'adult' });
+
+    const cleared = await t.request('DELETE', '/public/history', { token: u.token });
+    assert.equal(cleared.body.deleted, 1);
+    assert.equal((await t.request('GET', '/public/history', { token: u.token })).body.history.length, 0);
+  });
+
+  test('rejects malformed or oversized payloads', async () => {
+    assert.equal((await t.request('POST', '/public/symptom-check', { body: {} })).status, 400);
+    assert.equal((await t.request('POST', '/public/symptom-check', { body: { symptoms: 'fever' } })).status, 400);
+    const many = Array.from({ length: 101 }, (_, i) => `s${i}`);
+    assert.equal((await t.request('POST', '/public/symptom-check', { body: { symptoms: many } })).status, 400);
+  });
+
+  test('an invalid token is treated as anonymous, not an error', async () => {
+    const res = await t.request('POST', '/public/symptom-check', { token: 'bogus', body: { symptoms: ['fever'] } });
+    assert.equal(res.status, 201);
+  });
+});
+
+describe('analytics', () => {
+  test('validates event type and size', async () => {
+    assert.equal((await t.request('POST', '/public/analytics', { body: { event_type: 'page_view', event_data: { p: '/' } } })).status, 201);
+    assert.equal((await t.request('POST', '/public/analytics', { body: { event_type: 'bad type!' } })).status, 400);
+    assert.equal((await t.request('POST', '/public/analytics', { body: { event_type: 'x', event_data: { blob: 'a'.repeat(3000) } } })).status, 400);
+  });
+});
+
+describe('consultations', () => {
+  test('booking requires sign-in', async () => {
+    const res = await t.request('POST', '/public/consultations', { body: { doctor_id: doctorId, scheduled_at: inHours(24) } });
+    assert.equal(res.status, 401);
+  });
+
+  test('free users can request a consultation; validation guards dates and doctors', async () => {
+    const u = await t.registerUser();
+
+    const past = await t.request('POST', '/public/consultations', { token: u.token, body: { doctor_id: doctorId, scheduled_at: inHours(-2) } });
+    assert.equal(past.status, 400);
+
+    const garbage = await t.request('POST', '/public/consultations', { token: u.token, body: { doctor_id: doctorId, scheduled_at: 'tomorrow-ish' } });
+    assert.equal(garbage.status, 400);
+
+    const ghost = await t.request('POST', '/public/consultations', { token: u.token, body: { doctor_id: 'nope', scheduled_at: inHours(24) } });
+    assert.equal(ghost.status, 404);
+
+    const when = inHours(30);
+    const ok = await t.request('POST', '/public/consultations', { token: u.token, body: { doctor_id: doctorId, scheduled_at: when, notes: 'Headache' } });
+    assert.equal(ok.status, 201);
+    assert.equal(ok.body.meetingLink, undefined, 'link is not handed out before confirmation');
+
+    const dupe = await t.request('POST', '/public/consultations', { token: u.token, body: { doctor_id: doctorId, scheduled_at: when } });
+    assert.equal(dupe.status, 409);
+
+    const mine = await t.request('GET', '/public/consultations/my', { token: u.token });
+    assert.equal(mine.body.consultations.length, 1);
+    assert.equal(mine.body.consultations[0].status, 'pending');
+    assert.equal(mine.body.consultations[0].meeting_link, null, 'link is hidden until confirmed');
+    assert.equal(mine.body.consultations[0].doctor_name, 'Dr. Test');
+  });
+
+  test('meeting link appears after an admin confirms; users can cancel their own bookings only', async () => {
+    const owner = await t.registerUser();
+    const other = await t.registerUser();
+    const booked = await t.request('POST', '/public/consultations', { token: owner.token, body: { doctor_id: doctorId, scheduled_at: inHours(48) } });
+
+    const admin = await t.adminToken();
+    await t.request('PUT', `/admin/consultations/${booked.body.id}/status`, { token: admin, body: { status: 'confirmed' } });
+    const mine = await t.request('GET', '/public/consultations/my', { token: owner.token });
+    assert.match(mine.body.consultations[0].meeting_link, /^https:\/\/meet\.jit\.si\//);
+
+    assert.equal((await t.request('PUT', `/public/consultations/${booked.body.id}/cancel`, { token: other.token })).status, 404);
+    assert.equal((await t.request('PUT', `/public/consultations/${booked.body.id}/cancel`, { token: owner.token })).status, 200);
+    assert.equal((await t.request('PUT', `/public/consultations/${booked.body.id}/cancel`, { token: owner.token })).status, 400);
+  });
+});

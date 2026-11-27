@@ -1,321 +1,348 @@
-import { useState, useEffect } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
-import { Star, Clock, Award, Video, Calendar, X } from 'lucide-react';
+import { Calendar, RefreshCw, Star, Video, X } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { publicAPI } from '../../services/api';
-import { t } from '../../i18n/translations';
+import { formatDateTime, parseServerDate, toLocalInputValue } from '../../utils/format';
 import './Teleconsultation.css';
 
+const STATUS_LABELS = {
+  en: { pending: 'Awaiting confirmation', confirmed: 'Confirmed', in_progress: 'In progress', completed: 'Completed', cancelled: 'Cancelled' },
+  bn: { pending: 'নিশ্চিতকরণের অপেক্ষায়', confirmed: 'নিশ্চিত', in_progress: 'চলছে', completed: 'সম্পন্ন', cancelled: 'বাতিল' },
+};
+
+const initials = (name = '') =>
+  name.replace(/^dr\.?\s*/i, '').split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]).join('').toUpperCase() || 'DR';
+
+const isPast = (date) => date.getTime() < Date.now();
+
+function defaultSlot() {
+  const d = new Date();
+  d.setDate(d.getDate() + 1);
+  d.setHours(10, 0, 0, 0);
+  return toLocalInputValue(d);
+}
+
 export default function Teleconsultation({ language = 'en' }) {
+  const bn = language === 'bn';
   const { user } = useAuth();
   const navigate = useNavigate();
-  const L = (key) => t(key, language);
-  const [allDoctors, setAllDoctors] = useState([]);
+
   const [doctors, setDoctors] = useState([]);
-  const [myConsultations, setMyConsultations] = useState([]);
+  const [filter, setFilter] = useState('');
+  const [loadState, setLoadState] = useState('loading'); // loading | ready | error
+  const [appointments, setAppointments] = useState([]);
   const [bookingDoctor, setBookingDoctor] = useState(null);
-  const [bookingDate, setBookingDate] = useState('');
-  const [bookingNotes, setBookingNotes] = useState('');
-  const [bookingError, setBookingError] = useState('');
-  const [bookingSuccess, setBookingSuccess] = useState('');
-  const [booking, setBooking] = useState(false);
+  const [slot, setSlot] = useState(defaultSlot);
+  const [notes, setNotes] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState('');
+  const [toast, setToast] = useState('');
+  const [pageOpenedAt] = useState(() => Date.now());
+  const toastTimer = useRef(null);
 
-  useEffect(() => {
-    // Load doctors
-    publicAPI.getDoctors()
-      .then(data => {
-        const list = data.doctors || [];
-        setAllDoctors(list);
-        setDoctors(list);
-      })
-      .catch(() => {
-        // Demo doctors
-        const fallbackDoctors = [
-          { id: '1', name: 'Dr. Sarah Chen', specialization: 'General Medicine', qualification: 'MBBS, MD', experience_years: 12, consultation_fee: 15, rating: 4.8, total_consultations: 450, bio: 'Experienced general physician specializing in primary care and preventive medicine.' },
-          { id: '2', name: 'Dr. Arif Rahman', specialization: 'Internal Medicine', qualification: 'MBBS, FCPS', experience_years: 8, consultation_fee: 12, rating: 4.9, total_consultations: 320, bio: 'Expert in internal medicine with focus on chronic disease management.' },
-          { id: '3', name: 'Dr. Priya Sharma', specialization: 'Pediatrics', qualification: 'MBBS, DCH', experience_years: 15, consultation_fee: 18, rating: 4.7, total_consultations: 600, bio: 'Pediatric specialist with extensive experience in child healthcare and development.' },
-        ];
-        setAllDoctors(fallbackDoctors);
-        setDoctors(fallbackDoctors);
-      });
+  const showToast = (message) => {
+    setToast(message);
+    clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(''), 4000);
+  };
+  useEffect(() => () => clearTimeout(toastTimer.current), []);
 
-    // Load consultations if logged in
-    if (user) {
-      publicAPI.getMyConsultations()
-        .then(data => setMyConsultations(data.consultations || []))
-        .catch(() => {});
-    }
+  const fetchDoctors = useCallback(() => publicAPI.getDoctors()
+    .then((data) => { setDoctors(data.doctors || []); setLoadState('ready'); })
+    .catch(() => setLoadState('error')), []);
+
+  const retryDoctors = () => {
+    setLoadState('loading');
+    fetchDoctors();
+  };
+
+  const loadAppointments = useCallback(() => {
+    if (!user) return Promise.resolve();
+    return publicAPI.getMyConsultations()
+      .then((data) => setAppointments(data.consultations || []))
+      .catch(() => {});
   }, [user]);
 
-  // Voice Event Listeners
-  useEffect(() => {
-    const handleDoctorFilter = (e) => {
-      const { preference } = e.detail;
-      if (preference && allDoctors.length > 0) {
-        const aliases = {
-          'হৃদরোগ': 'cardiology', 'হার্ট': 'cardiology', 'শিশু': 'pediatrics',
-          'চর্মরোগ': 'dermatology', 'মেডিসিন': 'medicine',
-        };
-        const normalized = aliases[preference.toLowerCase()] || preference.toLowerCase();
-        if (['সব', 'all', 'show all'].includes(normalized)) {
-          setDoctors(allDoctors);
-          return;
-        }
-        const filtered = allDoctors.filter(d =>
-          d.specialization?.toLowerCase().includes(normalized) ||
-          d.name?.toLowerCase().includes(normalized)
-        );
-        if (filtered.length > 0) {
-          setDoctors(filtered);
-          setBookingDoctor(filtered[0]);
-          setBookingError('');
-        } else {
-          setDoctors(allDoctors);
-          setBookingError(language === 'bn' ? 'এই বিশেষজ্ঞ এখন পাওয়া যাচ্ছে না। সব ডাক্তার দেখানো হচ্ছে।' : 'That specialty is unavailable. Showing all doctors.');
-        }
-      }
-    };
+  useEffect(() => { fetchDoctors(); }, [fetchDoctors]);
+  useEffect(() => { loadAppointments(); }, [loadAppointments]);
 
-    const handleBookAppointment = () => {
-      if (doctors.length > 0) {
-        setBookingDoctor(doctors[0]);
-        const tomorrow = new Date();
-        tomorrow.setDate(tomorrow.getDate() + 1);
-        tomorrow.setHours(10, 0, 0, 0);
-        setBookingDate(tomorrow.toISOString().slice(0, 16));
-      }
-    };
+  // Voice filter: match on a word stem ("cardiology" → "cardio" matches "Cardiologist").
+  // If nothing matches, keep showing everyone rather than an empty page.
+  const filtered = useMemo(() => {
+    if (!filter) return null;
+    const stem = filter.length > 6 ? filter.slice(0, 6) : filter;
+    return doctors.filter((d) => `${d.specialization} ${d.name}`.toLowerCase().includes(stem));
+  }, [doctors, filter]);
+  const filterMissed = Boolean(filter) && filtered?.length === 0;
+  const visibleDoctors = filtered && filtered.length > 0 ? filtered : doctors;
 
-    const handleShowHistory = () => {
-      document.getElementById('my-consultations')?.scrollIntoView({ behavior: 'smooth' });
-    };
-
-    const handleShowDoctors = () => {
-      document.getElementById('doctors-section')?.scrollIntoView({ behavior: 'smooth' });
-    };
-
-    const handlePageCommand = (e) => {
-      const { lower } = e.detail;
-      if (!lower) return;
-      if (lower.includes('ইতিহাস') || lower.includes('history')) handleShowHistory();
-      else if (lower.includes('ডাক্তার') || lower.includes('doctor')) handleShowDoctors();
-      else if (lower.includes('বুক') || lower.includes('book')) handleBookAppointment();
-    };
-
-    window.addEventListener('voice-doctor-filter', handleDoctorFilter);
-    window.addEventListener('voice-book-appointment', handleBookAppointment);
-    window.addEventListener('voice-show-history', handleShowHistory);
-    window.addEventListener('voice-show-doctors', handleShowDoctors);
-    window.addEventListener('voice-page-command', handlePageCommand);
-
-    return () => {
-      window.removeEventListener('voice-doctor-filter', handleDoctorFilter);
-      window.removeEventListener('voice-book-appointment', handleBookAppointment);
-      window.removeEventListener('voice-show-history', handleShowHistory);
-      window.removeEventListener('voice-show-doctors', handleShowDoctors);
-      window.removeEventListener('voice-page-command', handlePageCommand);
-    };
-  }, [doctors, allDoctors, language]);
-
-  useEffect(() => {
-    if (!bookingDoctor) return;
-    const handleEscape = (event) => {
-      if (event.key === 'Escape') setBookingDoctor(null);
-    };
-    document.addEventListener('keydown', handleEscape);
-    return () => document.removeEventListener('keydown', handleEscape);
-  }, [bookingDoctor]);
-
-  const handleBooking = async () => {
+  const openBooking = useCallback((doctor) => {
     if (!user) {
       navigate('/login?redirect=%2Fteleconsultation');
       return;
     }
-    if (!bookingDate) {
-      setBookingError('Please select a date and time');
+    setBookingDoctor(doctor);
+    setSlot(defaultSlot());
+    setNotes('');
+    setFormError('');
+  }, [user, navigate]);
+
+  // Voice assistant hooks.
+  useEffect(() => {
+    const aliases = { 'হৃদরোগ': 'cardio', 'হার্ট': 'cardio', 'শিশু': 'pediatr', 'চর্মরোগ': 'dermat', 'মেডিসিন': 'medicine' };
+    const onFilter = (e) => {
+      const pref = String(e.detail?.preference || '').toLowerCase();
+      if (!pref || ['সব', 'all', 'show all'].includes(pref)) { setFilter(''); return; }
+      setFilter(aliases[pref] || pref);
+    };
+    const onBook = () => { if (visibleDoctors[0]) openBooking(visibleDoctors[0]); };
+    const onHistory = () => document.getElementById('my-consultations')?.scrollIntoView({ behavior: 'smooth' });
+    const onDoctors = () => document.getElementById('doctors-section')?.scrollIntoView({ behavior: 'smooth' });
+    const onCommand = (e) => {
+      const lower = e.detail?.lower || '';
+      if (lower.includes('ইতিহাস') || lower.includes('history')) onHistory();
+      else if (lower.includes('বুক') || lower.includes('book')) onBook();
+      else if (lower.includes('ডাক্তার') || lower.includes('doctor')) onDoctors();
+    };
+    const handlers = {
+      'voice-doctor-filter': onFilter,
+      'voice-book-appointment': onBook,
+      'voice-show-history': onHistory,
+      'voice-show-doctors': onDoctors,
+      'voice-page-command': onCommand,
+    };
+    Object.entries(handlers).forEach(([n, fn]) => window.addEventListener(n, fn));
+    return () => Object.entries(handlers).forEach(([n, fn]) => window.removeEventListener(n, fn));
+  }, [visibleDoctors, openBooking]);
+
+  useEffect(() => {
+    if (!bookingDoctor) return undefined;
+    const onKey = (e) => { if (e.key === 'Escape') setBookingDoctor(null); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [bookingDoctor]);
+
+  const submitBooking = async (e) => {
+    e.preventDefault();
+    setFormError('');
+    const when = slot ? new Date(slot) : null;
+    if (!when || Number.isNaN(when.getTime())) {
+      setFormError(bn ? 'তারিখ ও সময় বেছে নিন।' : 'Please choose a date and time.');
       return;
     }
-    setBooking(true);
-    setBookingError('');
+    if (isPast(when)) {
+      setFormError(bn ? 'ভবিষ্যতের একটি সময় বেছে নিন।' : 'Please choose a time in the future.');
+      return;
+    }
+    setSubmitting(true);
     try {
-      await publicAPI.bookConsultation({
-        doctor_id: bookingDoctor.id,
-        scheduled_at: bookingDate,
-        notes: bookingNotes,
-      });
+      await publicAPI.bookConsultation({ doctor_id: bookingDoctor.id, scheduled_at: when.toISOString(), notes: notes.trim() });
       setBookingDoctor(null);
-      setBookingDate('');
-      setBookingNotes('');
-      // Refresh consultations
-      const data = await publicAPI.getMyConsultations();
-      setMyConsultations(data.consultations || []);
-      setBookingSuccess(language === 'bn' ? 'অ্যাপয়েন্টমেন্ট বুক হয়েছে।' : 'Appointment booked successfully.');
+      loadAppointments();
+      showToast(bn ? 'অনুরোধ পাঠানো হয়েছে। নিশ্চিত হলে ভিডিও লিংক দেখা যাবে।' : 'Request sent. The video link appears once it is confirmed.');
     } catch (err) {
-      setBookingError(err.message);
+      setFormError(err.message);
     } finally {
-      setBooking(false);
+      setSubmitting(false);
     }
   };
 
+  const cancelAppointment = async (id) => {
+    if (!window.confirm(bn ? 'এই অ্যাপয়েন্টমেন্ট বাতিল করবেন?' : 'Cancel this appointment?')) return;
+    try {
+      await publicAPI.cancelConsultation(id);
+      loadAppointments();
+      showToast(bn ? 'অ্যাপয়েন্টমেন্ট বাতিল হয়েছে।' : 'Appointment cancelled.');
+    } catch (err) {
+      showToast(err.message);
+    }
+  };
+
+  const upcoming = appointments.filter((a) => {
+    const when = parseServerDate(a.scheduled_at);
+    return ['pending', 'confirmed', 'in_progress'].includes(a.status) && (!when || when.getTime() > pageOpenedAt - 2 * 3600 * 1000);
+  });
+  const past = appointments.filter((a) => !upcoming.includes(a));
+  const statusLabel = (s) => STATUS_LABELS[bn ? 'bn' : 'en'][s] || s;
+
   return (
-    <div className="tele-page" id="teleconsultation-page">
-      <div className="bg-radial-glow" />
-
+    <main className="tele-page" id="teleconsultation-page">
       <div className="tele-container">
-        {/* Available Doctors */}
-        <section className="doctors-section" id="doctors-section">
-          <div className="section-header" style={{ marginBottom: '24px' }}>
-            <h1 className="section-title">
-              <span className="gradient-text">{L('ourDoctors')}</span>
-            </h1>
-          </div>
+        <header className="page-head">
+          <h1>{bn ? 'ডাক্তারের পরামর্শ' : 'Talk to a doctor'}</h1>
+          <p>
+            {bn
+              ? 'একজন ডাক্তার বেছে নিয়ে অনলাইন পরামর্শের অনুরোধ করুন। ক্লিনিক সময় নিশ্চিত করলে ভিডিও লিংক পাবেন।'
+              : 'Choose a doctor and request an online consultation. Once the clinic confirms, you get a video link here.'}
+          </p>
+        </header>
 
-          <div className="doctors-grid">
-            {doctors.length === 0 && (
-              <div className="auth-error" role="status">
-                {language === 'bn' ? 'এই মুহূর্তে কোনো ডাক্তার পাওয়া যাচ্ছে না।' : 'No doctors are available right now.'}
-              </div>
-            )}
-            {doctors.map((doctor, i) => (
-              <motion.div
-                key={doctor.id}
-                className="doctor-card"
-                initial={{ opacity: 0, y: 20 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true }}
-                transition={{ delay: i * 0.1 }}
-                id={`doctor-${doctor.id}`}
-              >
-                <div className="doctor-avatar">👨‍⚕️</div>
-                <h3 className="doctor-name">{doctor.name}</h3>
-                <p className="doctor-spec">{doctor.specialization}</p>
-                <p className="doctor-info">{doctor.bio}</p>
-
-                <div className="doctor-meta">
-                  <span className="doctor-meta-item">
-                    <Award size={14} /> {doctor.qualification}
-                  </span>
-                  <span className="doctor-meta-item">
-                    <Clock size={14} /> {doctor.experience_years}+ years
-                  </span>
-                  <span className="doctor-meta-item">
-                    <Star size={14} style={{ color: '#F59E0B' }} /> {doctor.rating}
-                  </span>
-                  <span className="doctor-meta-item">
-                    <Video size={14} /> {doctor.total_consultations} {L('sessions')}
-                  </span>
-                </div>
-
-                <p className="doctor-fee">${doctor.consultation_fee} / {L('session')}</p>
-
-                <button
-                  className="doctor-book-btn"
-                  onClick={() => {
-                    if (!user) { navigate('/login?redirect=%2Fteleconsultation'); return; }
-                    setBookingDoctor(doctor);
-                    setBookingError('');
-                  }}
-                >
-                  {t('bookNow', language)}
-                </button>
-              </motion.div>
-            ))}
-          </div>
-        </section>
-
-        {/* My Consultations */}
-        {user && myConsultations.length > 0 && (
-          <section className="consultations-list" id="my-consultations">
-            <h3 style={{ marginBottom: '16px' }}>{L('myConsultations')}</h3>
-            {myConsultations.map(c => (
-              <div key={c.id} className="consultation-item">
-                <div>
-                  <strong>{c.doctor_name}</strong> — {c.specialization}
-                  <br />
-                  <span style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
-                    <Calendar size={12} style={{ verticalAlign: 'middle' }} /> {new Date(c.scheduled_at).toLocaleString()}
-                  </span>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <span className={`consultation-status status-${c.status}`}>{c.status}</span>
-                  {c.meeting_link && c.status !== 'cancelled' && (
-                    <a href={c.meeting_link} target="_blank" rel="noopener noreferrer"
-                      className="doctor-book-btn" style={{ width: 'auto', padding: '6px 16px', fontSize: '0.8rem' }}>
-                      <Video size={14} /> {L('join')}
-                    </a>
-                  )}
-                </div>
-              </div>
-            ))}
+        {user && appointments.length > 0 && (
+          <section className="tele-section" id="my-consultations" aria-labelledby="appointments-title">
+            <h2 id="appointments-title" className="tele-section-title">{bn ? 'আপনার অ্যাপয়েন্টমেন্ট' : 'Your appointments'}</h2>
+            <ul className="appt-list">
+              {[...upcoming, ...past.slice(0, 5)].map((a) => {
+                const canCancel = ['pending', 'confirmed'].includes(a.status) && upcoming.includes(a);
+                return (
+                  <li key={a.id} className="appt-item">
+                    <div className="appt-main">
+                      <strong>{a.doctor_name || (bn ? 'ডাক্তার' : 'Doctor')}</strong>
+                      <span>{a.specialization}</span>
+                      <span className="appt-when"><Calendar size={14} aria-hidden="true" /> {formatDateTime(a.scheduled_at, language)}</span>
+                    </div>
+                    <div className="appt-actions">
+                      <span className={`status-pill status-${a.status}`}>{statusLabel(a.status)}</span>
+                      {a.meeting_link && (
+                        <a href={a.meeting_link} target="_blank" rel="noopener noreferrer" className="btn btn-primary btn-sm">
+                          <Video size={15} /> {bn ? 'যোগ দিন' : 'Join'}
+                        </a>
+                      )}
+                      {canCancel && (
+                        <button type="button" className="btn btn-ghost btn-sm" onClick={() => cancelAppointment(a.id)}>
+                          {bn ? 'বাতিল' : 'Cancel'}
+                        </button>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
           </section>
         )}
+
+        <section className="tele-section" id="doctors-section" aria-labelledby="doctors-title">
+          <div className="tele-section-head">
+            <h2 id="doctors-title" className="tele-section-title">{bn ? 'ডাক্তার' : 'Doctors'}</h2>
+            {filter && !filterMissed && (
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setFilter('')}>
+                {bn ? 'সব দেখুন' : 'Show all'} <X size={14} />
+              </button>
+            )}
+          </div>
+
+          {filterMissed && loadState === 'ready' && (
+            <div className="notice tele-filter-notice" role="status">
+              <p>{bn ? 'এই বিশেষজ্ঞ এখন নেই। সব ডাক্তার দেখানো হচ্ছে।' : 'No doctor for that specialty right now. Showing all doctors.'}</p>
+            </div>
+          )}
+
+          {loadState === 'loading' && (
+            <div className="doctor-grid" aria-busy="true">
+              {[0, 1, 2].map((i) => <div key={i} className="doctor-card skeleton" />)}
+            </div>
+          )}
+
+          {loadState === 'error' && (
+            <div className="empty-state" role="alert">
+              <h3>{bn ? 'ডাক্তারদের তালিকা লোড হয়নি' : 'Could not load doctors'}</h3>
+              <p>{bn ? 'ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।' : 'Check your connection and try again.'}</p>
+              <button type="button" className="btn btn-secondary" onClick={retryDoctors}>
+                <RefreshCw size={16} /> {bn ? 'আবার চেষ্টা' : 'Try again'}
+              </button>
+            </div>
+          )}
+
+          {loadState === 'ready' && visibleDoctors.length === 0 && (
+            <div className="empty-state">
+              <h3>{bn ? 'এখন কোনো ডাক্তার পাওয়া যাচ্ছে না' : 'No doctors are available yet'}</h3>
+              <p>{bn ? 'জরুরি প্রয়োজনে কাছের হাসপাতালে যান।' : 'If you need care now, please visit a nearby hospital.'}</p>
+              <button type="button" className="btn btn-secondary" onClick={() => navigate('/nearby')}>
+                {bn ? 'কাছের হাসপাতাল' : 'Find a hospital'}
+              </button>
+            </div>
+          )}
+
+          {loadState === 'ready' && visibleDoctors.length > 0 && (
+            <div className="doctor-grid">
+              {visibleDoctors.map((d) => (
+                <article key={d.id} className="doctor-card" id={`doctor-${d.id}`}>
+                  <div className="doctor-top">
+                    <span className="doctor-initials" aria-hidden="true">{initials(d.name)}</span>
+                    <div className="doctor-id">
+                      <h3>{d.name}</h3>
+                      {d.specialization && <p>{d.specialization}</p>}
+                    </div>
+                  </div>
+                  <ul className="doctor-facts">
+                    {d.qualification && <li>{d.qualification}</li>}
+                    {d.experience_years > 0 && <li>{bn ? `${d.experience_years}+ বছরের অভিজ্ঞতা` : `${d.experience_years}+ years experience`}</li>}
+                    {d.rating > 0 && <li><Star size={13} aria-hidden="true" /> {Number(d.rating).toFixed(1)}</li>}
+                  </ul>
+                  {d.bio && <p className="doctor-bio">{d.bio}</p>}
+                  <div className="doctor-foot">
+                    <span className="doctor-fee">
+                      {d.consultation_fee > 0 ? `$${d.consultation_fee}` : (bn ? 'ফি নির্ধারিত নয়' : 'Fee on request')}
+                    </span>
+                    <button type="button" className="btn btn-primary btn-sm" onClick={() => openBooking(d)}>
+                      {bn ? 'অ্যাপয়েন্টমেন্ট নিন' : 'Book'}
+                    </button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
       </div>
 
-      {bookingSuccess && (
-        <div className="nearby-notice" role="status" style={{ position: 'fixed', right: 20, bottom: 20, zIndex: 300 }}>
-          {bookingSuccess}
-          <button onClick={() => setBookingSuccess('')} aria-label="Dismiss">×</button>
-        </div>
-      )}
-
-      {/* Booking Modal */}
       {bookingDoctor && (
-        <div className="booking-modal-overlay" onClick={() => setBookingDoctor(null)}>
-          <motion.div
-            className="booking-modal"
-            onClick={e => e.stopPropagation()}
+        <div className="modal-backdrop" onClick={() => setBookingDoctor(null)}>
+          <form
+            className="modal"
             role="dialog"
             aria-modal="true"
-            aria-labelledby="booking-modal-title"
-            initial={{ opacity: 0, scale: 0.9 }}
-            animate={{ opacity: 1, scale: 1 }}
+            aria-labelledby="booking-title"
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={submitBooking}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <h3 id="booking-modal-title">{L('bookConsultationTitle')}</h3>
-              <button onClick={() => setBookingDoctor(null)} aria-label={L('cancel')} style={{ background: 'none', color: 'var(--color-text-muted)', cursor: 'pointer', padding: '4px' }}>
-                <X size={20} />
+            <div className="modal-head">
+              <h2 id="booking-title">{bn ? 'অ্যাপয়েন্টমেন্টের অনুরোধ' : 'Request an appointment'}</h2>
+              <button type="button" className="modal-close" onClick={() => setBookingDoctor(null)} aria-label={bn ? 'বন্ধ করুন' : 'Close'}>
+                <X size={18} />
               </button>
             </div>
-
-            <p style={{ color: 'var(--color-text-secondary)', marginBottom: '16px' }}>
-              {L('withDoctor')} <strong>{bookingDoctor.name}</strong> — {bookingDoctor.specialization}
+            <p className="booking-with">
+              {bookingDoctor.name}{bookingDoctor.specialization ? ` · ${bookingDoctor.specialization}` : ''}
             </p>
-
-            {bookingError && <div className="auth-error">{bookingError}</div>}
-
-            <div className="booking-field">
-              <label>{L('dateTime')}</label>
+            <div className="field">
+              <label htmlFor="booking-slot">{bn ? 'পছন্দের তারিখ ও সময়' : 'Preferred date and time'}</label>
               <input
+                id="booking-slot"
                 type="datetime-local"
-                value={bookingDate}
-                onChange={e => setBookingDate(e.target.value)}
-                min={new Date().toISOString().slice(0, 16)}
+                value={slot}
+                min={toLocalInputValue(new Date())}
+                onChange={(e) => setSlot(e.target.value)}
+                required
               />
             </div>
-
-            <div className="booking-field">
-              <label>{L('describeConcern')}</label>
+            <div className="field">
+              <label htmlFor="booking-notes">{bn ? 'সমস্যার সংক্ষিপ্ত বিবরণ (ঐচ্ছিক)' : 'What is it about? (optional)'}</label>
               <textarea
+                id="booking-notes"
                 rows={3}
-                value={bookingNotes}
-                onChange={e => setBookingNotes(e.target.value)}
-                placeholder="..."
-                style={{ resize: 'vertical' }}
+                maxLength={1000}
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder={bn ? 'যেমন: ৩ দিন ধরে জ্বর ও কাশি' : 'e.g. fever and cough for 3 days'}
               />
             </div>
-
-            <div className="booking-actions">
-              <button className="plan-btn plan-btn-secondary" onClick={() => setBookingDoctor(null)} style={{ flex: 1 }}>
-                {L('cancel')}
-              </button>
-              <button className="plan-btn plan-btn-primary" onClick={handleBooking} disabled={booking} style={{ flex: 1 }}>
-                {booking ? L('loading') : `${L('confirmBooking')} — $${bookingDoctor.consultation_fee}`}
+            {formError && <div className="notice notice-error" role="alert"><p>{formError}</p></div>}
+            <div className="modal-actions">
+              <button type="button" className="btn btn-secondary" onClick={() => setBookingDoctor(null)}>{bn ? 'বাতিল' : 'Cancel'}</button>
+              <button type="submit" className="btn btn-primary" disabled={submitting}>
+                {submitting ? (bn ? 'পাঠানো হচ্ছে…' : 'Sending…') : (bn ? 'অনুরোধ পাঠান' : 'Send request')}
               </button>
             </div>
-          </motion.div>
+          </form>
         </div>
       )}
-    </div>
+
+      {toast && (
+        <div className="toast" role="status">
+          <span>{toast}</span>
+          <button type="button" onClick={() => setToast('')} aria-label={bn ? 'বন্ধ করুন' : 'Dismiss'}>×</button>
+        </div>
+      )}
+    </main>
   );
 }

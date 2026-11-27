@@ -2,44 +2,54 @@
    VEDA - Auth Middleware
    ============================================= */
 import jwt from 'jsonwebtoken';
+import config from '../config.js';
+import db from '../db.js';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'veda_home_doctor_super_secret_key_2026_production';
+const JWT_OPTIONS = { algorithm: 'HS256' };
 
 export function generateToken(user) {
   return jwt.sign(
-    { id: user.id, email: user.email, role: user.role },
-    JWT_SECRET,
-    { expiresIn: '7d' }
+    { id: user.id, role: user.role, tv: user.token_version || 0 },
+    config.jwtSecret,
+    { ...JWT_OPTIONS, expiresIn: config.jwtExpiresIn }
   );
 }
 
-export function authenticate(req, res, next) {
-  const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return res.status(401).json({ error: 'Authentication required' });
+const findTokenUser = db.prepare('SELECT id, email, role, token_version FROM users WHERE id = ?');
+
+/**
+ * Resolve a bearer token to the current user record.
+ * The role is read from the database (not the token) so role changes and
+ * password resets take effect immediately.
+ */
+function resolveUser(req) {
+  const header = req.headers.authorization || '';
+  if (!header.startsWith('Bearer ')) return { status: 'missing' };
+
+  let payload;
+  try {
+    payload = jwt.verify(header.slice(7).trim(), config.jwtSecret, { algorithms: [JWT_OPTIONS.algorithm] });
+  } catch {
+    return { status: 'invalid' };
   }
 
-  try {
-    const token = authHeader.split(' ')[1];
-    const decoded = jwt.verify(token, JWT_SECRET);
-    req.user = decoded;
-    next();
-  } catch {
-    return res.status(401).json({ error: 'Invalid or expired token' });
-  }
+  const user = findTokenUser.get(payload.id);
+  if (!user || (user.token_version || 0) !== (payload.tv || 0)) return { status: 'invalid' };
+  return { status: 'ok', user: { id: user.id, email: user.email, role: user.role } };
 }
 
-// Reads the token if present, but does not reject unauthenticated requests
+export function authenticate(req, res, next) {
+  const result = resolveUser(req);
+  if (result.status === 'missing') return res.status(401).json({ error: 'Please sign in to continue.' });
+  if (result.status === 'invalid') return res.status(401).json({ error: 'Your session has expired. Please sign in again.' });
+  req.user = result.user;
+  next();
+}
+
+// Reads the token if present, but never rejects the request.
 export function optionalAuthenticate(req, res, next) {
-  const authHeader = req.headers.authorization;
-  if (authHeader && authHeader.startsWith('Bearer ')) {
-    try {
-      const token = authHeader.split(' ')[1];
-      req.user = jwt.verify(token, JWT_SECRET);
-    } catch {
-      // Invalid token — treat as anonymous
-    }
-  }
+  const result = resolveUser(req);
+  if (result.status === 'ok') req.user = result.user;
   next();
 }
 

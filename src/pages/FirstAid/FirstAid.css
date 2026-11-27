@@ -218,3 +218,6 @@
   .detail-title   { font-size: 1.6rem; }
   .step-item      { padding: var(--space-lg) var(--space-md) var(--space-lg) 68px; }
 }
+
+.firstaid-disclaimer { margin-top: 28px; }
+.firstaid-call { margin-top: 14px; }
