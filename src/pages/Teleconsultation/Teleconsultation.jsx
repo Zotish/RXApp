@@ -140,7 +140,7 @@ export default function Teleconsultation({ language = 'en' }) {
       await publicAPI.bookConsultation({ doctor_id: bookingDoctor.id, scheduled_at: when.toISOString(), notes: notes.trim() });
       setBookingDoctor(null);
       loadAppointments();
-      showToast(bn ? 'অনুরোধ পাঠানো হয়েছে। নিশ্চিত হলে ভিডিও লিংক দেখা যাবে।' : 'Request sent. The video link appears once it is confirmed.');
+      showToast(bn ? 'অনুরোধ পাঠানো হয়েছে' : 'Request sent');
     } catch (err) {
       setFormError(err.message);
     } finally {
@@ -153,7 +153,7 @@ export default function Teleconsultation({ language = 'en' }) {
     try {
       await publicAPI.cancelConsultation(id);
       loadAppointments();
-      showToast(bn ? 'অ্যাপয়েন্টমেন্ট বাতিল হয়েছে।' : 'Appointment cancelled.');
+      showToast(bn ? 'অ্যাপয়েন্টমেন্ট বাতিল হয়েছে' : 'Appointment cancelled');
     } catch (err) {
       showToast(err.message);
     }
@@ -171,17 +171,12 @@ export default function Teleconsultation({ language = 'en' }) {
       <div className="tele-container">
         <header className="page-head">
           <h1>{bn ? 'ডাক্তারের পরামর্শ' : 'Talk to a doctor'}</h1>
-          <p>
-            {bn
-              ? 'একজন ডাক্তার বেছে নিয়ে অনলাইন পরামর্শের অনুরোধ করুন। ক্লিনিক সময় নিশ্চিত করলে ভিডিও লিংক পাবেন।'
-              : 'Choose a doctor and request an online consultation. Once the clinic confirms, you get a video link here.'}
-          </p>
         </header>
 
         {user && appointments.length > 0 && (
           <section className="tele-section" id="my-consultations" aria-labelledby="appointments-title">
             <h2 id="appointments-title" className="tele-section-title">{bn ? 'আপনার অ্যাপয়েন্টমেন্ট' : 'Your appointments'}</h2>
-            <ul className="appt-list">
+            <ul className="appt-list stagger">
               {[...upcoming, ...past.slice(0, 5)].map((a) => {
                 const canCancel = ['pending', 'confirmed'].includes(a.status) && upcoming.includes(a);
                 return (
@@ -213,7 +208,10 @@ export default function Teleconsultation({ language = 'en' }) {
 
         <section className="tele-section" id="doctors-section" aria-labelledby="doctors-title">
           <div className="tele-section-head">
-            <h2 id="doctors-title" className="tele-section-title">{bn ? 'ডাক্তার' : 'Doctors'}</h2>
+            {/* Only needed as a label when appointments are listed above. */}
+            <h2 id="doctors-title" className={`tele-section-title ${user && appointments.length > 0 ? '' : 'sr-only'}`}>
+              {bn ? 'ডাক্তার' : 'Doctors'}
+            </h2>
             {filter && !filterMissed && (
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => setFilter('')}>
                 {bn ? 'সব দেখুন' : 'Show all'} <X size={14} />
@@ -223,7 +221,7 @@ export default function Teleconsultation({ language = 'en' }) {
 
           {filterMissed && loadState === 'ready' && (
             <div className="notice tele-filter-notice" role="status">
-              <p>{bn ? 'এই বিশেষজ্ঞ এখন নেই। সব ডাক্তার দেখানো হচ্ছে।' : 'No doctor for that specialty right now. Showing all doctors.'}</p>
+              <p>{bn ? 'এই বিশেষজ্ঞ নেই — সব ডাক্তার দেখানো হচ্ছে' : 'No match — showing all doctors'}</p>
             </div>
           )}
 
@@ -236,7 +234,6 @@ export default function Teleconsultation({ language = 'en' }) {
           {loadState === 'error' && (
             <div className="empty-state" role="alert">
               <h3>{bn ? 'ডাক্তারদের তালিকা লোড হয়নি' : 'Could not load doctors'}</h3>
-              <p>{bn ? 'ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।' : 'Check your connection and try again.'}</p>
               <button type="button" className="btn btn-secondary" onClick={retryDoctors}>
                 <RefreshCw size={16} /> {bn ? 'আবার চেষ্টা' : 'Try again'}
               </button>
@@ -245,8 +242,7 @@ export default function Teleconsultation({ language = 'en' }) {
 
           {loadState === 'ready' && visibleDoctors.length === 0 && (
             <div className="empty-state">
-              <h3>{bn ? 'এখন কোনো ডাক্তার পাওয়া যাচ্ছে না' : 'No doctors are available yet'}</h3>
-              <p>{bn ? 'জরুরি প্রয়োজনে কাছের হাসপাতালে যান।' : 'If you need care now, please visit a nearby hospital.'}</p>
+              <h3>{bn ? 'এখন কোনো ডাক্তার পাওয়া যাচ্ছে না' : 'No doctors available yet'}</h3>
               <button type="button" className="btn btn-secondary" onClick={() => navigate('/nearby')}>
                 {bn ? 'কাছের হাসপাতাল' : 'Find a hospital'}
               </button>
@@ -254,9 +250,9 @@ export default function Teleconsultation({ language = 'en' }) {
           )}
 
           {loadState === 'ready' && visibleDoctors.length > 0 && (
-            <div className="doctor-grid">
+            <div className="doctor-grid stagger">
               {visibleDoctors.map((d) => (
-                <article key={d.id} className="doctor-card" id={`doctor-${d.id}`}>
+                <article key={d.id} className="doctor-card lift" id={`doctor-${d.id}`}>
                   <div className="doctor-top">
                     <span className="doctor-initials" aria-hidden="true">{initials(d.name)}</span>
                     <div className="doctor-id">
@@ -272,7 +268,9 @@ export default function Teleconsultation({ language = 'en' }) {
                   {d.bio && <p className="doctor-bio">{d.bio}</p>}
                   <div className="doctor-foot">
                     <span className="doctor-fee">
-                      {d.consultation_fee > 0 ? `$${d.consultation_fee}` : (bn ? 'ফি নির্ধারিত নয়' : 'Fee on request')}
+                      {d.consultation_fee > 0
+                        ? `৳${Number(d.consultation_fee).toLocaleString(bn ? 'bn-BD' : 'en-US')}`
+                        : (bn ? 'ফি নির্ধারিত নয়' : 'Fee on request')}
                     </span>
                     <button type="button" className="btn btn-primary btn-sm" onClick={() => openBooking(d)}>
                       {bn ? 'অ্যাপয়েন্টমেন্ট নিন' : 'Book'}

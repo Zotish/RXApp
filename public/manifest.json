@@ -7,7 +7,7 @@
   "id": "/",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#FAF9F5",
+  "background_color": "#FFFFFF",
   "theme_color": "#175C4B",
   "lang": "en",
   "categories": ["health", "medical", "lifestyle"],

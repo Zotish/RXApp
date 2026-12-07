@@ -1,18 +1,18 @@
 :root {
   font-family: 'Manrope', 'Noto Sans Bengali', system-ui, sans-serif;
   color: #1d332c;
-  background: #faf9f5;
+  background: #ffffff;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 
-  --color-bg-primary: #faf9f5;
+  --color-bg-primary: #ffffff;
   --color-bg-secondary: #eff3ed;
   --color-bg-card: #ffffff;
   --color-bg-card-hover: #f8faf7;
   --color-bg-elevated: #ffffff;
-  --color-bg-glass: rgba(255, 255, 252, .94);
+  --color-bg-glass: rgba(255, 255, 255, .94);
   --color-bg-glass-light: rgba(23, 92, 75, .05);
   --color-bg-glass-medium: rgba(23, 92, 75, .085);
 

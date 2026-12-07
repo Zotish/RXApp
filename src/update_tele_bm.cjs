@@ -15,7 +15,8 @@ const data = {
   sw: { choosePlan: 'Chagua Mpango Wako', foreverFree: 'Bure milele', currentDefault: 'Chaguo-msingi', ourDoctors: 'Madaktari Wetu', verifiedPros: 'Wataalamu wa afya waliothibitishwa', sessions: 'vikao', session: 'kikao', myConsultations: 'Ushauri Wangu', join: 'Jiunge', bookConsultationTitle: 'Weka Ushauri', withDoctor: 'na', dateTime: 'Tarehe na Wakati', describeConcern: 'Eleza tatizo lako (hiari)', confirmBooking: 'Thibitisha Kuhifadhi', bmDesc: 'Bonyeza sehemu yoyote ya mwili kuona dalili zinazohusiana.', bmInstruction: 'Chagua sehemu ya mwili kwenye ramani.', relatedFound: 'dalili zinazohusiana zimepatikana', commonSymptoms: 'Dalili za Kawaida hapa', bmPlaceholder: 'Chagua sehemu ya mwili kwenye ramani.', interactiveLabel: 'Inayoingiliana' }
 };
 
-let content = fs.readFileSync('./src/i18n/translations.js', 'utf8');
+const targetFile = fs.existsSync('./src/i18n/translations.js') ? './src/i18n/translations.js' : './i18n/translations.js';
+let content = fs.readFileSync(targetFile, 'utf8');
 
 for (const lang of Object.keys(data)) {
   const values = data[lang];
@@ -29,5 +30,5 @@ for (const lang of Object.keys(data)) {
   content = content.replace(regex, `$1${injected}$2`);
 }
 
-fs.writeFileSync('./src/i18n/translations.js', content);
+fs.writeFileSync(targetFile, content);
 console.log('Successfully updated translations.js with Teleconsultation and BodyMap labels');

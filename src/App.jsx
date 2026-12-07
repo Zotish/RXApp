@@ -13,6 +13,7 @@ import Home from './pages/Home/Home';
 
 import './App.css';
 import './redesign.css';
+import './motion.css';
 
 // Secondary pages are loaded on demand to keep the first load small.
 const SymptomChecker = lazy(() => import('./pages/SymptomChecker/SymptomChecker'));
@@ -109,20 +110,23 @@ export default function App() {
             <div className="page-wrapper" id="main-content">
               <ErrorBoundary language={language} resetKey={location.pathname}>
                 <Suspense fallback={<PageFallback />}>
-                  <Routes>
-                    <Route path="/" element={<Home language={language} />} />
-                    <Route path="/symptom-checker" element={<SymptomChecker language={language} />} />
-                    <Route path="/first-aid" element={<FirstAid language={language} />} />
-                    <Route path="/body-map" element={<BodyMap language={language} />} />
-                    <Route path="/about" element={<About language={language} />} />
-                    <Route path="/teleconsultation" element={<Teleconsultation language={language} />} />
-                    <Route path="/nearby" element={<Nearby language={language} />} />
-                    <Route path="/login" element={<AuthPage language={language} setLanguage={setLanguage} />} />
-                    <Route path="/dashboard" element={<Dashboard language={language} />} />
-                    <Route path="/settings" element={<Settings language={language} setLanguage={setLanguage} />} />
-                    <Route path="/admin" element={<AdminPanel />} />
-                    <Route path="*" element={<Navigate to="/" replace />} />
-                  </Routes>
+                  {/* Keyed by path so each page plays its fade-in on navigation. */}
+                  <div className="route-view" key={location.pathname}>
+                    <Routes>
+                      <Route path="/" element={<Home language={language} />} />
+                      <Route path="/symptom-checker" element={<SymptomChecker language={language} />} />
+                      <Route path="/first-aid" element={<FirstAid language={language} />} />
+                      <Route path="/body-map" element={<BodyMap language={language} />} />
+                      <Route path="/about" element={<About language={language} />} />
+                      <Route path="/teleconsultation" element={<Teleconsultation language={language} />} />
+                      <Route path="/nearby" element={<Nearby language={language} />} />
+                      <Route path="/login" element={<AuthPage language={language} setLanguage={setLanguage} />} />
+                      <Route path="/dashboard" element={<Dashboard language={language} />} />
+                      <Route path="/settings" element={<Settings language={language} setLanguage={setLanguage} />} />
+                      <Route path="/admin" element={<AdminPanel />} />
+                      <Route path="*" element={<Navigate to="/" replace />} />
+                    </Routes>
+                  </div>
                 </Suspense>
               </ErrorBoundary>
             </div>

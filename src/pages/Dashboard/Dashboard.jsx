@@ -114,7 +114,7 @@ export default function Dashboard({ language = 'en' }) {
 
   return (
     <main className="dashboard-page" id="dashboard-page">
-      <div className="dash-container">
+      <div className="dash-container stagger">
         <header className="dash-head">
           <div className="dash-identity">
             {user.avatar
@@ -122,7 +122,6 @@ export default function Dashboard({ language = 'en' }) {
               : <span className="dash-avatar dash-avatar-fallback" aria-hidden="true"><UserRound size={22} /></span>}
             <div>
               <h1>{bn ? `হ্যালো, ${user.name}` : `Hello, ${user.name}`}</h1>
-              <p>{user.email}</p>
             </div>
           </div>
           <div className="dash-head-actions">

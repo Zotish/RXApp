@@ -24,7 +24,7 @@ export default defineConfig({
         short_name: 'Veda',
         description: 'A clear bilingual health companion for symptom guidance, first aid, nearby care and teleconsultation.',
         theme_color: '#175C4B',
-        background_color: '#FAF9F5',
+        background_color: '#FFFFFF',
         display: 'standalone',
         orientation: 'portrait-primary',
         start_url: '/',

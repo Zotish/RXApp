@@ -1,0 +1,79 @@
+.filter-menu { position: relative; z-index: 20; }
+
+.filter-menu-btn {
+  min-height: 38px;
+  padding: 7px 12px 7px 15px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--color-text-primary);
+  font-size: .86rem;
+  font-weight: 700;
+  white-space: nowrap;
+  -webkit-tap-highlight-color: transparent;
+  transition: border-color .2s ease, background .2s ease, color .2s ease, transform .15s ease;
+}
+.filter-menu-btn:hover { border-color: var(--color-border-hover); }
+.filter-menu-btn:active { transform: scale(.96); }
+.filter-menu-btn.is-filtered {
+  border-color: var(--color-accent-primary);
+  background: var(--color-accent-primary);
+  color: #fff;
+}
+.filter-menu-chevron { transition: transform .25s ease; }
+.filter-menu-btn[aria-expanded="true"] .filter-menu-chevron { transform: rotate(180deg); }
+
+.filter-menu-list {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  min-width: 200px;
+  max-height: min(420px, 70vh);
+  overflow-y: auto;
+  padding: 6px;
+  list-style: none;
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: var(--shadow-lg);
+  transform-origin: top right;
+}
+.filter-menu-list button {
+  width: 100%;
+  min-height: 42px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--color-text-primary);
+  font-size: .9rem;
+  font-weight: 600;
+  text-align: left;
+  transition: background .15s ease, color .15s ease;
+}
+.filter-menu-list button:hover { background: var(--color-bg-secondary); }
+.filter-menu-list button[aria-pressed="true"] {
+  background: var(--color-bg-secondary);
+  color: var(--color-accent-primary);
+  font-weight: 750;
+}
+
+/* A group (e.g. "Nearby") that opens its sub-options in place. */
+.filter-menu-list .filter-menu-group {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.filter-menu-group-chevron { color: var(--color-text-muted); transition: transform .25s ease; }
+.filter-menu-group[aria-expanded="true"] .filter-menu-group-chevron { transform: rotate(180deg); }
+
+.filter-menu-sub {
+  margin: 2px 0 4px 12px;
+  padding-left: 8px;
+  list-style: none;
+  border-left: 2px solid var(--color-border);
+}
+.filter-menu-sub button { min-height: 38px; font-size: .88rem; }

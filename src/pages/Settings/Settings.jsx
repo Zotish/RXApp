@@ -231,7 +231,7 @@ export default function Settings({ language, setLanguage }) {
 
   return (
     <main className="settings-page" id="settings-page">
-      <div className="settings-container">
+      <div className="settings-container stagger">
         <header className="page-head">
           <h1>{bn ? 'সেটিংস' : 'Settings'}</h1>
         </header>
@@ -328,7 +328,6 @@ export default function Settings({ language, setLanguage }) {
           <div className="settings-row">
             <div>
               <strong>{bn ? 'স্বাস্থ্য সারাংশ (PDF)' : 'Health summary (PDF)'}</strong>
-              <p>{bn ? 'আপনার লক্ষণ পরীক্ষার তালিকা ডাক্তারকে দেখানোর জন্য।' : 'A list of your symptom checks to show your doctor.'}</p>
             </div>
             <button type="button" className="btn btn-secondary btn-sm" onClick={downloadReport} disabled={reportBusy} id="btn-download-health-report">
               <Download size={15} /> {reportBusy ? (bn ? 'তৈরি হচ্ছে…' : 'Preparing…') : (bn ? 'ডাউনলোড' : 'Download')}
@@ -338,7 +337,6 @@ export default function Settings({ language, setLanguage }) {
           <div className="settings-row">
             <div>
               <strong>{bn ? 'Veda অ্যাপ' : 'Veda app'}</strong>
-              <p>{bn ? 'ফোনের হোম স্ক্রিনে যোগ করুন, অফলাইনেও কাজ করে।' : 'Add Veda to your home screen; it also works offline.'}</p>
             </div>
             <button type="button" className="btn btn-secondary btn-sm" onClick={() => window.dispatchEvent(new CustomEvent('veda-trigger-install'))}>
               {bn ? 'ইনস্টল' : 'Install'}

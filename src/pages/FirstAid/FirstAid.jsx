@@ -1,36 +1,56 @@
 import { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { ArrowLeft, ChevronRight, Phone } from 'lucide-react';
-import { firstAidActions, getLocalized } from '../../data/medicalData';
+import {
+  ArrowLeft, Phone, Wind, Droplet, Flame, Zap, Bone, ThermometerSun, PersonStanding, HeartPulse, Waves, Brain,
+} from 'lucide-react';
+import { getLocalized } from '../../data/medicalData';
+import { firstAidGuides } from '../../data/firstAidGuides';
 import { t } from '../../i18n/translations';
 import { useVoice } from '../../context/VoiceContext';
 import './FirstAid.css';
 
+const ICONS = {
+  choking: Wind,
+  bleeding: Droplet,
+  burns: Flame,
+  burn: Flame,
+  electric_shock: Zap,
+  fracture: Bone,
+  heatstroke: ThermometerSun,
+  fainting: PersonStanding,
+  drowning: Waves,
+  seizure: Brain,
+};
+
+function GuideIcon({ id, size = 22 }) {
+  const Icon = ICONS[id] || HeartPulse;
+  return <Icon size={size} aria-hidden="true" />;
+}
+
 export default function FirstAid({ language = 'en' }) {
   const [selectedAction, setSelectedAction] = useState(null);
   const [voiceStepIndex, setVoiceStepIndex] = useState(-1);
+  const bn = language === 'bn';
   const L = (key) => t(key, language);
-
   const g = (action, field) => getLocalized(action, field, language);
+  const urgencyLabel = (urgency) => L(`urgency_${urgency}`) || urgency;
   const { setPageBusy, speak } = useVoice();
 
-  // ── Hybrid Dialog System: Listen for voice-first-aid-select & step events ──
+  const open = (action) => {
+    setSelectedAction(action);
+    setVoiceStepIndex(-1);
+    window.scrollTo(0, 0);
+  };
+  const close = () => {
+    setSelectedAction(null);
+    setVoiceStepIndex(-1);
+  };
+
+  // Voice: pick a guide, step through it, or call 999.
   useEffect(() => {
     const handleFirstAidSelect = (e) => {
       const { type } = e.detail;
       if (!type) return;
-      
-      const typeMap = {
-        choking: 'choking',
-        bleeding: 'bleeding',
-        fainting: 'fainting',
-        heatstroke: 'heatstroke',
-        snake_bite: 'snake_bite',
-        electric_shock: 'electric_shock',
-      };
-      
-      const actionId = typeMap[type] || type;
-      const match = firstAidActions.find(a => a.id === actionId);
+      const match = firstAidGuides.find((a) => a.id === type);
       if (match) {
         setSelectedAction(match);
         setVoiceStepIndex(-1);
@@ -44,7 +64,7 @@ export default function FirstAid({ language = 'en' }) {
         window.location.href = 'tel:999';
       } else if ((action === 'next' || action === 'prev') && selectedAction) {
         const steps = getLocalized(selectedAction, 'steps', language) || selectedAction.steps || [];
-        setVoiceStepIndex(previous => {
+        setVoiceStepIndex((previous) => {
           const next = action === 'next'
             ? Math.min(previous + 1, steps.length - 1)
             : Math.max(previous - 1, 0);
@@ -67,7 +87,7 @@ export default function FirstAid({ language = 'en' }) {
       } else if (lower.includes('৯৯৯') || lower.includes('999') || lower.includes('জরুরী')) {
         window.location.href = 'tel:999';
       } else {
-        const match = firstAidActions.find(a => {
+        const match = firstAidGuides.find((a) => {
           const title = (getLocalized(a, 'title', language) || a.title).toLowerCase();
           return title.includes(lower) || lower.includes(title.substring(0, 4));
         });
@@ -78,7 +98,6 @@ export default function FirstAid({ language = 'en' }) {
     window.addEventListener('voice-first-aid-select', handleFirstAidSelect);
     window.addEventListener('voice-first-aid-step', handleFirstAidStep);
     window.addEventListener('voice-page-command', handlePageCommand);
-
     return () => {
       window.removeEventListener('voice-first-aid-select', handleFirstAidSelect);
       window.removeEventListener('voice-first-aid-step', handleFirstAidStep);
@@ -87,66 +106,72 @@ export default function FirstAid({ language = 'en' }) {
     };
   }, [language, selectedAction, setPageBusy, speak]);
 
-  return (
-    <div className="firstaid-page" id="first-aid-page">
-      <div className="firstaid-container">
-        {!selectedAction && (
-          <header className="page-head">
-            <h1>{language === 'bn' ? 'প্রাথমিক চিকিৎসা' : 'First aid'}</h1>
-            <p>
-              {language === 'bn'
-                ? 'জরুরি অবস্থায় আগে ৯৯৯-এ কল করুন, তারপর এই ধাপগুলো অনুসরণ করুন।'
-                : 'In an emergency, call 999 first, then follow these steps while help is on the way.'}
-            </p>
-          </header>
-        )}
+  const callButton = (
+    <a href="tel:999" className="btn btn-danger">
+      <Phone size={17} aria-hidden="true" /> {bn ? '৯৯৯-এ কল করুন' : 'Call 999'}
+    </a>
+  );
 
-        <AnimatePresence mode="wait">
-          {!selectedAction ? (
-            <motion.div key="grid" className="firstaid-grid" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, x: -20 }} id="firstaid-grid">
-              {firstAidActions.map((action, i) => (
-                <motion.button key={action.id} type="button" className="firstaid-card" onClick={() => { setSelectedAction(action); setVoiceStepIndex(-1); }}
-                  initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.08 }} id={`firstaid-${action.id}`}>
-                  <div className="firstaid-card-icon">{action.icon}</div>
-                  <div className="firstaid-card-copy">
-                    <h3 className="firstaid-card-title">{g(action, 'title') || action.title}</h3>
-                    <span className={`firstaid-card-urgency urgency-${action.urgency}`}>{L(`urgency_${action.urgency}`) || action.urgency}</span>
-                  </div>
-                  <ChevronRight size={19} className="firstaid-card-arrow" />
-                </motion.button>
-              ))}
-            </motion.div>
-          ) : (
-            <motion.div key="detail" className="firstaid-detail" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} id="firstaid-detail-view">
-              <button className="detail-back-btn" onClick={() => { setSelectedAction(null); setVoiceStepIndex(-1); }} id="firstaid-back-btn">
-                <ArrowLeft size={16} />{L('backToAll')}
+  if (selectedAction) {
+    const steps = g(selectedAction, 'steps') || selectedAction.steps || [];
+    return (
+      <main className="firstaid-page" id="first-aid-page">
+        <div className="firstaid-container">
+          <button type="button" className="btn btn-ghost btn-sm firstaid-back" onClick={close} id="firstaid-back-btn">
+            <ArrowLeft size={16} aria-hidden="true" /> {bn ? 'সব নির্দেশনা' : 'All guides'}
+          </button>
+
+          <header className="firstaid-detail-head">
+            <span className="firstaid-icon firstaid-icon-lg"><GuideIcon id={selectedAction.id} size={26} /></span>
+            <div>
+              <h1>{g(selectedAction, 'title') || selectedAction.title}</h1>
+              <span className={`firstaid-urgency urgency-${selectedAction.urgency}`}>{urgencyLabel(selectedAction.urgency)}</span>
+            </div>
+          </header>
+
+          <ol className="firstaid-steps stagger" id="firstaid-steps">
+            {steps.map((step, i) => (
+              <li key={i} id={`firstaid-step-${i}`} className={voiceStepIndex === i ? 'active' : undefined}>
+                <span className="firstaid-step-num" aria-hidden="true">{bn ? (i + 1).toLocaleString('bn-BD') : i + 1}</span>
+                <span>{step}</span>
+              </li>
+            ))}
+          </ol>
+
+          <div className="firstaid-detail-call">{callButton}</div>
+        </div>
+      </main>
+    );
+  }
+
+  return (
+    <main className="firstaid-page" id="first-aid-page">
+      <div className="firstaid-container">
+        {/* Same layout as Check symptoms: small label on the left, the main action on the right. */}
+        <h1 className="sr-only">{bn ? 'প্রাথমিক চিকিৎসা' : 'First aid'}</h1>
+        <div className="list-head firstaid-bar">
+          <h2 className="list-label">{bn ? 'নির্দেশনা' : 'Guides'}</h2>
+          <a
+            href="tel:999"
+            className="firstaid-call-icon"
+            aria-label={bn ? '৯৯৯-এ কল করুন' : 'Call 999'}
+            title={bn ? '৯৯৯-এ কল করুন' : 'Call 999'}
+          >
+            <Phone size={19} aria-hidden="true" />
+          </a>
+        </div>
+
+        <ul className="firstaid-list stagger" id="firstaid-grid">
+          {firstAidGuides.map((action) => (
+            <li key={action.id}>
+              <button type="button" className="firstaid-row lift" onClick={() => open(action)} id={`firstaid-${action.id}`}>
+                <span className="firstaid-row-title">{g(action, 'title') || action.title}</span>
+                <span className={`firstaid-urgency urgency-${action.urgency}`}>{urgencyLabel(action.urgency)}</span>
               </button>
-              <div className="detail-header">
-                <span className="detail-icon">{selectedAction.icon}</span>
-                <div>
-                  <h2 className="detail-title">{g(selectedAction, 'title') || selectedAction.title}</h2>
-                  <span className={`firstaid-card-urgency urgency-${selectedAction.urgency} detail-urgency`}>
-                    {L(`urgency_${selectedAction.urgency}`) || selectedAction.urgency} — {L('actQuickly')}
-                  </span>
-                </div>
-              </div>
-              <ol className="steps-list" id="firstaid-steps">
-                {(g(selectedAction, 'steps') || selectedAction.steps || []).map((step, i) => (
-                  <motion.li key={i} id={`firstaid-step-${i}`} className={`step-item${voiceStepIndex === i ? ' active' : ''}`} initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.1 }}>
-                    {step}
-                  </motion.li>
-                ))}
-              </ol>
-              <div className="notice notice-warning firstaid-disclaimer" role="note">
-                <p>{L('faDisclaimer')}</p>
-              </div>
-              <a href="tel:999" className="btn btn-danger firstaid-call">
-                <Phone size={18} /> {language === 'bn' ? 'জরুরি কল ৯৯৯' : 'Call emergency 999'}
-              </a>
-            </motion.div>
-          )}
-        </AnimatePresence>
+            </li>
+          ))}
+        </ul>
       </div>
-    </div>
+    </main>
   );
 }

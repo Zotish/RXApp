@@ -63,7 +63,8 @@ const data = {
   }
 };
 
-let content = fs.readFileSync('./src/i18n/translations.js', 'utf8');
+const targetFile = fs.existsSync('./src/i18n/translations.js') ? './src/i18n/translations.js' : './i18n/translations.js';
+let content = fs.readFileSync(targetFile, 'utf8');
 
 for (const lang of Object.keys(data)) {
   const values = data[lang];
@@ -77,5 +78,5 @@ for (const lang of Object.keys(data)) {
   content = content.replace(regex, `$1${injected}$2`);
 }
 
-fs.writeFileSync('./src/i18n/translations.js', content);
+fs.writeFileSync(targetFile, content);
 console.log('Successfully updated translations.js');

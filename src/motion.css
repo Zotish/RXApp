@@ -1,0 +1,61 @@
+/* =============================================
+   Motion: small, calm animations that make the app feel alive.
+   prefers-reduced-motion switches all of it off (see index.css).
+
+   Entrance animations use `backwards` fill on purpose: once they finish,
+   the element carries no transform, so position: fixed children
+   (modals, toasts) still position against the viewport.
+   ============================================= */
+@keyframes veda-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes veda-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes veda-drop { from { opacity: 0; transform: translateY(-6px) scale(.985); } to { opacity: 1; transform: none; } }
+@keyframes veda-pop { from { opacity: 0; transform: scale(.94); } to { opacity: 1; transform: none; } }
+@keyframes veda-word { from { opacity: 0; transform: translateY(.45em); filter: blur(4px); } to { opacity: 1; transform: none; filter: none; } }
+@keyframes veda-swap { from { opacity: 0; transform: translateY(70%); } to { opacity: 1; transform: none; } }
+@keyframes veda-drift-a { 0%, 100% { transform: translate3d(0, 0, 0) scale(1); } 50% { transform: translate3d(6%, 8%, 0) scale(1.12); } }
+@keyframes veda-drift-b { 0%, 100% { transform: translate3d(0, 0, 0) scale(1.05); } 50% { transform: translate3d(-8%, -4%, 0) scale(.95); } }
+@keyframes veda-ping { 0% { transform: scale(1); opacity: .5; } 80%, 100% { transform: scale(1.9); opacity: 0; } }
+
+/* Every page fades in when the route changes. */
+.route-view { animation: veda-fade .35s ease backwards; }
+
+/* Page titles rise in. */
+.page-head { animation: veda-rise .5s cubic-bezier(.2, .7, .2, 1) backwards; }
+
+/* Children of .stagger rise in one after another. */
+.stagger > * { animation: veda-rise .5s cubic-bezier(.2, .7, .2, 1) backwards; }
+.stagger > :nth-child(2) { animation-delay: 45ms; }
+.stagger > :nth-child(3) { animation-delay: 90ms; }
+.stagger > :nth-child(4) { animation-delay: 135ms; }
+.stagger > :nth-child(5) { animation-delay: 180ms; }
+.stagger > :nth-child(6) { animation-delay: 225ms; }
+.stagger > :nth-child(7) { animation-delay: 270ms; }
+.stagger > :nth-child(8) { animation-delay: 315ms; }
+.stagger > :nth-child(n + 9) { animation-delay: 350ms; }
+
+/* Cards that respond to the pointer. */
+.lift {
+  transition:
+    transform .22s cubic-bezier(.2, .7, .2, 1),
+    box-shadow .22s ease,
+    border-color .22s ease,
+    background-color .22s ease;
+}
+@media (hover: hover) {
+  .lift:hover {
+    transform: translateY(-3px);
+    border-color: var(--color-border-hover);
+    box-shadow: 0 14px 34px rgba(28, 52, 43, .09);
+  }
+}
+.lift:active { transform: translateY(0) scale(.99); }
+
+/* Buttons get a soft press. */
+.btn { transition: background var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast), transform .12s ease, box-shadow .2s ease; }
+.btn:not(:disabled):active { transform: scale(.97); }
+.btn-primary:hover:not(:disabled) { box-shadow: 0 8px 20px rgba(23, 92, 75, .22); }
+.btn-danger:hover:not(:disabled) { box-shadow: 0 8px 20px rgba(184, 65, 55, .25); }
+
+/* Panels that open (dropdowns, menus, result cards). */
+.anim-drop { animation: veda-drop .2s cubic-bezier(.2, .7, .2, 1) backwards; transform-origin: top center; }
+.anim-pop { animation: veda-pop .28s cubic-bezier(.2, .8, .2, 1) backwards; }

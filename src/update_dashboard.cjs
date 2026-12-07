@@ -15,7 +15,8 @@ const data = {
   sw: { welcomeDashboard: "Karibu", dashboardDesc: "Dashibodi yako ya afya", planLabel: "Mpango", recentConsults: "Ushauri wa Hivi Karibuni", viewAll: "Tazama zote", noConsultsYet: "Hakuna ushauri bado", symptomCheckHistory: "Historia ya Dalili", newCheck: "Cheki Mpya", noHistoryYet: "Hakuna historia bado", editProfile: "Hariri Wasifu", preferredLang: "Lugha Pendwa", joined: "Alijiunga", languageLabel: "Lugha" }
 };
 
-let content = fs.readFileSync('./src/i18n/translations.js', 'utf8');
+const targetFile = fs.existsSync('./src/i18n/translations.js') ? './src/i18n/translations.js' : './i18n/translations.js';
+let content = fs.readFileSync(targetFile, 'utf8');
 
 for (const lang of Object.keys(data)) {
   const values = data[lang];
@@ -29,5 +30,5 @@ for (const lang of Object.keys(data)) {
   content = content.replace(regex, `$1${injected}$2`);
 }
 
-fs.writeFileSync('./src/i18n/translations.js', content);
+fs.writeFileSync(targetFile, content);
 console.log('Successfully updated translations.js with Dashboard labels');

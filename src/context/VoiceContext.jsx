@@ -775,9 +775,9 @@ export function VoiceProvider({ children }) {
     setDialogState(DIALOG_STATES.ASKING_FIRST_AID);
     updateIsDialogActive(true);
     const promptText = t(
-      'প্রাথমিক চিকিৎসা গাইড। বলুন: শ্বাসরোধ, রক্তক্ষরণ, অজ্ঞান, হিট স্ট্রোক, সাপের কামড়, বা বৈদ্যুতিক শক।',
-      'First Aid Guide. Say: choking, heavy bleeding, fainting, heat stroke, snake bite, or electric shock.',
-      'प्राथमिक चिकित्सा। कहें: दम घुटना, रक्तस्राव, बेहोशी, लू लगना, सांप का काटना, या बिजली का झटका।'
+      'প্রাথমিক চিকিৎসা গাইড। বলুন: শ্বাসরোধ, রক্তক্ষরণ, পানিতে ডোবা, সাপের কামড়, পুড়ে যাওয়া, খিঁচুনি, বা হাড় ভাঙা।',
+      'First Aid Guide. Say: choking, bleeding, drowning, snake bite, burns, seizure, or broken bone.',
+      'प्राथमिक चिकित्सा। कहें: दम घुटना, रक्तस्राव, डूबना, सांप का काटना, जलना, दौरा, या हड्डी टूटना।'
     );
     setLastPrompt(promptText);
     speakAndListen(promptText);
@@ -791,6 +791,10 @@ export function VoiceProvider({ children }) {
       heatstroke: ['হিট স্ট্রোক', 'গরম', 'heat stroke', 'heatstroke', 'लू'],
       snake_bite: ['সাপ', 'snake', 'bite', 'सांप'],
       electric_shock: ['বিদ্যুৎ', 'electric', 'shock', 'current', 'बिजली'],
+      drowning: ['ডুবে', 'ডোবা', 'drowning', 'drown', 'डूब'],
+      seizure: ['খিঁচুনি', 'মৃগী', 'seizure', 'fits', 'convulsion', 'दौरा'],
+      burns: ['পোড়া', 'পুড়ে', 'burn', 'जल'],
+      fracture: ['হাড়', 'ভাঙা', 'fracture', 'broken bone', 'हड्डी'],
     };
 
     let found = null;
@@ -810,6 +814,10 @@ export function VoiceProvider({ children }) {
         heatstroke: t('হিট স্ট্রোক', 'Heat Stroke', 'लू लगना'),
         snake_bite: t('সাপের কামড়', 'Snake Bite', 'सांप का काटना'),
         electric_shock: t('বৈদ্যুতিক শক', 'Electric Shock', 'बिजली का झटका'),
+        drowning: t('পানিতে ডোবা', 'Drowning', 'डूबना'),
+        seizure: t('খিঁচুনি', 'Seizure', 'दौरा'),
+        burns: t('পুড়ে যাওয়া', 'Burns', 'जलना'),
+        fracture: t('হাড় ভাঙা', 'Broken Bone', 'हड्डी टूटना'),
       };
 
       speakAndListen(t(
@@ -819,9 +827,9 @@ export function VoiceProvider({ children }) {
       ));
     } else {
       speak(t(
-        'দুঃখিত, বুঝতে পারিনি। বলুন: শ্বাসরোধ, রক্তক্ষরণ, অজ্ঞান, হিট স্ট্রোক, সাপের কামড়, বা বৈদ্যুতিক শক।',
-        "Sorry, I didn't catch that. Say: choking, bleeding, fainting, heat stroke, snake bite, or electric shock.",
-        'क्षमा करें। कहें: दम घुटना, रक्तस्राव, बेहोशी, लू, सांप का काटना, या बिजली का झटका।'
+        'দুঃখিত, বুঝতে পারিনি। বলুন: শ্বাসরোধ, রক্তক্ষরণ, পানিতে ডোবা, সাপের কামড়, পুড়ে যাওয়া, খিঁচুনি, বা হাড় ভাঙা।',
+        "Sorry, I didn't catch that. Say: choking, bleeding, drowning, snake bite, burns, seizure, or broken bone.",
+        'क्षमा करें। कहें: दम घुटना, रक्तस्राव, डूबना, सांप का काटना, जलना, दौरा, या हड्डी टूटना।'
       ));
     }
   };

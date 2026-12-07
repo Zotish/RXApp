@@ -7,6 +7,8 @@ import db, { parseJson } from '../db.js';
 import { authenticate, optionalAuthenticate } from '../middleware/auth.js';
 import { noStore, rateLimit } from '../middleware/security.js';
 import * as v from '../utils/validate.js';
+// Shared with the web app: antibiotics are listed without doses (prescription only).
+import { redactAntibioticDoses } from '../../src/features/conditions/prescriptionOnly.js';
 
 const router = Router();
 
@@ -61,7 +63,7 @@ router.get('/protocols', (req, res) => {
 
   const protocols = db.prepare(sql).all(...params).map((p) => ({
     ...p,
-    medicines: parseJson(p.medicines_json, []),
+    medicines: redactAntibioticDoses(parseJson(p.medicines_json, [])),
   }));
   res.json({ protocols });
 });

@@ -4,7 +4,7 @@
   z-index: var(--z-sticky);
   height: 68px;
   padding: 0 24px;
-  background: rgba(250, 249, 245, .9);
+  background: rgba(255, 255, 255, .9);
   border-bottom: 1px solid transparent;
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
@@ -12,7 +12,7 @@
 }
 
 .navbar.scrolled {
-  background: rgba(255, 255, 252, .97);
+  background: rgba(255, 255, 255, .97);
   border-bottom-color: var(--color-border);
 }
 
@@ -36,23 +36,13 @@
   color: inherit;
 }
 
-.navbar-logo-icon {
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  display: grid;
-  place-items: center;
-  background: var(--color-accent-primary);
-  color: #fff;
-  font-size: 16px;
-  font-weight: 800;
-}
-
+/* Wordmark only: "Veda" in the brand green. */
 .navbar-logo-text {
-  color: var(--color-text-primary);
-  font-size: 1.15rem;
+  color: var(--color-accent-primary);
+  font-size: 1.4rem;
   font-weight: 800;
-  letter-spacing: -.04em;
+  letter-spacing: -.05em;
+  line-height: 1;
 }
 
 .navbar-links {
@@ -295,4 +285,130 @@
   .navbar { height: 62px; padding: 0 14px; }
   .mobile-menu-backdrop { inset: 62px 0 0; }
   .mobile-menu { top: 70px; max-height: calc(100dvh - 160px); }
+}
+
+/* Motion */
+
+/* Active link: an underline that grows from the centre. */
+.nav-link { position: relative; }
+.nav-link::after {
+  content: '';
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 4px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--color-accent-primary);
+  transform: scaleX(0);
+  transition: transform .28s cubic-bezier(.2, .7, .2, 1);
+}
+.nav-link.active { background: transparent; }
+.nav-link.active::after { transform: scaleX(1); }
+
+.nav-menu { animation: veda-drop .2s cubic-bezier(.2, .7, .2, 1) backwards; }
+
+@media (max-width: 960px) {
+  .mobile-menu { animation: veda-drop .22s cubic-bezier(.2, .7, .2, 1) backwards; }
+  .mobile-menu-backdrop { animation: veda-fade .2s ease backwards; }
+}
+
+/* Voice assistant mic, between the language and menu buttons. */
+.nav-voice {
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--color-border);
+  border-radius: 9px;
+  background: #fff;
+  color: var(--color-accent-primary);
+  transition: background .2s ease, color .2s ease, border-color .2s ease, transform .15s ease;
+}
+.nav-voice:hover { border-color: var(--color-border-hover); background: var(--color-bg-secondary); }
+.nav-voice:active { transform: scale(.94); }
+.nav-voice.active { background: var(--color-accent-primary); border-color: var(--color-accent-primary); color: #fff; }
+.nav-voice.speaking { background: var(--color-success-bg); border-color: #bfd2c2; color: var(--color-success); }
+.nav-voice.listening {
+  background: var(--color-danger-bg);
+  border-color: #eccac5;
+  color: var(--color-danger);
+  animation: nav-voice-pulse 1.2s ease-in-out infinite;
+}
+@keyframes nav-voice-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(184, 65, 55, .28); }
+  50% { box-shadow: 0 0 0 6px rgba(184, 65, 55, 0); }
+}
+
+/* Back button and page name: phones only, on every page except Home. */
+.nav-back-wrap { display: none; }
+
+.nav-back {
+  width: 38px;
+  height: 38px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--color-border);
+  border-radius: 9px;
+  background: #fff;
+  color: var(--color-text-primary);
+  transition: background .2s ease, border-color .2s ease, transform .15s ease;
+}
+.nav-back:hover { background: var(--color-bg-secondary); border-color: var(--color-border-hover); }
+.nav-back:active { transform: scale(.94); }
+
+.nav-page-title {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-primary);
+  font-size: 1rem;
+  font-weight: 750;
+  letter-spacing: -.02em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity .25s ease, transform .3s cubic-bezier(.2, .7, .2, 1);
+}
+.navbar.title-visible .nav-page-title { opacity: 1; transform: none; }
+
+@media (max-width: 960px) {
+  .navbar.is-inner .navbar-logo { display: none; }
+  .navbar.is-inner .nav-back-wrap {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+}
+
+/* Language switch inside the phone menu. */
+.mobile-menu-lang {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin-bottom: 6px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--color-bg-secondary);
+}
+.mobile-menu-lang button {
+  min-height: 38px;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: .88rem;
+  font-weight: 700;
+  transition: background .2s ease, color .2s ease, box-shadow .2s ease;
+}
+.mobile-menu-lang button[aria-pressed="true"] {
+  background: #fff;
+  color: var(--color-accent-primary);
+  box-shadow: 0 1px 3px rgba(16, 32, 26, .08);
+}
+
+@media (max-width: 960px) {
+  .nav-language-home-only { display: none; }
 }

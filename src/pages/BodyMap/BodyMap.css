@@ -1,179 +1,144 @@
-/* =============================================
-   Body Map — Premium Interactive Styles
-   ============================================= */
-
+/* Body map: pick an area, then a condition. */
 .bodymap-page {
   min-height: 100vh;
-  padding: 96px var(--space-lg) var(--space-3xl);
-  position: relative;
+  padding: 108px 24px 64px;
 }
 
-.bodymap-container { max-width: 1020px; margin: 0 auto; }
+.bodymap-container {
+  max-width: 960px;
+  margin: 0 auto;
+}
 
-.bodymap-grid {
+.bodymap-layout {
   display: grid;
-  grid-template-columns: 320px 1fr;
-  gap: var(--space-2xl);
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 20px;
   align-items: start;
 }
 
-/* ─── Selector Panel ─── */
-.bodymap-selector-panel {
-  padding: var(--space-xl);
-  border-radius: var(--radius-xl);
-  background: var(--color-bg-glass);
-  backdrop-filter: blur(var(--blur-md));
-  -webkit-backdrop-filter: blur(var(--blur-md));
-  border: 1px solid var(--color-border);
-  box-shadow: var(--shadow-card);
+.bodymap-areas {
+  display: grid;
+  gap: 6px;
+  position: sticky;
+  top: 92px;
 }
 
-.panel-title {
-  font-family: var(--font-display);
-  font-size: 1.1rem;
-  font-weight: 700;
-  color: #e2e8f0;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: var(--space-lg);
-}
-
-.region-buttons-list {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.region-btn {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 12px 16px;
-  border-radius: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  color: #e2e8f0;
-  font-size: 0.9rem;
+.bodymap-area {
+  padding: 11px 14px;
+  border: 1px solid transparent;
+  border-radius: 11px;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: .95rem;
   font-weight: 600;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.region-btn .region-icon {
-  font-size: 1.3rem;
-  margin-right: 10px;
-}
-
-.region-btn .region-name {
-  flex: 1;
   text-align: left;
+  cursor: pointer;
+  transition: background .2s ease, color .2s ease, border-color .2s ease, box-shadow .2s ease, transform .2s cubic-bezier(.2, .7, .2, 1);
 }
 
-.region-btn .arrow-icon {
-  color: #64748b;
-  transition: transform 0.2s;
-}
+.bodymap-area:hover { background: var(--color-bg-secondary); color: var(--color-text-primary); }
+.bodymap-area.active { background: #fff; border-color: var(--color-border); color: var(--color-accent-primary); box-shadow: var(--shadow-sm); transform: translateX(4px); }
+.bodymap-area:focus-visible { outline: 3px solid rgba(23, 92, 75, .25); outline-offset: 1px; }
 
-.region-btn:hover .arrow-icon,
-.region-btn.active .arrow-icon {
-  color: #06b6d4;
-  transform: translateX(3px);
-}
-
-/* ─── Display Panel ─── */
-.bodymap-display-panel {
-  padding: var(--space-xl);
-  border-radius: var(--radius-xl);
-  background: var(--color-bg-glass);
-  backdrop-filter: blur(var(--blur-md));
-  -webkit-backdrop-filter: blur(var(--blur-md));
+.bodymap-panel {
+  padding: 24px;
   border: 1px solid var(--color-border);
-  box-shadow: var(--shadow-card);
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
+  border-radius: 18px;
+  background: #fff;
 }
 
-.symptoms-chip-list {
+.bodymap-panel h2 {
+  margin: 0 0 18px;
+  font-size: 1.35rem;
+  font-weight: 760;
+  letter-spacing: -.02em;
+}
+
+.bodymap-subtitle {
+  margin: 0 0 10px;
+  color: var(--color-text-muted);
+  font-size: .8rem;
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+
+.bodymap-conditions {
+  list-style: none;
+  margin: 0 0 22px;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.bodymap-conditions li + li { border-top: 1px solid var(--color-border); }
+
+.bodymap-condition {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 0;
+  background: #fff;
+  color: var(--color-text-muted);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background .2s ease, color .2s ease, padding-left .2s cubic-bezier(.2, .7, .2, 1);
+}
+
+.bodymap-condition:hover { background: #f8faf7; color: var(--color-accent-primary); padding-left: 20px; }
+.bodymap-condition:focus-visible { outline: 3px solid rgba(23, 92, 75, .25); outline-offset: -3px; }
+
+.bodymap-condition-name { flex: 1; min-width: 0; color: var(--color-text-primary); font-weight: 700; }
+
+.bodymap-empty { margin: 0 0 22px; color: var(--color-text-secondary); }
+
+.bodymap-symptoms {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
-}
-
-.symptom-chip-btn {
-  padding: 8px 16px;
-  border-radius: 20px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  color: #cbd5e1;
-  font-size: 0.85rem;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.2s;
-}
-
-.symptom-chip-btn:hover,
-.symptom-chip-btn.active {
-  background: rgba(6, 182, 212, 0.15);
-  border-color: #06b6d4;
-  color: #06b6d4;
-}
-
-.symptom-detail-card {
-  padding: 16px;
-  border-radius: 12px;
-  background: rgba(6, 182, 212, 0.08);
-  border-left: 4px solid #06b6d4;
-  color: #e2e8f0;
-}
-
-.symptom-detail-card h4 {
-  display: flex;
-  align-items: center;
   gap: 8px;
-  font-size: 0.95rem;
-  margin-bottom: 6px;
-  color: #06b6d4;
+  margin-bottom: 22px;
 }
 
-.symptom-detail-card p {
-  font-size: 0.85rem;
-  color: #cbd5e1;
-  line-height: 1.5;
+.bodymap-symptom {
+  padding: 7px 13px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: .88rem;
+  cursor: pointer;
 }
 
-.region-conditions-list h4 {
-  font-size: 0.9rem;
-  color: #94a3b8;
-  margin-bottom: 12px;
-}
+.bodymap-symptom:hover { border-color: var(--color-accent-primary); color: var(--color-accent-primary); }
 
-.conditions-mini-cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 12px;
-}
-
-.mini-cond-card {
-  padding: 14px;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.mini-cond-card h5 {
-  font-size: 0.9rem;
-  color: #e2e8f0;
-  margin-bottom: 6px;
-}
-
-.mini-cond-card p {
-  font-size: 0.78rem;
-  color: #94a3b8;
-  line-height: 1.4;
-}
-
-@media (max-width: 768px) {
-  .bodymap-page   { padding: 80px var(--space-md) var(--space-2xl); }
-  .bodymap-grid   { grid-template-columns: 1fr; }
+@media (max-width: 760px) {
+  .bodymap-page { padding: 92px 16px 96px; }
+  .bodymap-layout { grid-template-columns: 1fr; gap: 14px; }
+  .bodymap-areas {
+    position: static;
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    margin: 0 -16px;
+    padding: 2px 16px 6px;
+    scrollbar-width: none;
+  }
+  .bodymap-areas::-webkit-scrollbar { display: none; }
+  .bodymap-area {
+    flex: 0 0 auto;
+    padding: 8px 14px;
+    border-color: var(--color-border);
+    border-radius: 999px;
+    background: #fff;
+    font-size: .9rem;
+  }
+  .bodymap-area.active { background: var(--color-accent-primary); border-color: var(--color-accent-primary); color: #fff; transform: none; }
+  .bodymap-panel { padding: 18px; }
+  .bodymap-search { width: 100%; }
 }

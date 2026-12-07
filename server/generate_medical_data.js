@@ -69,6 +69,16 @@ const familyMeta = {
     bn: 'কোমরে ব্যথা (এলবিপি)',
     matchSymptoms: ['low back pain', 'lbp', 'back pain', 'কোমরে ব্যথা', 'পিঠে ব্যথা', 'কোমর ব্যথা'],
   },
+  knee_joint_pain: {
+    en: 'Knee Joint Pain',
+    bn: 'হাঁটুতে ব্যথা',
+    matchSymptoms: ['knee joint pain', 'knee pain', 'হাঁটুতে ব্যথা', 'হাঁটু ব্যথা', 'হাটুর ব্যাথা', 'হাটু ব্যথা', 'joint pain'],
+  },
+  dengue_fever: {
+    en: 'Dengue Fever',
+    bn: 'ডেঙ্গু জ্বর',
+    matchSymptoms: ['dengue', 'dengue fever', 'dengu', 'breakbone fever', 'ডেঙ্গু', 'ডেঙ্গু জ্বর', 'দ্যাঙ্গু'],
+  },
   fever: {
     en: 'Fever',
     bn: 'জ্বর',
@@ -82,7 +92,7 @@ const familyMeta = {
   diarrhoea: {
     en: 'Diarrhoea',
     bn: 'পাতলা পায়খানা (ডায়রিয়া)',
-    matchSymptoms: ['diarrhoea', 'diarrhea', 'পাতলা পায়খানা', 'ডায়রিয়া', 'ডায়রিয়া', 'পাতলা পায়খানা'],
+    matchSymptoms: ['diarrhoea', 'diarrhea', 'পাতলা পায়খানা', 'ডায়রিয়া', 'ডায়রিয়া', 'পাতলা payখানা', 'পাতলা পায়খানা'],
   },
   nausea_vomiting: {
     en: 'Nausea & Vomiting',
@@ -142,6 +152,8 @@ const familyMeta = {
 };
 
 const ageMap = {
+  "6m-2y": ["infant"],
+  "6M-2y": ["infant"],
   "7m-2y": ["infant"],
   "3-8y": ["child_s"],
   "3y-8y": ["child_s"],
@@ -166,6 +178,8 @@ rawData.forEach(item => {
   if (fam.includes("aphthous")) fam = "aphthous_ulcer";
   if (fam.includes("anxiety")) fam = "anxiety_depression";
   if (fam.includes("lbp")) fam = "low_back_pain";
+  if (fam.includes("knee")) fam = "knee_joint_pain";
+  if (fam.includes("dengue")) fam = "dengue_fever";
   if (fam.includes("abscess") || fam.includes("boil")) fam = "abscess_boil";
   if (fam.includes("tenia")) fam = "tenia_corporis";
   if (fam.includes("tonsillitis")) fam = "acute_tonsillitis";
@@ -219,6 +233,11 @@ for (const [famKey, items] of familyGroups.entries()) {
       };
     });
 
+    const adviceEn = item.advice_en || [];
+    const adviceBn = item.advice_bn || [];
+    const genEn = adviceEn.length > 0 ? adviceEn.map((pt, i) => `${i + 1}) ${pt}`).join('\n') : (item.general_instructions || '');
+    const genBn = adviceBn.length > 0 ? adviceBn.map((pt, i) => `${i + 1}) ${pt}`).join('\n') : (item.general_instructions || '');
+
     conditionEntries.push({
       id,
       family: famKey,
@@ -231,11 +250,14 @@ for (const [famKey, items] of familyGroups.entries()) {
       matchSymptoms: meta.matchSymptoms,
       minMatch: 1,
       description: "",
-      general_instructions: item.general_instructions || '',
+      advice: adviceEn,
+      general_instructions: genEn,
       translations: {
         bn: {
           name: meta.bn,
           description: "",
+          advice: adviceBn,
+          general_instructions: genBn,
         }
       },
       medicines: meds
@@ -247,7 +269,7 @@ console.log("Generated total condition protocol entries:", conditionEntries.leng
 
 const outCode = `/* =============================================
    VEDA – Medical Knowledge Database
-   Source: 87 clinic notebook photos in /Images
+   Source: 87 clinic notebook photos + advice notebook in /Images
    Strictly synchronized with notebook_prescriptions.json
    NO external/fabricated tips or severity tags.
    Languages: English + Bangla
@@ -255,7 +277,7 @@ const outCode = `/* =============================================
 
 export const getLocalized = (item, field, lang) => {
   if (!item) return '';
-  if (item.translations && item.translations[lang] && item.translations[lang][field]) {
+  if (item.translations && item.translations[lang] && item.translations[lang][field] !== undefined) {
     return item.translations[lang][field];
   }
   return item[field] || '';
@@ -312,6 +334,7 @@ export const bodyRegions = [
 
 export const commonSymptoms = [
   { id: 'fever', label: 'Fever', category: 'general', icon: '🤒', translations: { bn: { label: 'জ্বর' } } },
+  { id: 'dengue', label: 'Dengue Fever', category: 'general', icon: '🦟', translations: { bn: { label: 'ডেঙ্গু জ্বর' } } },
   { id: 'headache', label: 'Headache', category: 'pain', icon: '🤕', translations: { bn: { label: 'মাথাব্যথা' } } },
   { id: 'cough', label: 'Cough', category: 'respiratory', icon: '😷', translations: { bn: { label: 'কাশি' } } },
   { id: 'sore_throat', label: 'Sore Throat', category: 'respiratory', icon: '🗣️', translations: { bn: { label: 'গলা ব্যথা' } } },
@@ -324,6 +347,7 @@ export const commonSymptoms = [
   { id: 'itching', label: 'Itching', category: 'skin', icon: '🖐️', translations: { bn: { label: 'চুলকানি' } } },
   { id: 'cold', label: 'Common Cold', category: 'respiratory', icon: '🤧', translations: { bn: { label: 'সাধারণ সর্দি' } } },
   { id: 'back_pain', label: 'Back Pain', category: 'pain', icon: '🔙', translations: { bn: { label: 'পিঠের ব্যথা' } } },
+  { id: 'knee_pain', label: 'Knee Pain', category: 'pain', icon: '🦵', translations: { bn: { label: 'হাঁটুতে ব্যথা' } } },
   { id: 'chest_pain', label: 'Chest Pain', category: 'emergency', icon: '💔', translations: { bn: { label: 'বুকে ব্যথা' } } },
   { id: 'breathing_difficulty', label: 'Breathing Difficulty', category: 'emergency', icon: '😤', translations: { bn: { label: 'শ্বাসকষ্ট' } } },
   { id: 'anxiety', label: 'Anxiety', category: 'mental', icon: '😰', translations: { bn: { label: 'উদ্বেগ' } } },
@@ -352,11 +376,14 @@ ${conditionEntries.map(c => `  {
     matchSymptoms: ${JSON.stringify(c.matchSymptoms)},
     minMatch: 1,
     description: "",
+    advice: ${JSON.stringify(c.advice)},
     general_instructions: ${JSON.stringify(c.general_instructions)},
     translations: {
       bn: {
         name: ${JSON.stringify(c.translations.bn.name)},
         description: "",
+        advice: ${JSON.stringify(c.translations.bn.advice)},
+        general_instructions: ${JSON.stringify(c.translations.bn.general_instructions)},
       },
     },
     medicines: [
@@ -412,11 +439,11 @@ export const supportedLanguages = [
 
 export const disclaimer = {
   short: 'Veda provides clinic notebook medication records for reference.',
-  full: 'MEDICAL DISCLAIMER: Veda displays treatment protocols transcribed directly from the 87 clinic notebook photos. A registered doctor must confirm any medication before use.',
+  full: 'MEDICAL DISCLAIMER: Veda displays treatment protocols transcribed directly from the clinic notebook photos. A registered doctor must confirm any medication before use.',
 };
 
 export const symptomsByRegion = {
-  head: ['Headache', 'Fever', 'Runny Nose', 'Sore Throat', 'Mouth Sores'],
+  head: ['Headache', 'Fever', 'Dengue Fever', 'Runny Nose', 'Sore Throat', 'Mouth Sores'],
   eyes: ['Yellow Eyes / Skin', 'Headache'],
   ear: ['Ear Pain'],
   nose: ['Runny Nose', 'Common Cold'],
@@ -425,9 +452,9 @@ export const symptomsByRegion = {
   heart: ['Chest Pain', 'Heartburn'],
   stomach: ['Gastritis', 'Stomach Pain', 'Nausea', 'Vomiting', 'Diarrhea', 'Constipation', 'Jaundice'],
   skin: ['Skin Rash', 'Itching', 'Chickenpox Spots', 'Boil / Abscess', 'Scabies Itch'],
-  joints: ['Body Ache', 'Low Back Pain'],
+  joints: ['Body Ache', 'Low Back Pain', 'Knee Joint Pain', 'Knee Pain'],
   back: ['Low Back Pain', 'Back Pain'],
-  legs: ['Leg Pain'],
+  legs: ['Leg Pain', 'Knee Joint Pain', 'Knee Pain'],
   arm: ['Arm Pain'],
   neck: ['Sore Throat'],
 };
@@ -437,4 +464,4 @@ export const conditionProtocolCount = conditionDatabase.length;
 `;
 
 fs.writeFileSync('./src/data/medicalData.js', outCode, 'utf8');
-console.log("Successfully generated clean medicalData.js with mutually exclusive aliases!");
+console.log("Successfully generated clean medicalData.js with Dengue Fever, Knee Joint Pain, and comprehensive Advice!");

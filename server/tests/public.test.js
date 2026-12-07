@@ -35,6 +35,20 @@ describe('public content', () => {
     }
   });
 
+  test('protocols list antibiotics without doses', async () => {
+    t.db.prepare(`INSERT INTO treatment_protocols
+      (photo_num, photo_name, condition_bn, condition_en, age_group, medicines_json)
+      VALUES (999, 'test.jpg', 'পরীক্ষা জ্বর', 'Test Fever', 'adult', ?)`).run(JSON.stringify([
+      { form: 'Tab.', name: 'Cefotil', strength: '500mg', dosage: '1+0+1', duration: '7 days', instructions: 'after meal' },
+      { form: 'Tab.', name: 'Napa', strength: '500mg', dosage: '1+1+1', duration: '3 days' },
+    ]));
+    const res = await t.request('GET', '/public/protocols?condition=Test%20Fever');
+    assert.equal(res.status, 200);
+    const [cefotil, napa] = res.body.protocols[0].medicines;
+    assert.deepEqual(cefotil, { form: 'Tab.', name: 'Cefotil', prescription_only: true });
+    assert.equal(napa.dosage, '1+1+1');
+  });
+
   test('protocol search treats LIKE wildcards literally', async () => {
     const res = await t.request('GET', '/public/protocols?condition=%25');
     assert.equal(res.status, 200);

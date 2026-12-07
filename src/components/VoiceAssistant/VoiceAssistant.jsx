@@ -9,8 +9,8 @@ import './VoiceAssistant.css';
 export default function VoiceAssistant({ language }) {
   const {
     voiceEnabled, speaking, listening, transcript, commandResult,
-    voiceLang, toggleVoice, setLanguage, startDialog, lastPrompt,
-    executeCommand, startListening, stopSpeaking, dialogState
+    voiceLang, setLanguage, startDialog, lastPrompt,
+    executeCommand, startListening, dialogState
   } = useVoice();
   const { user, loading: authLoading } = useAuth();
 
@@ -80,32 +80,15 @@ export default function VoiceAssistant({ language }) {
     if (executeCommand) executeCommand(text);
   };
 
-  const handleMicClick = () => {
-    if (!voiceEnabled) {
-      toggleVoice();
-      return;
-    }
-    if (speaking) {
-      stopSpeaking();
-      setTimeout(() => startListening(), 120);
-      return;
-    }
-    if (listening) {
-      toggleVoice();
-      return;
-    }
-    startListening();
-  };
-
   return (
     <>
       <AnimatePresence>
         {voiceEnabled && (
           <motion.div
             className="voice-status-bar"
-            initial={{ opacity: 0, y: 30, scale: 0.95 }}
+            initial={{ opacity: 0, y: -10, scale: 0.97 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 30, scale: 0.95 }}
+            exit={{ opacity: 0, y: -10, scale: 0.97 }}
             transition={{ duration: 0.25 }}
           >
             <div className="voice-status-header">
@@ -168,25 +151,6 @@ export default function VoiceAssistant({ language }) {
           </motion.div>
         )}
       </AnimatePresence>
-
-      <motion.button
-        className={`voice-toggle-btn ${voiceEnabled ? 'active' : ''} ${speaking ? 'speaking' : ''} ${listening ? 'listening' : ''}`}
-        onClick={handleMicClick}
-        whileTap={{ scale: 0.9 }}
-        whileHover={{ scale: 1.1 }}
-        title={voiceEnabled ? (isBangla ? 'শুনতে মাইক্রোফোনে চাপুন' : 'Tap to speak') : (isBangla ? 'ভয়েস সহকারী চালু করুন' : 'Turn on voice assistant')}
-        aria-label={voiceEnabled ? (listening ? (isBangla ? 'ভয়েস বন্ধ করুন' : 'Turn off voice assistant') : (isBangla ? 'কথা বলুন' : 'Start listening')) : (isBangla ? 'ভয়েস সহকারী চালু করুন' : 'Turn on voice assistant')}
-        aria-pressed={voiceEnabled}
-        id="voice-toggle-btn"
-      >
-        {speaking ? (
-          <Volume2 size={24} />
-        ) : listening ? (
-          <Mic size={24} />
-        ) : (
-          <Mic size={22} />
-        )}
-      </motion.button>
     </>
   );
 }

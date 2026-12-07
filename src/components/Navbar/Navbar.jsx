@@ -1,18 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { ChevronDown, LayoutDashboard, LogOut, Menu, Settings, ShieldCheck, UserRound, X } from 'lucide-react';
+import { ChevronDown, ChevronLeft, LayoutDashboard, LogOut, Menu, Settings, ShieldCheck, UserRound, X } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useVoice } from '../../context/VoiceContext';
 import { authAPI } from '../../services/api';
+import VoiceButton from '../VoiceAssistant/VoiceButton';
 import './Navbar.css';
+
+// Pages where the voice assistant has something to do.
+const VOICE_PAGES = new Set(['/', '/symptom-checker', '/first-aid', '/nearby', '/teleconsultation', '/body-map']);
 
 export default function Navbar({ language, setLanguage }) {
   const [scrolled, setScrolled] = useState(false);
+  const [showTitle, setShowTitle] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const accountRef = useRef(null);
   const { user, logout, updateUser } = useAuth();
-  const { setVoiceEnabled, resetDialog } = useVoice();
+  const { voiceEnabled, setVoiceEnabled, resetDialog } = useVoice();
   const navigate = useNavigate();
   const location = useLocation();
   const bn = language === 'bn';
@@ -28,8 +33,8 @@ export default function Navbar({ language, setLanguage }) {
     { path: '/about', label: bn ? 'Veda সম্পর্কে' : 'About Veda' },
   ];
 
-  const toggleLanguage = () => {
-    const next = bn ? 'en' : 'bn';
+  const chooseLanguage = (next) => {
+    if (next === language) return;
     setLanguage(next);
     if (user) {
       updateUser({ language: next });
@@ -47,7 +52,11 @@ export default function Navbar({ language, setLanguage }) {
   }, [setVoiceEnabled, resetDialog, logout, navigate]);
 
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 8);
+    const onScroll = () => {
+      setScrolled(window.scrollY > 8);
+      // The page name appears in the bar once the page's own title has scrolled away.
+      setShowTitle(window.scrollY > 56);
+    };
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
@@ -88,6 +97,30 @@ export default function Navbar({ language, setLanguage }) {
   }, [accountOpen, menuOpen]);
 
   const isActive = (path) => location.pathname.startsWith(path);
+  const isHome = location.pathname === '/';
+  // While voice is on, keep the mic visible everywhere so it can be turned off.
+  const showVoice = VOICE_PAGES.has(location.pathname) || voiceEnabled;
+
+  // Short page names for the phone top bar.
+  const pageTitles = {
+    '/symptom-checker': bn ? 'লক্ষণ যাচাই' : 'Check symptoms',
+    '/first-aid': bn ? 'প্রাথমিক চিকিৎসা' : 'First aid',
+    '/nearby': bn ? 'কাছের হাসপাতাল' : 'Nearby hospitals',
+    '/teleconsultation': bn ? 'ডাক্তারের পরামর্শ' : 'Talk to a doctor',
+    '/body-map': bn ? 'বডি ম্যাপ' : 'Body map',
+    '/about': bn ? 'Veda সম্পর্কে' : 'About Veda',
+    '/login': bn ? 'লগ ইন' : 'Sign in',
+    '/dashboard': bn ? 'ড্যাশবোর্ড' : 'Dashboard',
+    '/settings': bn ? 'সেটিংস' : 'Settings',
+    '/admin': bn ? 'অ্যাডমিন' : 'Admin',
+  };
+  const pageTitle = pageTitles[location.pathname] || '';
+
+  // Back to the previous screen in the app, or home if the page was opened directly.
+  const goBack = () => {
+    if ((window.history.state?.idx ?? 0) > 0) navigate(-1);
+    else navigate('/');
+  };
   const firstName = (user?.name || '').split(' ')[0] || (bn ? 'প্রোফাইল' : 'Account');
 
   const accountItems = user ? [
@@ -103,12 +136,24 @@ export default function Navbar({ language, setLanguage }) {
   );
 
   return (
-    <header className={`navbar ${scrolled ? 'scrolled' : ''}`} id="main-navbar">
+    <header
+      className={`navbar ${scrolled ? 'scrolled' : ''} ${isHome ? 'is-home' : 'is-inner'} ${showTitle ? 'title-visible' : ''}`}
+      id="main-navbar"
+    >
       <div className="navbar-inner">
         <button className="navbar-logo" onClick={() => navigate('/')} id="navbar-logo" aria-label={bn ? 'Veda হোম' : 'Veda home'}>
-          <span className="navbar-logo-icon" aria-hidden="true">✚</span>
           <span className="navbar-logo-text">Veda</span>
         </button>
+
+        {/* Phones, inner pages: a back button (and the page name once scrolled) replace the brand. */}
+        {!isHome && (
+          <div className="nav-back-wrap">
+            <button type="button" className="nav-back" onClick={goBack} aria-label={bn ? 'ফিরে যান' : 'Go back'}>
+              <ChevronLeft size={20} aria-hidden="true" />
+            </button>
+            {pageTitle && <span className="nav-page-title" aria-hidden="true">{pageTitle}</span>}
+          </div>
+        )}
 
         <nav className="navbar-links" aria-label={bn ? 'প্রধান মেনু' : 'Primary'}>
           {links.map((item) => (
@@ -124,16 +169,18 @@ export default function Navbar({ language, setLanguage }) {
         </nav>
 
         <div className="navbar-actions">
+          {/* Phones show the language switch on Home only; elsewhere it is in the menu. */}
           <button
             type="button"
-            className="nav-language"
-            onClick={toggleLanguage}
+            className={`nav-language ${isHome ? '' : 'nav-language-home-only'}`}
+            onClick={() => chooseLanguage(bn ? 'en' : 'bn')}
             aria-label={bn ? 'Switch to English' : 'বাংলায় দেখুন'}
             id="language-selector"
             lang={bn ? 'en' : 'bn'}
           >
             {bn ? 'EN' : 'বাং'}
           </button>
+          {showVoice && <VoiceButton />}
 
           {user ? (
             <div className="nav-account-wrap" ref={accountRef}>
@@ -188,7 +235,7 @@ export default function Navbar({ language, setLanguage }) {
       {menuOpen && (
         <>
           <div className="mobile-menu-backdrop" onClick={() => setMenuOpen(false)} aria-hidden="true" />
-          <nav className="mobile-menu" id="mobile-menu" aria-label={bn ? 'মেনু' : 'Menu'}>
+          <nav className="mobile-menu stagger" id="mobile-menu" aria-label={bn ? 'মেনু' : 'Menu'}>
             {user && (
               <div className="mobile-menu-user">
                 {avatar()}
@@ -198,6 +245,10 @@ export default function Navbar({ language, setLanguage }) {
                 </div>
               </div>
             )}
+            <div className="mobile-menu-lang" role="group" aria-label={bn ? 'ভাষা' : 'Language'}>
+              <button type="button" lang="bn" aria-pressed={bn} onClick={() => chooseLanguage('bn')}>বাংলা</button>
+              <button type="button" lang="en" aria-pressed={!bn} onClick={() => chooseLanguage('en')}>English</button>
+            </div>
             {[...links, ...secondaryLinks].map((item) => (
               <button key={item.path} className={`mobile-menu-item ${isActive(item.path) ? 'active' : ''}`} onClick={() => navigate(item.path)}>
                 {item.label}

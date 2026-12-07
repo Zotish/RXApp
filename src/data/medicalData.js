@@ -1,6 +1,6 @@
 /* =============================================
    VEDA – Medical Knowledge Database
-   Source: 87 clinic notebook photos in /Images
+   Source: 87 clinic notebook photos + advice notebook in /Images
    Strictly synchronized with notebook_prescriptions.json
    NO external/fabricated tips or severity tags.
    Languages: English + Bangla
@@ -8,7 +8,7 @@
 
 export const getLocalized = (item, field, lang) => {
   if (!item) return '';
-  if (item.translations && item.translations[lang] && item.translations[lang][field]) {
+  if (item.translations && item.translations[lang] && item.translations[lang][field] !== undefined) {
     return item.translations[lang][field];
   }
   return item[field] || '';
@@ -65,6 +65,7 @@ export const bodyRegions = [
 
 export const commonSymptoms = [
   { id: 'fever', label: 'Fever', category: 'general', icon: '🤒', translations: { bn: { label: 'জ্বর' } } },
+  { id: 'dengue', label: 'Dengue Fever', category: 'general', icon: '🦟', translations: { bn: { label: 'ডেঙ্গু জ্বর' } } },
   { id: 'headache', label: 'Headache', category: 'pain', icon: '🤕', translations: { bn: { label: 'মাথাব্যথা' } } },
   { id: 'cough', label: 'Cough', category: 'respiratory', icon: '😷', translations: { bn: { label: 'কাশি' } } },
   { id: 'sore_throat', label: 'Sore Throat', category: 'respiratory', icon: '🗣️', translations: { bn: { label: 'গলা ব্যথা' } } },
@@ -77,6 +78,7 @@ export const commonSymptoms = [
   { id: 'itching', label: 'Itching', category: 'skin', icon: '🖐️', translations: { bn: { label: 'চুলকানি' } } },
   { id: 'cold', label: 'Common Cold', category: 'respiratory', icon: '🤧', translations: { bn: { label: 'সাধারণ সর্দি' } } },
   { id: 'back_pain', label: 'Back Pain', category: 'pain', icon: '🔙', translations: { bn: { label: 'পিঠের ব্যথা' } } },
+  { id: 'knee_pain', label: 'Knee Pain', category: 'pain', icon: '🦵', translations: { bn: { label: 'হাঁটুতে ব্যথা' } } },
   { id: 'chest_pain', label: 'Chest Pain', category: 'emergency', icon: '💔', translations: { bn: { label: 'বুকে ব্যথা' } } },
   { id: 'breathing_difficulty', label: 'Breathing Difficulty', category: 'emergency', icon: '😤', translations: { bn: { label: 'শ্বাসকষ্ট' } } },
   { id: 'anxiety', label: 'Anxiety', category: 'mental', icon: '😰', translations: { bn: { label: 'উদ্বেগ' } } },
@@ -105,11 +107,14 @@ export const conditionDatabase = [
     matchSymptoms: ["constipation","কোষ্ঠকাঠিন্য","কষা","পায়খানা কষা","পায়খানা শক্ত"],
     minMatch: 1,
     description: "",
-    general_instructions: "",
+    advice: ["Drink plenty of water.","Exercise regularly.","Eat extra green leafy vegetables and high-fiber foods.","Avoid outside and processed food.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Drink plenty of water.\n2) Exercise regularly.\n3) Eat extra green leafy vegetables and high-fiber foods.\n4) Avoid outside and processed food.\n5) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "কোষ্ঠকাঠিন্য",
         description: "",
+        advice: ["পানি খাবেন বেশি বেশি।","নিয়মিত ব্যায়াম করবেন।","অতিরিক্ত শাকসবজি খাবেন।","বাহিরের খাবার খাবেন না।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার্ড ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) পানি খাবেন বেশি বেশি।\n2) নিয়মিত ব্যায়াম করবেন।\n3) অতিরিক্ত শাকসবজি খাবেন।\n4) বাহিরের খাবার খাবেন না।\n5) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার্ড ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -130,11 +135,14 @@ export const conditionDatabase = [
     matchSymptoms: ["constipation","কোষ্ঠকাঠিন্য","কষা","পায়খানা কষা","পায়খানা শক্ত"],
     minMatch: 1,
     description: "",
-    general_instructions: "",
+    advice: ["Drink plenty of water.","Exercise regularly.","Eat extra green leafy vegetables and high-fiber foods.","Avoid outside and processed food.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Drink plenty of water.\n2) Exercise regularly.\n3) Eat extra green leafy vegetables and high-fiber foods.\n4) Avoid outside and processed food.\n5) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "কোষ্ঠকাঠিন্য",
         description: "",
+        advice: ["পানি খাবেন বেশি বেশি।","নিয়মিত ব্যায়াম করবেন।","অতিরিক্ত শাকসবজি খাবেন।","বাহিরের খাবার খাবেন না।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার্ড ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) পানি খাবেন বেশি বেশি।\n2) নিয়মিত ব্যায়াম করবেন।\n3) অতিরিক্ত শাকসবজি খাবেন।\n4) বাহিরের খাবার খাবেন না।\n5) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার্ড ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -155,11 +163,14 @@ export const conditionDatabase = [
     matchSymptoms: ["constipation","কোষ্ঠকাঠিন্য","কষা","পায়খানা কষা","পায়খানা শক্ত"],
     minMatch: 1,
     description: "",
-    general_instructions: "",
+    advice: ["Drink plenty of water.","Exercise regularly.","Eat extra green leafy vegetables and high-fiber foods.","Avoid outside and processed food.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Drink plenty of water.\n2) Exercise regularly.\n3) Eat extra green leafy vegetables and high-fiber foods.\n4) Avoid outside and processed food.\n5) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "কোষ্ঠকাঠিন্য",
         description: "",
+        advice: ["পানি খাবেন বেশি বেশি।","নিয়মিত ব্যায়াম করবেন।","অতিরিক্ত শাকসবজি খাবেন।","বাহিরের খাবার খাবেন না।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার্ড ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) পানি খাবেন বেশি বেশি।\n2) নিয়মিত ব্যায়াম করবেন।\n3) অতিরিক্ত শাকসবজি খাবেন।\n4) বাহিরের খাবার খাবেন না।\n5) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার্ড ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -181,11 +192,14 @@ export const conditionDatabase = [
     matchSymptoms: ["constipation","কোষ্ঠকাঠিন্য","কষা","পায়খানা কষা","পায়খানা শক্ত"],
     minMatch: 1,
     description: "",
-    general_instructions: "",
+    advice: ["Drink plenty of water.","Exercise regularly.","Eat extra green leafy vegetables and high-fiber foods.","Avoid outside and processed food.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Drink plenty of water.\n2) Exercise regularly.\n3) Eat extra green leafy vegetables and high-fiber foods.\n4) Avoid outside and processed food.\n5) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "কোষ্ঠকাঠিন্য",
         description: "",
+        advice: ["পানি খাবেন বেশি বেশি।","নিয়মিত ব্যায়াম করবেন।","অতিরিক্ত শাকসবজি খাবেন।","বাহিরের খাবার খাবেন না।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার্ড ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) পানি খাবেন বেশি বেশি।\n2) নিয়মিত ব্যায়াম করবেন।\n3) অতিরিক্ত শাকসবজি খাবেন।\n4) বাহিরের খাবার খাবেন না।\n5) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার্ড ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -206,11 +220,14 @@ export const conditionDatabase = [
     matchSymptoms: ["constipation","কোষ্ঠকাঠিন্য","কষা","পায়খানা কষা","পায়খানা শক্ত"],
     minMatch: 1,
     description: "",
-    general_instructions: "",
+    advice: ["Drink plenty of water.","Exercise regularly.","Eat extra green leafy vegetables and high-fiber foods.","Avoid outside and processed food.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Drink plenty of water.\n2) Exercise regularly.\n3) Eat extra green leafy vegetables and high-fiber foods.\n4) Avoid outside and processed food.\n5) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "কোষ্ঠকাঠিন্য",
         description: "",
+        advice: ["পানি খাবেন বেশি বেশি।","নিয়মিত ব্যায়াম করবেন।","অতিরিক্ত শাকসবজি খাবেন।","বাহিরের খাবার খাবেন না।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার্ড ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) পানি খাবেন বেশি বেশি।\n2) নিয়মিত ব্যায়াম করবেন।\n3) অতিরিক্ত শাকসবজি খাবেন।\n4) বাহিরের খাবার খাবেন না।\n5) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার্ড ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -231,11 +248,14 @@ export const conditionDatabase = [
     matchSymptoms: ["oral candidiasis mouth","thrush mouth","মুখে ঘাঁ"],
     minMatch: 1,
     description: "",
-    general_instructions: "",
+    advice: ["Reduce intake of sugary and sweet foods.","Avoid sour and acidic foods.","Eat extra fresh green vegetables.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Reduce intake of sugary and sweet foods.\n2) Avoid sour and acidic foods.\n3) Eat extra fresh green vegetables.\n4) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "মুখে ঘাঁ (ওরাল ক্যান্ডিডিয়াসিস)",
         description: "",
+        advice: ["চিনিযুক্ত খাবার কম খাবেন।","টক খাবার খাবেন না।","অতিরিক্ত শাক-সবজি খাবেন।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) চিনিযুক্ত খাবার কম খাবেন।\n2) টক খাবার খাবেন না।\n3) অতিরিক্ত শাক-সবজি খাবেন।\n4) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -256,11 +276,14 @@ export const conditionDatabase = [
     matchSymptoms: ["oral candidiasis mouth","thrush mouth","মুখে ঘাঁ"],
     minMatch: 1,
     description: "",
-    general_instructions: "",
+    advice: ["Reduce intake of sugary and sweet foods.","Avoid sour and acidic foods.","Eat extra fresh green vegetables.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Reduce intake of sugary and sweet foods.\n2) Avoid sour and acidic foods.\n3) Eat extra fresh green vegetables.\n4) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "মুখে ঘাঁ (ওরাল ক্যান্ডিডিয়াসিস)",
         description: "",
+        advice: ["চিনিযুক্ত খাবার কম খাবেন।","টক খাবার খাবেন না।","অতিরিক্ত শাক-সবজি খাবেন।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) চিনিযুক্ত খাবার কম খাবেন।\n2) টক খাবার খাবেন না।\n3) অতিরিক্ত শাক-সবজি খাবেন।\n4) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -281,11 +304,14 @@ export const conditionDatabase = [
     matchSymptoms: ["oral candidiasis mouth","thrush mouth","মুখে ঘাঁ"],
     minMatch: 1,
     description: "",
-    general_instructions: "",
+    advice: ["Reduce intake of sugary and sweet foods.","Avoid sour and acidic foods.","Eat extra fresh green vegetables.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Reduce intake of sugary and sweet foods.\n2) Avoid sour and acidic foods.\n3) Eat extra fresh green vegetables.\n4) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "মুখে ঘাঁ (ওরাল ক্যান্ডিডিয়াসিস)",
         description: "",
+        advice: ["চিনিযুক্ত খাবার কম খাবেন।","টক খাবার খাবেন না।","অতিরিক্ত শাক-সবজি খাবেন।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) চিনিযুক্ত খাবার কম খাবেন।\n2) টক খাবার খাবেন না।\n3) অতিরিক্ত শাক-সবজি খাবেন।\n4) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -306,11 +332,14 @@ export const conditionDatabase = [
     matchSymptoms: ["oral candidiasis mouth","thrush mouth","মুখে ঘাঁ"],
     minMatch: 1,
     description: "",
-    general_instructions: "",
+    advice: ["Reduce intake of sugary and sweet foods.","Avoid sour and acidic foods.","Eat extra fresh green vegetables.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Reduce intake of sugary and sweet foods.\n2) Avoid sour and acidic foods.\n3) Eat extra fresh green vegetables.\n4) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "মুখে ঘাঁ (ওরাল ক্যান্ডিডিয়াসিস)",
         description: "",
+        advice: ["চিনিযুক্ত খাবার কম খাবেন।","টক খাবার খাবেন না।","অতিরিক্ত শাক-সবজি খাবেন।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) চিনিযুক্ত খাবার কম খাবেন।\n2) টক খাবার খাবেন না।\n3) অতিরিক্ত শাক-সবজি খাবেন।\n4) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -331,11 +360,14 @@ export const conditionDatabase = [
     matchSymptoms: ["oral candidiasis tongue","thrush tongue","জিহ্বা ঘাঁ","জিহ্বায় ঘা"],
     minMatch: 1,
     description: "",
-    general_instructions: "",
+    advice: ["Avoid sour and acidic foods.","Drink plenty of clean water.","Rinse mouth and gargle with warm salt water.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Avoid sour and acidic foods.\n2) Drink plenty of clean water.\n3) Rinse mouth and gargle with warm salt water.\n4) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "জিহ্বা ঘাঁ (ওরাল ক্যান্ডিডিয়াসিস)",
         description: "",
+        advice: ["টক খাবার খাবেন না।","প্রচুর পানি খাবেন।","লবণ পানি দিয়ে কুলি করবেন।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) টক খাবার খাবেন না।\n2) প্রচুর পানি খাবেন।\n3) লবণ পানি দিয়ে কুলি করবেন।\n4) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -356,11 +388,14 @@ export const conditionDatabase = [
     matchSymptoms: ["oral candidiasis tongue","thrush tongue","জিহ্বা ঘাঁ","জিহ্বায় ঘা"],
     minMatch: 1,
     description: "",
-    general_instructions: "",
+    advice: ["Avoid sour and acidic foods.","Drink plenty of clean water.","Rinse mouth and gargle with warm salt water.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Avoid sour and acidic foods.\n2) Drink plenty of clean water.\n3) Rinse mouth and gargle with warm salt water.\n4) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "জিহ্বা ঘাঁ (ওরাল ক্যান্ডিডিয়াসিস)",
         description: "",
+        advice: ["টক খাবার খাবেন না।","প্রচুর পানি খাবেন।","লবণ পানি দিয়ে কুলি করবেন।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) টক খাবার খাবেন না।\n2) প্রচুর পানি খাবেন।\n3) লবণ পানি দিয়ে কুলি করবেন।\n4) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -381,11 +416,14 @@ export const conditionDatabase = [
     matchSymptoms: ["aphthous ulcer","মুখে ঘা","অ্যাপথাস"],
     minMatch: 1,
     description: "",
-    general_instructions: "",
+    advice: ["Avoid sour and acidic foods.","Drink plenty of water.","Rinse mouth and gargle with warm salt water.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Avoid sour and acidic foods.\n2) Drink plenty of water.\n3) Rinse mouth and gargle with warm salt water.\n4) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "মুখে ঘা (অ্যাপথাস আলসার)",
         description: "",
+        advice: ["টক খাবার খাবেন না।","প্রচুর পানি খাবেন।","লবণ পানি দিয়ে কুলি করবেন।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) টক খাবার খাবেন না।\n2) প্রচুর পানি খাবেন।\n3) লবণ পানি দিয়ে কুলি করবেন।\n4) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -406,11 +444,14 @@ export const conditionDatabase = [
     matchSymptoms: ["aphthous ulcer","মুখে ঘা","অ্যাপথাস"],
     minMatch: 1,
     description: "",
-    general_instructions: "",
+    advice: ["Avoid sour and acidic foods.","Drink plenty of water.","Rinse mouth and gargle with warm salt water.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Avoid sour and acidic foods.\n2) Drink plenty of water.\n3) Rinse mouth and gargle with warm salt water.\n4) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "মুখে ঘা (অ্যাপথাস আলসার)",
         description: "",
+        advice: ["টক খাবার খাবেন না।","প্রচুর পানি খাবেন।","লবণ পানি দিয়ে কুলি করবেন।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) টক খাবার খাবেন না।\n2) প্রচুর পানি খাবেন।\n3) লবণ পানি দিয়ে কুলি করবেন।\n4) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -431,11 +472,14 @@ export const conditionDatabase = [
     matchSymptoms: ["aphthous ulcer","মুখে ঘা","অ্যাপথাস"],
     minMatch: 1,
     description: "",
-    general_instructions: "",
+    advice: ["Avoid sour and acidic foods.","Drink plenty of water.","Rinse mouth and gargle with warm salt water.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Avoid sour and acidic foods.\n2) Drink plenty of water.\n3) Rinse mouth and gargle with warm salt water.\n4) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "মুখে ঘা (অ্যাপথাস আলসার)",
         description: "",
+        advice: ["টক খাবার খাবেন না।","প্রচুর পানি খাবেন।","লবণ পানি দিয়ে কুলি করবেন।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) টক খাবার খাবেন না।\n2) প্রচুর পানি খাবেন।\n3) লবণ পানি দিয়ে কুলি করবেন।\n4) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -456,11 +500,14 @@ export const conditionDatabase = [
     matchSymptoms: ["jaundice","জন্ডিস","হলুদ চোখ","হলুদ প্রস্রাব"],
     minMatch: 1,
     description: "",
-    general_instructions: "",
+    advice: ["Get complete bed rest.","Do not take sleeping pills or painkiller medications.","Drink an adequate amount of safe pure water.","Refrain completely from smoking and alcohol.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Get complete bed rest.\n2) Do not take sleeping pills or painkiller medications.\n3) Drink an adequate amount of safe pure water.\n4) Refrain completely from smoking and alcohol.\n5) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "জন্ডিস",
         description: "",
+        advice: ["বিশ্রামে থাকবেন।","ঘুমের ঔষধ ও ব্যথার ঔষধ খাবেন না।","পানি খাবেন পর্যাপ্ত পরিমাণ।","ধূমপান থেকে বিরত থাকুন।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) বিশ্রামে থাকবেন।\n2) ঘুমের ঔষধ ও ব্যথার ঔষধ খাবেন না।\n3) পানি খাবেন পর্যাপ্ত পরিমাণ।\n4) ধূমপান থেকে বিরত থাকুন।\n5) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -481,11 +528,14 @@ export const conditionDatabase = [
     matchSymptoms: ["jaundice","জন্ডিস","হলুদ চোখ","হলুদ প্রস্রাব"],
     minMatch: 1,
     description: "",
-    general_instructions: "",
+    advice: ["Get complete bed rest.","Do not take sleeping pills or painkiller medications.","Drink an adequate amount of safe pure water.","Refrain completely from smoking and alcohol.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Get complete bed rest.\n2) Do not take sleeping pills or painkiller medications.\n3) Drink an adequate amount of safe pure water.\n4) Refrain completely from smoking and alcohol.\n5) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "জন্ডিস",
         description: "",
+        advice: ["বিশ্রামে থাকবেন।","ঘুমের ঔষধ ও ব্যথার ঔষধ খাবেন না।","পানি খাবেন পর্যাপ্ত পরিমাণ।","ধূমপান থেকে বিরত থাকুন।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) বিশ্রামে থাকবেন।\n2) ঘুমের ঔষধ ও ব্যথার ঔষধ খাবেন না।\n3) পানি খাবেন পর্যাপ্ত পরিমাণ।\n4) ধূমপান থেকে বিরত থাকুন।\n5) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -506,11 +556,14 @@ export const conditionDatabase = [
     matchSymptoms: ["asthma","bronchial asthma","শ্বাসকষ্ট","হাঁপানি","হাপানি"],
     minMatch: 1,
     description: "",
-    general_instructions: "",
+    advice: ["Refrain from smoking and avoid secondhand smoke.","Eat freshly prepared warm food.","Avoid chilled drinks and cold food.","Stay away from dust, smoke, and allergens.","Take prescribed inhalers/medications regularly.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Refrain from smoking and avoid secondhand smoke.\n2) Eat freshly prepared warm food.\n3) Avoid chilled drinks and cold food.\n4) Stay away from dust, smoke, and allergens.\n5) Take prescribed inhalers/medications regularly.\n6) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "শ্বাসকষ্ট (ব্রঙ্কিয়াল অ্যাজমা)",
         description: "",
+        advice: ["ধূমপান থেকে বিরত থাকুন।","গরম খাবার খাবেন।","ঠান্ডা খাবার কম খাবেন।","ধুলাবালি থেকে দূরে থাকবেন।","নিয়মিত ঔষধ খাবেন।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) ধূমপান থেকে বিরত থাকুন।\n2) গরম খাবার খাবেন।\n3) ঠান্ডা খাবার কম খাবেন।\n4) ধুলাবালি থেকে দূরে থাকবেন।\n5) নিয়মিত ঔষধ খাবেন।\n6) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -532,11 +585,14 @@ export const conditionDatabase = [
     matchSymptoms: ["common cold","cold","সর্দি","ঠান্ডা","সর্দিকাশি","নাক দিয়ে পানি"],
     minMatch: 1,
     description: "",
-    general_instructions: "",
+    advice: ["Stay away from dust and cold air.","Do not consume cold food or chilled drinks.","Drink warm water and soothing liquids.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Stay away from dust and cold air.\n2) Do not consume cold food or chilled drinks.\n3) Drink warm water and soothing liquids.\n4) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "সাধারণ সর্দি-কাশি",
         description: "",
+        advice: ["ধুলাবালি থেকে দূরে থাকবেন।","ঠান্ডা খাবার খাবেন না।","গরম পানি খাবেন।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) ধুলাবালি থেকে দূরে থাকবেন।\n2) ঠান্ডা খাবার খাবেন না।\n3) গরম পানি খাবেন।\n4) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -557,11 +613,14 @@ export const conditionDatabase = [
     matchSymptoms: ["common cold","cold","সর্দি","ঠান্ডা","সর্দিকাশি","নাক দিয়ে পানি"],
     minMatch: 1,
     description: "",
-    general_instructions: "",
+    advice: ["Stay away from dust and cold air.","Do not consume cold food or chilled drinks.","Drink warm water and soothing liquids.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Stay away from dust and cold air.\n2) Do not consume cold food or chilled drinks.\n3) Drink warm water and soothing liquids.\n4) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "সাধারণ সর্দি-কাশি",
         description: "",
+        advice: ["ধুলাবালি থেকে দূরে থাকবেন।","ঠান্ডা খাবার খাবেন না।","গরম পানি খাবেন।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) ধুলাবালি থেকে দূরে থাকবেন।\n2) ঠান্ডা খাবার খাবেন না।\n3) গরম পানি খাবেন।\n4) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -582,11 +641,14 @@ export const conditionDatabase = [
     matchSymptoms: ["common cold","cold","সর্দি","ঠান্ডা","সর্দিকাশি","নাক দিয়ে পানি"],
     minMatch: 1,
     description: "",
-    general_instructions: "",
+    advice: ["Stay away from dust and cold air.","Do not consume cold food or chilled drinks.","Drink warm water and soothing liquids.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Stay away from dust and cold air.\n2) Do not consume cold food or chilled drinks.\n3) Drink warm water and soothing liquids.\n4) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "সাধারণ সর্দি-কাশি",
         description: "",
+        advice: ["ধুলাবালি থেকে দূরে থাকবেন।","ঠান্ডা খাবার খাবেন না।","গরম পানি খাবেন।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) ধুলাবালি থেকে দূরে থাকবেন।\n2) ঠান্ডা খাবার খাবেন না।\n3) গরম পানি খাবেন।\n4) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -607,11 +669,14 @@ export const conditionDatabase = [
     matchSymptoms: ["common cold","cold","সর্দি","ঠান্ডা","সর্দিকাশি","নাক দিয়ে পানি"],
     minMatch: 1,
     description: "",
-    general_instructions: "",
+    advice: ["Stay away from dust and cold air.","Do not consume cold food or chilled drinks.","Drink warm water and soothing liquids.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Stay away from dust and cold air.\n2) Do not consume cold food or chilled drinks.\n3) Drink warm water and soothing liquids.\n4) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "সাধারণ সর্দি-কাশি",
         description: "",
+        advice: ["ধুলাবালি থেকে দূরে থাকবেন।","ঠান্ডা খাবার খাবেন না।","গরম পানি খাবেন।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) ধুলাবালি থেকে দূরে থাকবেন।\n2) ঠান্ডা খাবার খাবেন না।\n3) গরম পানি খাবেন।\n4) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -632,11 +697,14 @@ export const conditionDatabase = [
     matchSymptoms: ["common cold","cold","সর্দি","ঠান্ডা","সর্দিকাশি","নাক দিয়ে পানি"],
     minMatch: 1,
     description: "",
-    general_instructions: "",
+    advice: ["Stay away from dust and cold air.","Do not consume cold food or chilled drinks.","Drink warm water and soothing liquids.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Stay away from dust and cold air.\n2) Do not consume cold food or chilled drinks.\n3) Drink warm water and soothing liquids.\n4) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "সাধারণ সর্দি-কাশি",
         description: "",
+        advice: ["ধুলাবালি থেকে দূরে থাকবেন।","ঠান্ডা খাবার খাবেন না।","গরম পানি খাবেন।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) ধুলাবালি থেকে দূরে থাকবেন।\n2) ঠান্ডা খাবার খাবেন না।\n3) গরম পানি খাবেন।\n4) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -657,11 +725,14 @@ export const conditionDatabase = [
     matchSymptoms: ["headache","মাথা ব্যাথা","মাথাব্যথা","মাথা ব্যথা"],
     minMatch: 1,
     description: "",
-    general_instructions: "",
+    advice: ["Avoid excessive heat and direct sun exposure.","Avoid mental stress and excessive screen time.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Avoid excessive heat and direct sun exposure.\n2) Avoid mental stress and excessive screen time.\n3) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "মাথা ব্যাথা",
         description: "",
+        advice: ["অতিরিক্ত গরম এড়িয়ে চলুন।","টেনশন করবেন না।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) অতিরিক্ত গরম এড়িয়ে চলুন।\n2) টেনশন করবেন না।\n3) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -683,11 +754,14 @@ export const conditionDatabase = [
     matchSymptoms: ["headache","মাথা ব্যাথা","মাথাব্যথা","মাথা ব্যথা"],
     minMatch: 1,
     description: "",
-    general_instructions: "",
+    advice: ["Avoid excessive heat and direct sun exposure.","Avoid mental stress and excessive screen time.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Avoid excessive heat and direct sun exposure.\n2) Avoid mental stress and excessive screen time.\n3) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "মাথা ব্যাথা",
         description: "",
+        advice: ["অতিরিক্ত গরম এড়িয়ে চলুন।","টেনশন করবেন না।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) অতিরিক্ত গরম এড়িয়ে চলুন।\n2) টেনশন করবেন না।\n3) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -708,11 +782,14 @@ export const conditionDatabase = [
     matchSymptoms: ["vertigo","dizziness","মাথা ঘোরানো","মাথা ঘোরা","ঘূর্ণি"],
     minMatch: 1,
     description: "",
-    general_instructions: "",
+    advice: ["Avoid sudden head or body movements.","Avoid hot, stuffy environments.","Avoid anxiety and excessive stress.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Avoid sudden head or body movements.\n2) Avoid hot, stuffy environments.\n3) Avoid anxiety and excessive stress.\n4) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "মাথা ঘোরানো (ভার্টিগো)",
         description: "",
+        advice: ["মাথা ও শরীর হঠাৎ নাড়াচড়া করবেন না।","গরম এড়িয়ে চলবেন।","দুশ্চিন্তা করা যাবে না।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) মাথা ও শরীর হঠাৎ নাড়াচড়া করবেন না।\n2) গরম এড়িয়ে চলবেন।\n3) দুশ্চিন্তা করা যাবে না।\n4) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -733,11 +810,14 @@ export const conditionDatabase = [
     matchSymptoms: ["oedema","edema","হাত-পা-মুখে পানি আসা","পা ফোলা","শরীর ফোলা","পানি আসা"],
     minMatch: 1,
     description: "",
-    general_instructions: "",
+    advice: ["Restrict excessive water and salt intake.","If swelling does not subside within 5 days, consult a registered doctor."],
+    general_instructions: "1) Restrict excessive water and salt intake.\n2) If swelling does not subside within 5 days, consult a registered doctor.",
     translations: {
       bn: {
         name: "হাত-পা-মুখে পানি আসা (ইডিমা)",
         description: "",
+        advice: ["পানি কম খাবেন।","৫ দিনের মধ্যে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) পানি কম খাবেন।\n2) ৫ দিনের মধ্যে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -757,11 +837,14 @@ export const conditionDatabase = [
     matchSymptoms: ["anxiety","depression","দুশ্চিন্তা","উদ্বেগ","বিষণ্ণতা"],
     minMatch: 1,
     description: "",
-    general_instructions: "",
+    advice: ["Keep regular check on your blood pressure.","Stay away from unnecessary stress and triggers.","Ensure 7-8 hours of sound sleep daily.","Stay in a calm, cool environment.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Keep regular check on your blood pressure.\n2) Stay away from unnecessary stress and triggers.\n3) Ensure 7-8 hours of sound sleep daily.\n4) Stay in a calm, cool environment.\n5) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "দুশ্চিন্তা ও বিষণ্ণতা",
         description: "",
+        advice: ["প্রেসার চেকআপে রাখবেন।","দুশ্চিন্তা থেকে দূরে থাকুন।","দৈনিক ৭-৮ ঘন্টা ঘুমান।","ঠান্ডা স্থানে থাকুন।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) প্রেসার চেকআপে রাখবেন।\n2) দুশ্চিন্তা থেকে দূরে থাকুন।\n3) দৈনিক ৭-৮ ঘন্টা ঘুমান।\n4) ঠান্ডা স্থানে থাকুন।\n5) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -782,11 +865,14 @@ export const conditionDatabase = [
     matchSymptoms: ["insomnia","ঘুম কম","অনিদ্রা","ঘুম না হওয়া","ঘুম না হওয়া"],
     minMatch: 1,
     description: "",
-    general_instructions: "",
+    advice: ["Avoid stress, caffeine, and screens before bedtime.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Avoid stress, caffeine, and screens before bedtime.\n2) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "ঘুম কম (অনিদ্রা)",
         description: "",
+        advice: ["দুশ্চিন্তা করবেন না।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) দুশ্চিন্তা করবেন না।\n2) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -808,11 +894,14 @@ export const conditionDatabase = [
     matchSymptoms: ["low back pain","lbp","back pain","কোমরে ব্যথা","পিঠে ব্যথা","কোমর ব্যথা"],
     minMatch: 1,
     description: "",
-    general_instructions: "গরম পানির সেঁক দিবেন দিনে ২ বার",
+    advice: ["Do not bend your spine while working or lifting weights.","Avoid sitting on low stools or the floor.","Sit at a proper chair and table while eating.","Do not sleep on soft mattresses (use a firm, flat bed).","Apply a warm compress twice daily.","Do not massage the affected back area vigorously.","Do not sit continuously for prolonged periods.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Do not bend your spine while working or lifting weights.\n2) Avoid sitting on low stools or the floor.\n3) Sit at a proper chair and table while eating.\n4) Do not sleep on soft mattresses (use a firm, flat bed).\n5) Apply a warm compress twice daily.\n6) Do not massage the affected back area vigorously.\n7) Do not sit continuously for prolonged periods.\n8) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "কোমরে ব্যথা (এলবিপি)",
         description: "",
+        advice: ["মেরুদণ্ড বাঁকা করে কাজ করবেন না।","পিঁড়া, মোড়া ইত্যাদিতে বসা নিষেধ।","চেয়ার টেবিলে বসে ভাত খাবেন।","নরম বিছানায় শোয়া নিষেধ।","গরম সেঁক দিবেন দিনে ২ বার।","মালিশ করা নিষেধ।","একটানা বসে কাজ করবেন না।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) মেরুদণ্ড বাঁকা করে কাজ করবেন না।\n2) পিঁড়া, মোড়া ইত্যাদিতে বসা নিষেধ।\n3) চেয়ার টেবিলে বসে ভাত খাবেন।\n4) নরম বিছানায় শোয়া নিষেধ।\n5) গরম সেঁক দিবেন দিনে ২ বার।\n6) মালিশ করা নিষেধ।\n7) একটানা বসে কাজ করবেন না।\n8) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -834,11 +923,14 @@ export const conditionDatabase = [
     matchSymptoms: ["fever","জ্বর","জর","temperature","feverish"],
     minMatch: 1,
     description: "",
-    general_instructions: "",
+    advice: ["Get plenty of bed rest.","Sponge body with normal water if fever is high.","Eat soft, easily digestible foods.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Get plenty of bed rest.\n2) Sponge body with normal water if fever is high.\n3) Eat soft, easily digestible foods.\n4) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "জ্বর",
         description: "",
+        advice: ["বিশ্রামে থাকবেন।","জ্বর বেশি হলে শরীর মুছবেন।","নরম খাবার খাবেন।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) বিশ্রামে থাকবেন।\n2) জ্বর বেশি হলে শরীর মুছবেন।\n3) নরম খাবার খাবেন।\n4) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -861,11 +953,14 @@ export const conditionDatabase = [
     matchSymptoms: ["fever","জ্বর","জর","temperature","feverish"],
     minMatch: 1,
     description: "",
-    general_instructions: "",
+    advice: ["Get plenty of bed rest.","Sponge body with normal water if fever is high.","Eat soft, easily digestible foods.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Get plenty of bed rest.\n2) Sponge body with normal water if fever is high.\n3) Eat soft, easily digestible foods.\n4) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "জ্বর",
         description: "",
+        advice: ["বিশ্রামে থাকবেন।","জ্বর বেশি হলে শরীর মুছবেন।","নরম খাবার খাবেন।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) বিশ্রামে থাকবেন।\n2) জ্বর বেশি হলে শরীর মুছবেন।\n3) নরম খাবার খাবেন।\n4) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -887,11 +982,14 @@ export const conditionDatabase = [
     matchSymptoms: ["fever","জ্বর","জর","temperature","feverish"],
     minMatch: 1,
     description: "",
-    general_instructions: "",
+    advice: ["Get plenty of bed rest.","Sponge body with normal water if fever is high.","Eat soft, easily digestible foods.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Get plenty of bed rest.\n2) Sponge body with normal water if fever is high.\n3) Eat soft, easily digestible foods.\n4) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "জ্বর",
         description: "",
+        advice: ["বিশ্রামে থাকবেন।","জ্বর বেশি হলে শরীর মুছবেন।","নরম খাবার খাবেন।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) বিশ্রামে থাকবেন।\n2) জ্বর বেশি হলে শরীর মুছবেন।\n3) নরম খাবার খাবেন।\n4) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -913,11 +1011,14 @@ export const conditionDatabase = [
     matchSymptoms: ["fever","জ্বর","জর","temperature","feverish"],
     minMatch: 1,
     description: "",
-    general_instructions: "",
+    advice: ["Get plenty of bed rest.","Sponge body with normal water if fever is high.","Eat soft, easily digestible foods.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Get plenty of bed rest.\n2) Sponge body with normal water if fever is high.\n3) Eat soft, easily digestible foods.\n4) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "জ্বর",
         description: "",
+        advice: ["বিশ্রামে থাকবেন।","জ্বর বেশি হলে শরীর মুছবেন।","নরম খাবার খাবেন।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) বিশ্রামে থাকবেন।\n2) জ্বর বেশি হলে শরীর মুছবেন।\n3) নরম খাবার খাবেন।\n4) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -940,11 +1041,14 @@ export const conditionDatabase = [
     matchSymptoms: ["fever","জ্বর","জর","temperature","feverish"],
     minMatch: 1,
     description: "",
-    general_instructions: "",
+    advice: ["Get plenty of bed rest.","Sponge body with normal water if fever is high.","Eat soft, easily digestible foods.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Get plenty of bed rest.\n2) Sponge body with normal water if fever is high.\n3) Eat soft, easily digestible foods.\n4) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "জ্বর",
         description: "",
+        advice: ["বিশ্রামে থাকবেন।","জ্বর বেশি হলে শরীর মুছবেন।","নরম খাবার খাবেন।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) বিশ্রামে থাকবেন।\n2) জ্বর বেশি হলে শরীর মুছবেন।\n3) নরম খাবার খাবেন।\n4) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -967,11 +1071,14 @@ export const conditionDatabase = [
     matchSymptoms: ["chicken pox","chickenpox","pox","বসন্ত","জলবসন্ত","পক্স"],
     minMatch: 1,
     description: "",
-    general_instructions: "",
+    advice: ["Rest in isolation until scabs fall off.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Rest in isolation until scabs fall off.\n2) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "বসন্ত (চিকেন পক্স)",
         description: "",
+        advice: ["বিশ্রামে থাকবেন।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) বিশ্রামে থাকবেন।\n2) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -995,11 +1102,14 @@ export const conditionDatabase = [
     matchSymptoms: ["chicken pox","chickenpox","pox","বসন্ত","জলবসন্ত","পক্স"],
     minMatch: 1,
     description: "",
-    general_instructions: "",
+    advice: ["Rest in isolation until scabs fall off.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Rest in isolation until scabs fall off.\n2) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "বসন্ত (চিকেন পক্স)",
         description: "",
+        advice: ["বিশ্রামে থাকবেন।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) বিশ্রামে থাকবেন।\n2) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -1022,11 +1132,14 @@ export const conditionDatabase = [
     matchSymptoms: ["chicken pox","chickenpox","pox","বসন্ত","জলবসন্ত","পক্স"],
     minMatch: 1,
     description: "",
-    general_instructions: "",
+    advice: ["Rest in isolation until scabs fall off.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Rest in isolation until scabs fall off.\n2) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "বসন্ত (চিকেন পক্স)",
         description: "",
+        advice: ["বিশ্রামে থাকবেন।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) বিশ্রামে থাকবেন।\n2) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -1050,11 +1163,14 @@ export const conditionDatabase = [
     matchSymptoms: ["chicken pox","chickenpox","pox","বসন্ত","জলবসন্ত","পক্স"],
     minMatch: 1,
     description: "",
-    general_instructions: "",
+    advice: ["Rest in isolation until scabs fall off.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Rest in isolation until scabs fall off.\n2) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "বসন্ত (চিকেন পক্স)",
         description: "",
+        advice: ["বিশ্রামে থাকবেন।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) বিশ্রামে থাকবেন।\n2) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -1075,14 +1191,17 @@ export const conditionDatabase = [
     photo_name: "photo_43_2026-09-24_00-01-09.jpg",
     ageGroups: ["adult"],
     ageLabel: "18+",
-    matchSymptoms: ["diarrhoea","diarrhea","পাতলা পায়খানা","ডায়রিয়া","ডায়রিয়া","পাতলা পায়খানা"],
+    matchSymptoms: ["diarrhoea","diarrhea","পাতলা পায়খানা","ডায়রিয়া","ডায়রিয়া","পাতলা payখানা","পাতলা পায়খানা"],
     minMatch: 1,
     description: "",
-    general_instructions: "",
+    advice: ["Drink 500ml of freshly prepared ORS saline after each loose stool.","Avoid oily, fatty, and spicy foods.","Avoid unnecessary anti-acidity/gastric medications.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Drink 500ml of freshly prepared ORS saline after each loose stool.\n2) Avoid oily, fatty, and spicy foods.\n3) Avoid unnecessary anti-acidity/gastric medications.\n4) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "পাতলা পায়খানা (ডায়রিয়া)",
         description: "",
+        advice: ["প্রতিবার পায়খানার পর আধা লিটার পানিতে খাবার স্যালাইন গুলে খাবেন।","তেল জাতীয় খাবার খাবেন না।","গ্যাস্ট্রিক এর ঔষধ খাওয়া যাবে না।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) প্রতিবার পায়খানার পর আধা লিটার পানিতে খাবার স্যালাইন গুলে খাবেন।\n2) তেল জাতীয় খাবার খাবেন না।\n3) গ্যাস্ট্রিক এর ঔষধ খাওয়া যাবে না।\n4) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -1101,14 +1220,17 @@ export const conditionDatabase = [
     photo_name: "photo_39_2026-09-24_00-01-09.jpg",
     ageGroups: ["infant"],
     ageLabel: "7m-2y",
-    matchSymptoms: ["diarrhoea","diarrhea","পাতলা পায়খানা","ডায়রিয়া","ডায়রিয়া","পাতলা পায়খানা"],
+    matchSymptoms: ["diarrhoea","diarrhea","পাতলা পায়খানা","ডায়রিয়া","ডায়রিয়া","পাতলা payখানা","পাতলা পায়খানা"],
     minMatch: 1,
     description: "",
-    general_instructions: "",
+    advice: ["Drink 500ml of freshly prepared ORS saline after each loose stool.","Avoid oily, fatty, and spicy foods.","Avoid unnecessary anti-acidity/gastric medications.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Drink 500ml of freshly prepared ORS saline after each loose stool.\n2) Avoid oily, fatty, and spicy foods.\n3) Avoid unnecessary anti-acidity/gastric medications.\n4) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "পাতলা পায়খানা (ডায়রিয়া)",
         description: "",
+        advice: ["প্রতিবার পায়খানার পর আধা লিটার পানিতে খাবার স্যালাইন গুলে খাবেন।","তেল জাতীয় খাবার খাবেন না।","গ্যাস্ট্রিক এর ঔষধ খাওয়া যাবে না।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) প্রতিবার পায়খানার পর আধা লিটার পানিতে খাবার স্যালাইন গুলে খাবেন।\n2) তেল জাতীয় খাবার খাবেন না।\n3) গ্যাস্ট্রিক এর ঔষধ খাওয়া যাবে না।\n4) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -1127,14 +1249,17 @@ export const conditionDatabase = [
     photo_name: "photo_40_2026-09-24_00-01-09.jpg",
     ageGroups: ["child_s"],
     ageLabel: "3y-8y",
-    matchSymptoms: ["diarrhoea","diarrhea","পাতলা পায়খানা","ডায়রিয়া","ডায়রিয়া","পাতলা পায়খানা"],
+    matchSymptoms: ["diarrhoea","diarrhea","পাতলা পায়খানা","ডায়রিয়া","ডায়রিয়া","পাতলা payখানা","পাতলা পায়খানা"],
     minMatch: 1,
     description: "",
-    general_instructions: "",
+    advice: ["Drink 500ml of freshly prepared ORS saline after each loose stool.","Avoid oily, fatty, and spicy foods.","Avoid unnecessary anti-acidity/gastric medications.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Drink 500ml of freshly prepared ORS saline after each loose stool.\n2) Avoid oily, fatty, and spicy foods.\n3) Avoid unnecessary anti-acidity/gastric medications.\n4) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "পাতলা পায়খানা (ডায়রিয়া)",
         description: "",
+        advice: ["প্রতিবার পায়খানার পর আধা লিটার পানিতে খাবার স্যালাইন গুলে খাবেন।","তেল জাতীয় খাবার খাবেন না।","গ্যাস্ট্রিক এর ঔষধ খাওয়া যাবে না।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) প্রতিবার পায়খানার পর আধা লিটার পানিতে খাবার স্যালাইন গুলে খাবেন।\n2) তেল জাতীয় খাবার খাবেন না।\n3) গ্যাস্ট্রিক এর ঔষধ খাওয়া যাবে না।\n4) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -1153,14 +1278,17 @@ export const conditionDatabase = [
     photo_name: "photo_41_2026-09-24_00-01-09.jpg",
     ageGroups: ["child"],
     ageLabel: "9y-13y",
-    matchSymptoms: ["diarrhoea","diarrhea","পাতলা পায়খানা","ডায়রিয়া","ডায়রিয়া","পাতলা পায়খানা"],
+    matchSymptoms: ["diarrhoea","diarrhea","পাতলা পায়খানা","ডায়রিয়া","ডায়রিয়া","পাতলা payখানা","পাতলা পায়খানা"],
     minMatch: 1,
     description: "",
-    general_instructions: "",
+    advice: ["Drink 500ml of freshly prepared ORS saline after each loose stool.","Avoid oily, fatty, and spicy foods.","Avoid unnecessary anti-acidity/gastric medications.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Drink 500ml of freshly prepared ORS saline after each loose stool.\n2) Avoid oily, fatty, and spicy foods.\n3) Avoid unnecessary anti-acidity/gastric medications.\n4) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "পাতলা পায়খানা (ডায়রিয়া)",
         description: "",
+        advice: ["প্রতিবার পায়খানার পর আধা লিটার পানিতে খাবার স্যালাইন গুলে খাবেন।","তেল জাতীয় খাবার খাবেন না।","গ্যাস্ট্রিক এর ঔষধ খাওয়া যাবে না।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) প্রতিবার পায়খানার পর আধা লিটার পানিতে খাবার স্যালাইন গুলে খাবেন।\n2) তেল জাতীয় খাবার খাবেন না।\n3) গ্যাস্ট্রিক এর ঔষধ খাওয়া যাবে না।\n4) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -1179,14 +1307,17 @@ export const conditionDatabase = [
     photo_name: "photo_42_2026-09-24_00-01-09.jpg",
     ageGroups: ["teen"],
     ageLabel: "14y-17y",
-    matchSymptoms: ["diarrhoea","diarrhea","পাতলা পায়খানা","ডায়রিয়া","ডায়রিয়া","পাতলা পায়খানা"],
+    matchSymptoms: ["diarrhoea","diarrhea","পাতলা পায়খানা","ডায়রিয়া","ডায়রিয়া","পাতলা payখানা","পাতলা পায়খানা"],
     minMatch: 1,
     description: "",
-    general_instructions: "",
+    advice: ["Drink 500ml of freshly prepared ORS saline after each loose stool.","Avoid oily, fatty, and spicy foods.","Avoid unnecessary anti-acidity/gastric medications.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Drink 500ml of freshly prepared ORS saline after each loose stool.\n2) Avoid oily, fatty, and spicy foods.\n3) Avoid unnecessary anti-acidity/gastric medications.\n4) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "পাতলা পায়খানা (ডায়রিয়া)",
         description: "",
+        advice: ["প্রতিবার পায়খানার পর আধা লিটার পানিতে খাবার স্যালাইন গুলে খাবেন।","তেল জাতীয় খাবার খাবেন না।","গ্যাস্ট্রিক এর ঔষধ খাওয়া যাবে না।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) প্রতিবার পায়খানার পর আধা লিটার পানিতে খাবার স্যালাইন গুলে খাবেন।\n2) তেল জাতীয় খাবার খাবেন না।\n3) গ্যাস্ট্রিক এর ঔষধ খাওয়া যাবে না।\n4) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -1208,11 +1339,14 @@ export const conditionDatabase = [
     matchSymptoms: ["vomiting","nausea","বমি","বমি ভাব","বমি বমি ভাব"],
     minMatch: 1,
     description: "",
-    general_instructions: "",
+    advice: ["Eat small, bland meals and avoid oily or spicy items.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Eat small, bland meals and avoid oily or spicy items.\n2) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "বমি বা বমি ভাব",
         description: "",
+        advice: ["তেল ও ঝাল কম খাবেন।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) তেল ও ঝাল কম খাবেন।\n2) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -1233,11 +1367,14 @@ export const conditionDatabase = [
     matchSymptoms: ["vomiting","nausea","বমি","বমি ভাব","বমি বমি ভাব"],
     minMatch: 1,
     description: "",
-    general_instructions: "",
+    advice: ["Eat small, bland meals and avoid oily or spicy items.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Eat small, bland meals and avoid oily or spicy items.\n2) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "বমি বা বমি ভাব",
         description: "",
+        advice: ["তেল ও ঝাল কম খাবেন।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) তেল ও ঝাল কম খাবেন।\n2) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -1257,11 +1394,14 @@ export const conditionDatabase = [
     matchSymptoms: ["vomiting","nausea","বমি","বমি ভাব","বমি বমি ভাব"],
     minMatch: 1,
     description: "",
-    general_instructions: "",
+    advice: ["Eat small, bland meals and avoid oily or spicy items.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Eat small, bland meals and avoid oily or spicy items.\n2) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "বমি বা বমি ভাব",
         description: "",
+        advice: ["তেল ও ঝাল কম খাবেন।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) তেল ও ঝাল কম খাবেন।\n2) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -1281,11 +1421,14 @@ export const conditionDatabase = [
     matchSymptoms: ["vomiting","nausea","বমি","বমি ভাব","বমি বমি ভাব"],
     minMatch: 1,
     description: "",
-    general_instructions: "",
+    advice: ["Eat small, bland meals and avoid oily or spicy items.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Eat small, bland meals and avoid oily or spicy items.\n2) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "বমি বা বমি ভাব",
         description: "",
+        advice: ["তেল ও ঝাল কম খাবেন।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) তেল ও ঝাল কম খাবেন।\n2) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -1306,11 +1449,14 @@ export const conditionDatabase = [
     matchSymptoms: ["vomiting","nausea","বমি","বমি ভাব","বমি বমি ভাব"],
     minMatch: 1,
     description: "",
-    general_instructions: "",
+    advice: ["Eat small, bland meals and avoid oily or spicy items.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Eat small, bland meals and avoid oily or spicy items.\n2) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "বমি বা বমি ভাব",
         description: "",
+        advice: ["তেল ও ঝাল কম খাবেন।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) তেল ও ঝাল কম খাবেন।\n2) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -1331,11 +1477,14 @@ export const conditionDatabase = [
     matchSymptoms: ["abdominal pain","stomach pain","পেটে ব্যথা","পেট ব্যথা","তলপেটে ব্যথা"],
     minMatch: 1,
     description: "",
-    general_instructions: "",
+    advice: ["Rest in a comfortable position.","Avoid outside, street, and unhygienic food.","You may apply a gentle cool compress on the abdomen.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Rest in a comfortable position.\n2) Avoid outside, street, and unhygienic food.\n3) You may apply a gentle cool compress on the abdomen.\n4) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "পেটে ব্যথা",
         description: "",
+        advice: ["বিশ্রামে থাকবেন।","বাহিরের খাবার খাবেন না।","পেটে একটু ঠান্ডা সেঁক দিন।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) বিশ্রামে থাকবেন।\n2) বাহিরের খাবার খাবেন না।\n3) পেটে একটু ঠান্ডা সেঁক দিন।\n4) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -1357,11 +1506,14 @@ export const conditionDatabase = [
     matchSymptoms: ["abdominal pain","stomach pain","পেটে ব্যথা","পেট ব্যথা","তলপেটে ব্যথা"],
     minMatch: 1,
     description: "",
-    general_instructions: "",
+    advice: ["Rest in a comfortable position.","Avoid outside, street, and unhygienic food.","You may apply a gentle cool compress on the abdomen.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Rest in a comfortable position.\n2) Avoid outside, street, and unhygienic food.\n3) You may apply a gentle cool compress on the abdomen.\n4) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "পেটে ব্যথা",
         description: "",
+        advice: ["বিশ্রামে থাকবেন।","বাহিরের খাবার খাবেন না।","পেটে একটু ঠান্ডা সেঁক দিন।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) বিশ্রামে থাকবেন।\n2) বাহিরের খাবার খাবেন না।\n3) পেটে একটু ঠান্ডা সেঁক দিন।\n4) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -1382,11 +1534,14 @@ export const conditionDatabase = [
     matchSymptoms: ["abdominal pain","stomach pain","পেটে ব্যথা","পেট ব্যথা","তলপেটে ব্যথা"],
     minMatch: 1,
     description: "",
-    general_instructions: "",
+    advice: ["Rest in a comfortable position.","Avoid outside, street, and unhygienic food.","You may apply a gentle cool compress on the abdomen.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Rest in a comfortable position.\n2) Avoid outside, street, and unhygienic food.\n3) You may apply a gentle cool compress on the abdomen.\n4) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "পেটে ব্যথা",
         description: "",
+        advice: ["বিশ্রামে থাকবেন।","বাহিরের খাবার খাবেন না।","পেটে একটু ঠান্ডা সেঁক দিন।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) বিশ্রামে থাকবেন।\n2) বাহিরের খাবার খাবেন না।\n3) পেটে একটু ঠান্ডা সেঁক দিন।\n4) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -1407,11 +1562,14 @@ export const conditionDatabase = [
     matchSymptoms: ["abdominal pain","stomach pain","পেটে ব্যথা","পেট ব্যথা","তলপেটে ব্যথা"],
     minMatch: 1,
     description: "",
-    general_instructions: "",
+    advice: ["Rest in a comfortable position.","Avoid outside, street, and unhygienic food.","You may apply a gentle cool compress on the abdomen.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Rest in a comfortable position.\n2) Avoid outside, street, and unhygienic food.\n3) You may apply a gentle cool compress on the abdomen.\n4) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "পেটে ব্যথা",
         description: "",
+        advice: ["বিশ্রামে থাকবেন।","বাহিরের খাবার খাবেন না।","পেটে একটু ঠান্ডা সেঁক দিন।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) বিশ্রামে থাকবেন।\n2) বাহিরের খাবার খাবেন না।\n3) পেটে একটু ঠান্ডা সেঁক দিন।\n4) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -1433,11 +1591,14 @@ export const conditionDatabase = [
     matchSymptoms: ["abdominal pain","stomach pain","পেটে ব্যথা","পেট ব্যথা","তলপেটে ব্যথা"],
     minMatch: 1,
     description: "",
-    general_instructions: "",
+    advice: ["Rest in a comfortable position.","Avoid outside, street, and unhygienic food.","You may apply a gentle cool compress on the abdomen.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Rest in a comfortable position.\n2) Avoid outside, street, and unhygienic food.\n3) You may apply a gentle cool compress on the abdomen.\n4) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "পেটে ব্যথা",
         description: "",
+        advice: ["বিশ্রামে থাকবেন।","বাহিরের খাবার খাবেন না।","পেটে একটু ঠান্ডা সেঁক দিন।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) বিশ্রামে থাকবেন।\n2) বাহিরের খাবার খাবেন না।\n3) পেটে একটু ঠান্ডা সেঁক দিন।\n4) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -1459,11 +1620,14 @@ export const conditionDatabase = [
     matchSymptoms: ["cough","কাশি","কফ","খুকখুকে কাশি"],
     minMatch: 1,
     description: "",
-    general_instructions: "গরম পানি খাবেন",
+    advice: ["Drink warm/lukewarm water.","You may drink warm ginger tea.","Stay away from dust, smoke, and pollution.","Cold food and chilled drinks are strictly prohibited.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Drink warm/lukewarm water.\n2) You may drink warm ginger tea.\n3) Stay away from dust, smoke, and pollution.\n4) Cold food and chilled drinks are strictly prohibited.\n5) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "কাশি",
         description: "",
+        advice: ["কুসুম গরম পানি খাবেন।","আদা চা খেতে পারেন।","ধূলা-বালি থেকে দূরে থাকবেন।","ঠান্ডা খাবার খাওয়া নিষেধ।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) কুসুম গরম পানি খাবেন।\n2) আদা চা খেতে পারেন।\n3) ধূলা-বালি থেকে দূরে থাকবেন।\n4) ঠান্ডা খাবার খাওয়া নিষেধ।\n5) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -1484,11 +1648,14 @@ export const conditionDatabase = [
     matchSymptoms: ["cough","কাশি","কফ","খুকখুকে কাশি"],
     minMatch: 1,
     description: "",
-    general_instructions: "গরম পানি খাওয়াবেন",
+    advice: ["Drink warm/lukewarm water.","You may drink warm ginger tea.","Stay away from dust, smoke, and pollution.","Cold food and chilled drinks are strictly prohibited.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Drink warm/lukewarm water.\n2) You may drink warm ginger tea.\n3) Stay away from dust, smoke, and pollution.\n4) Cold food and chilled drinks are strictly prohibited.\n5) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "কাশি",
         description: "",
+        advice: ["কুসুম গরম পানি খাবেন।","আদা চা খেতে পারেন।","ধূলা-বালি থেকে দূরে থাকবেন।","ঠান্ডা খাবার খাওয়া নিষেধ।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) কুসুম গরম পানি খাবেন।\n2) আদা চা খেতে পারেন।\n3) ধূলা-বালি থেকে দূরে থাকবেন।\n4) ঠান্ডা খাবার খাওয়া নিষেধ।\n5) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -1509,11 +1676,14 @@ export const conditionDatabase = [
     matchSymptoms: ["cough","কাশি","কফ","খুকখুকে কাশি"],
     minMatch: 1,
     description: "",
-    general_instructions: "গরম পানি খাবেন",
+    advice: ["Drink warm/lukewarm water.","You may drink warm ginger tea.","Stay away from dust, smoke, and pollution.","Cold food and chilled drinks are strictly prohibited.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Drink warm/lukewarm water.\n2) You may drink warm ginger tea.\n3) Stay away from dust, smoke, and pollution.\n4) Cold food and chilled drinks are strictly prohibited.\n5) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "কাশি",
         description: "",
+        advice: ["কুসুম গরম পানি খাবেন।","আদা চা খেতে পারেন।","ধূলা-বালি থেকে দূরে থাকবেন।","ঠান্ডা খাবার খাওয়া নিষেধ।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) কুসুম গরম পানি খাবেন।\n2) আদা চা খেতে পারেন।\n3) ধূলা-বালি থেকে দূরে থাকবেন।\n4) ঠান্ডা খাবার খাওয়া নিষেধ।\n5) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -1534,11 +1704,14 @@ export const conditionDatabase = [
     matchSymptoms: ["cough","কাশি","কফ","খুকখুকে কাশি"],
     minMatch: 1,
     description: "",
-    general_instructions: "গরম পানি খাবেন",
+    advice: ["Drink warm/lukewarm water.","You may drink warm ginger tea.","Stay away from dust, smoke, and pollution.","Cold food and chilled drinks are strictly prohibited.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Drink warm/lukewarm water.\n2) You may drink warm ginger tea.\n3) Stay away from dust, smoke, and pollution.\n4) Cold food and chilled drinks are strictly prohibited.\n5) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "কাশি",
         description: "",
+        advice: ["কুসুম গরম পানি খাবেন।","আদা চা খেতে পারেন।","ধূলা-বালি থেকে দূরে থাকবেন।","ঠান্ডা খাবার খাওয়া নিষেধ।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) কুসুম গরম পানি খাবেন।\n2) আদা চা খেতে পারেন।\n3) ধূলা-বালি থেকে দূরে থাকবেন।\n4) ঠান্ডা খাবার খাওয়া নিষেধ।\n5) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -1559,11 +1732,14 @@ export const conditionDatabase = [
     matchSymptoms: ["cough","কাশি","কফ","খুকখুকে কাশি"],
     minMatch: 1,
     description: "",
-    general_instructions: "গরম পানি খাবেন",
+    advice: ["Drink warm/lukewarm water.","You may drink warm ginger tea.","Stay away from dust, smoke, and pollution.","Cold food and chilled drinks are strictly prohibited.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Drink warm/lukewarm water.\n2) You may drink warm ginger tea.\n3) Stay away from dust, smoke, and pollution.\n4) Cold food and chilled drinks are strictly prohibited.\n5) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "কাশি",
         description: "",
+        advice: ["কুসুম গরম পানি খাবেন।","আদা চা খেতে পারেন।","ধূলা-বালি থেকে দূরে থাকবেন।","ঠান্ডা খাবার খাওয়া নিষেধ।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) কুসুম গরম পানি খাবেন।\n2) আদা চা খেতে পারেন।\n3) ধূলা-বালি থেকে দূরে থাকবেন।\n4) ঠান্ডা খাবার খাওয়া নিষেধ।\n5) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -1584,11 +1760,14 @@ export const conditionDatabase = [
     matchSymptoms: ["uti","urine infection","urinary tract infection","প্রস্রাবে ইনফেকশন","প্রস্রাবে জ্বালা","প্রস্রাবে জ্বালাপোড়া"],
     minMatch: 1,
     description: "",
-    general_instructions: "",
+    advice: ["Drink plenty of clean water.","Eat lots of fresh green vegetables.","Do not hold urine for extended periods.","Avoid oily and overly spicy foods.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Drink plenty of clean water.\n2) Eat lots of fresh green vegetables.\n3) Do not hold urine for extended periods.\n4) Avoid oily and overly spicy foods.\n5) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "প্রস্রাবে ইনফেকশন (ইউটিআই)",
         description: "",
+        advice: ["প্রচুর পানি খাবেন।","শাকসবজি বেশি বেশি খাবেন।","প্রস্রাবের চাপ ধরে রাখবেন না।","তেল ও ঝাল খাবার নিষেধ।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) প্রচুর পানি খাবেন।\n2) শাকসবজি বেশি বেশি খাবেন।\n3) প্রস্রাবের চাপ ধরে রাখবেন না।\n4) তেল ও ঝাল খাবার নিষেধ।\n5) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -1610,11 +1789,14 @@ export const conditionDatabase = [
     matchSymptoms: ["uti","urine infection","urinary tract infection","প্রস্রাবে ইনফেকশন","প্রস্রাবে জ্বালা","প্রস্রাবে জ্বালাপোড়া"],
     minMatch: 1,
     description: "",
-    general_instructions: "প্রচুর পানি খাবেন",
+    advice: ["Drink plenty of clean water.","Eat lots of fresh green vegetables.","Do not hold urine for extended periods.","Avoid oily and overly spicy foods.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Drink plenty of clean water.\n2) Eat lots of fresh green vegetables.\n3) Do not hold urine for extended periods.\n4) Avoid oily and overly spicy foods.\n5) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "প্রস্রাবে ইনফেকশন (ইউটিআই)",
         description: "",
+        advice: ["প্রচুর পানি খাবেন।","শাকসবজি বেশি বেশি খাবেন।","প্রস্রাবের চাপ ধরে রাখবেন না।","তেল ও ঝাল খাবার নিষেধ।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) প্রচুর পানি খাবেন।\n2) শাকসবজি বেশি বেশি খাবেন।\n3) প্রস্রাবের চাপ ধরে রাখবেন না।\n4) তেল ও ঝাল খাবার নিষেধ।\n5) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -1635,11 +1817,14 @@ export const conditionDatabase = [
     matchSymptoms: ["uti","urine infection","urinary tract infection","প্রস্রাবে ইনফেকশন","প্রস্রাবে জ্বালা","প্রস্রাবে জ্বালাপোড়া"],
     minMatch: 1,
     description: "",
-    general_instructions: "",
+    advice: ["Drink plenty of clean water.","Eat lots of fresh green vegetables.","Do not hold urine for extended periods.","Avoid oily and overly spicy foods.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Drink plenty of clean water.\n2) Eat lots of fresh green vegetables.\n3) Do not hold urine for extended periods.\n4) Avoid oily and overly spicy foods.\n5) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "প্রস্রাবে ইনফেকশন (ইউটিআই)",
         description: "",
+        advice: ["প্রচুর পানি খাবেন।","শাকসবজি বেশি বেশি খাবেন।","প্রস্রাবের চাপ ধরে রাখবেন না।","তেল ও ঝাল খাবার নিষেধ।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) প্রচুর পানি খাবেন।\n2) শাকসবজি বেশি বেশি খাবেন।\n3) প্রস্রাবের চাপ ধরে রাখবেন না।\n4) তেল ও ঝাল খাবার নিষেধ।\n5) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -1661,11 +1846,14 @@ export const conditionDatabase = [
     matchSymptoms: ["uti","urine infection","urinary tract infection","প্রস্রাবে ইনফেকশন","প্রস্রাবে জ্বালা","প্রস্রাবে জ্বালাপোড়া"],
     minMatch: 1,
     description: "",
-    general_instructions: "",
+    advice: ["Drink plenty of clean water.","Eat lots of fresh green vegetables.","Do not hold urine for extended periods.","Avoid oily and overly spicy foods.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Drink plenty of clean water.\n2) Eat lots of fresh green vegetables.\n3) Do not hold urine for extended periods.\n4) Avoid oily and overly spicy foods.\n5) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "প্রস্রাবে ইনফেকশন (ইউটিআই)",
         description: "",
+        advice: ["প্রচুর পানি খাবেন।","শাকসবজি বেশি বেশি খাবেন।","প্রস্রাবের চাপ ধরে রাখবেন না।","তেল ও ঝাল খাবার নিষেধ।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) প্রচুর পানি খাবেন।\n2) শাকসবজি বেশি বেশি খাবেন।\n3) প্রস্রাবের চাপ ধরে রাখবেন না।\n4) তেল ও ঝাল খাবার নিষেধ।\n5) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -1687,11 +1875,14 @@ export const conditionDatabase = [
     matchSymptoms: ["nocturnal enuresis","bedwetting","বিছানায় প্রস্রাব","বিছানায় প্রস্রাব"],
     minMatch: 1,
     description: "",
-    general_instructions: "সন্ধ্যার পর পানি কম খাবেন",
+    advice: ["Restrict fluid and water intake after evening.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Restrict fluid and water intake after evening.\n2) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "বিছানায় প্রস্রাব (নকটারনাল এনিউরেসিস)",
         description: "",
+        advice: ["সন্ধ্যার পর পানি কম খাবেন।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) সন্ধ্যার পর পানি কম খাবেন।\n2) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -1710,11 +1901,14 @@ export const conditionDatabase = [
     matchSymptoms: ["nocturnal enuresis","bedwetting","বিছানায় প্রস্রাব","বিছানায় প্রস্রাব"],
     minMatch: 1,
     description: "",
-    general_instructions: "সন্ধ্যার পর পানি কম খাবেন",
+    advice: ["Restrict fluid and water intake after evening.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Restrict fluid and water intake after evening.\n2) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "বিছানায় প্রস্রাব (নকটারনাল এনিউরেসিস)",
         description: "",
+        advice: ["সন্ধ্যার পর পানি কম খাবেন।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) সন্ধ্যার পর পানি কম খাবেন।\n2) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -1733,11 +1927,14 @@ export const conditionDatabase = [
     matchSymptoms: ["sore throat","গলা ব্যথা","গলা খুসখুস"],
     minMatch: 1,
     description: "",
-    general_instructions: "গরম পানি খাবেন",
+    advice: ["Drink warm water and soothing warm liquids.","Avoid cold food and refrigerated drinks.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Drink warm water and soothing warm liquids.\n2) Avoid cold food and refrigerated drinks.\n3) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "গলা ব্যথা",
         description: "",
+        advice: ["গরম পানি খাবেন।","ঠান্ডা খাবার খাওয়া নিষেধ।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) গরম পানি খাবেন।\n2) ঠান্ডা খাবার খাওয়া নিষেধ।\n3) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -1758,11 +1955,14 @@ export const conditionDatabase = [
     matchSymptoms: ["sore throat","গলা ব্যথা","গলা খুসখুস"],
     minMatch: 1,
     description: "",
-    general_instructions: "গরম পানি খাবেন",
+    advice: ["Drink warm water and soothing warm liquids.","Avoid cold food and refrigerated drinks.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Drink warm water and soothing warm liquids.\n2) Avoid cold food and refrigerated drinks.\n3) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "গলা ব্যথা",
         description: "",
+        advice: ["গরম পানি খাবেন।","ঠান্ডা খাবার খাওয়া নিষেধ।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) গরম পানি খাবেন।\n2) ঠান্ডা খাবার খাওয়া নিষেধ।\n3) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -1783,11 +1983,14 @@ export const conditionDatabase = [
     matchSymptoms: ["sore throat","গলা ব্যথা","গলা খুসখুস"],
     minMatch: 1,
     description: "",
-    general_instructions: "গরম পানি খাবেন",
+    advice: ["Drink warm water and soothing warm liquids.","Avoid cold food and refrigerated drinks.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Drink warm water and soothing warm liquids.\n2) Avoid cold food and refrigerated drinks.\n3) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "গলা ব্যথা",
         description: "",
+        advice: ["গরম পানি খাবেন।","ঠান্ডা খাবার খাওয়া নিষেধ।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) গরম পানি খাবেন।\n2) ঠান্ডা খাবার খাওয়া নিষেধ।\n3) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -1808,11 +2011,14 @@ export const conditionDatabase = [
     matchSymptoms: ["tonsillitis","acute tonsillitis","tonsil","টনসিল","টনসিলের প্রদাহ"],
     minMatch: 1,
     description: "",
-    general_instructions: "গরম পানি খাবেন",
+    advice: ["Drink lukewarm water.","Avoid cold water and chilled food items.","Gargle with warm salt water several times a day.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Drink lukewarm water.\n2) Avoid cold water and chilled food items.\n3) Gargle with warm salt water several times a day.\n4) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "টনসিলের প্রদাহ (অ্যাকিউট টনসিলাইটিস)",
         description: "",
+        advice: ["কুসুম গরম পানি খাবেন।","ঠান্ডা পানি ও খাবার খাবেন না।","কুসুম গরম পানিতে লবণ মিশিয়ে গড়গড়া করবেন।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) কুসুম গরম পানি খাবেন।\n2) ঠান্ডা পানি ও খাবার খাবেন না।\n3) কুসুম গরম পানিতে লবণ মিশিয়ে গড়গড়া করবেন।\n4) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -1834,11 +2040,14 @@ export const conditionDatabase = [
     matchSymptoms: ["tonsillitis","acute tonsillitis","tonsil","টনসিল","টনসিলের প্রদাহ"],
     minMatch: 1,
     description: "",
-    general_instructions: "গরম পানি খাওয়াবেন",
+    advice: ["Drink lukewarm water.","Avoid cold water and chilled food items.","Gargle with warm salt water several times a day.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Drink lukewarm water.\n2) Avoid cold water and chilled food items.\n3) Gargle with warm salt water several times a day.\n4) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "টনসিলের প্রদাহ (অ্যাকিউট টনসিলাইটিস)",
         description: "",
+        advice: ["কুসুম গরম পানি খাবেন।","ঠান্ডা পানি ও খাবার খাবেন না।","কুসুম গরম পানিতে লবণ মিশিয়ে গড়গড়া করবেন।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) কুসুম গরম পানি খাবেন।\n2) ঠান্ডা পানি ও খাবার খাবেন না।\n3) কুসুম গরম পানিতে লবণ মিশিয়ে গড়গড়া করবেন।\n4) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -1859,11 +2068,14 @@ export const conditionDatabase = [
     matchSymptoms: ["tonsillitis","acute tonsillitis","tonsil","টনসিল","টনসিলের প্রদাহ"],
     minMatch: 1,
     description: "",
-    general_instructions: "গরম পানি খাবেন",
+    advice: ["Drink lukewarm water.","Avoid cold water and chilled food items.","Gargle with warm salt water several times a day.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Drink lukewarm water.\n2) Avoid cold water and chilled food items.\n3) Gargle with warm salt water several times a day.\n4) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "টনসিলের প্রদাহ (অ্যাকিউট টনসিলাইটিস)",
         description: "",
+        advice: ["কুসুম গরম পানি খাবেন।","ঠান্ডা পানি ও খাবার খাবেন না।","কুসুম গরম পানিতে লবণ মিশিয়ে গড়গড়া করবেন।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) কুসুম গরম পানি খাবেন।\n2) ঠান্ডা পানি ও খাবার খাবেন না।\n3) কুসুম গরম পানিতে লবণ মিশিয়ে গড়গড়া করবেন।\n4) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -1884,11 +2096,14 @@ export const conditionDatabase = [
     matchSymptoms: ["tonsillitis","acute tonsillitis","tonsil","টনসিল","টনসিলের প্রদাহ"],
     minMatch: 1,
     description: "",
-    general_instructions: "গরম পানি খাবেন",
+    advice: ["Drink lukewarm water.","Avoid cold water and chilled food items.","Gargle with warm salt water several times a day.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Drink lukewarm water.\n2) Avoid cold water and chilled food items.\n3) Gargle with warm salt water several times a day.\n4) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "টনসিলের প্রদাহ (অ্যাকিউট টনসিলাইটিস)",
         description: "",
+        advice: ["কুসুম গরম পানি খাবেন।","ঠান্ডা পানি ও খাবার খাবেন না।","কুসুম গরম পানিতে লবণ মিশিয়ে গড়গড়া করবেন।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) কুসুম গরম পানি খাবেন।\n2) ঠান্ডা পানি ও খাবার খাবেন না।\n3) কুসুম গরম পানিতে লবণ মিশিয়ে গড়গড়া করবেন।\n4) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -1909,11 +2124,14 @@ export const conditionDatabase = [
     matchSymptoms: ["tonsillitis","acute tonsillitis","tonsil","টনসিল","টনসিলের প্রদাহ"],
     minMatch: 1,
     description: "",
-    general_instructions: "গরম পানি খাবেন",
+    advice: ["Drink lukewarm water.","Avoid cold water and chilled food items.","Gargle with warm salt water several times a day.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Drink lukewarm water.\n2) Avoid cold water and chilled food items.\n3) Gargle with warm salt water several times a day.\n4) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "টনসিলের প্রদাহ (অ্যাকিউট টনসিলাইটিস)",
         description: "",
+        advice: ["কুসুম গরম পানি খাবেন।","ঠান্ডা পানি ও খাবার খাবেন না।","কুসুম গরম পানিতে লবণ মিশিয়ে গড়গড়া করবেন।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) কুসুম গরম পানি খাবেন।\n2) ঠান্ডা পানি ও খাবার খাবেন না।\n3) কুসুম গরম পানিতে লবণ মিশিয়ে গড়গড়া করবেন।\n4) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -1934,11 +2152,14 @@ export const conditionDatabase = [
     matchSymptoms: ["abscess","boil","ফোঁড়া","ফোড়া"],
     minMatch: 1,
     description: "",
-    general_instructions: "",
+    advice: ["Keep the affected area clean and hygienic.","Apply a warm compress to ease discomfort.","Do not squeeze or attempt to puncture the boil.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Keep the affected area clean and hygienic.\n2) Apply a warm compress to ease discomfort.\n3) Do not squeeze or attempt to puncture the boil.\n4) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "ফোঁড়া (অ্যাবসেস / বয়েল)",
         description: "",
+        advice: ["স্থানটি পরিষ্কার ও জীবাণুমুক্ত রাখুন।","গরম পানির সেঁক দিতে পারেন।","ফোঁড়া টেপাটিপি বা ফাটানোর চেষ্টা করবেন না।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) স্থানটি পরিষ্কার ও জীবাণুমুক্ত রাখুন।\n2) গরম পানির সেঁক দিতে পারেন।\n3) ফোঁড়া টেপাটিপি বা ফাটানোর চেষ্টা করবেন না।\n4) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -1960,11 +2181,14 @@ export const conditionDatabase = [
     matchSymptoms: ["abscess","boil","ফোঁড়া","ফোড়া"],
     minMatch: 1,
     description: "",
-    general_instructions: "",
+    advice: ["Keep the affected area clean and hygienic.","Apply a warm compress to ease discomfort.","Do not squeeze or attempt to puncture the boil.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Keep the affected area clean and hygienic.\n2) Apply a warm compress to ease discomfort.\n3) Do not squeeze or attempt to puncture the boil.\n4) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "ফোঁড়া (অ্যাবসেস / বয়েল)",
         description: "",
+        advice: ["স্থানটি পরিষ্কার ও জীবাণুমুক্ত রাখুন।","গরম পানির সেঁক দিতে পারেন।","ফোঁড়া টেপাটিপি বা ফাটানোর চেষ্টা করবেন না।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) স্থানটি পরিষ্কার ও জীবাণুমুক্ত রাখুন।\n2) গরম পানির সেঁক দিতে পারেন।\n3) ফোঁড়া টেপাটিপি বা ফাটানোর চেষ্টা করবেন না।\n4) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -1985,11 +2209,14 @@ export const conditionDatabase = [
     matchSymptoms: ["abscess","boil","ফোঁড়া","ফোড়া"],
     minMatch: 1,
     description: "",
-    general_instructions: "",
+    advice: ["Keep the affected area clean and hygienic.","Apply a warm compress to ease discomfort.","Do not squeeze or attempt to puncture the boil.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Keep the affected area clean and hygienic.\n2) Apply a warm compress to ease discomfort.\n3) Do not squeeze or attempt to puncture the boil.\n4) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "ফোঁড়া (অ্যাবসেস / বয়েল)",
         description: "",
+        advice: ["স্থানটি পরিষ্কার ও জীবাণুমুক্ত রাখুন।","গরম পানির সেঁক দিতে পারেন।","ফোঁড়া টেপাটিপি বা ফাটানোর চেষ্টা করবেন না।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) স্থানটি পরিষ্কার ও জীবাণুমুক্ত রাখুন।\n2) গরম পানির সেঁক দিতে পারেন।\n3) ফোঁড়া টেপাটিপি বা ফাটানোর চেষ্টা করবেন না।\n4) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -2010,11 +2237,14 @@ export const conditionDatabase = [
     matchSymptoms: ["abscess","boil","ফোঁড়া","ফোড়া"],
     minMatch: 1,
     description: "",
-    general_instructions: "",
+    advice: ["Keep the affected area clean and hygienic.","Apply a warm compress to ease discomfort.","Do not squeeze or attempt to puncture the boil.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Keep the affected area clean and hygienic.\n2) Apply a warm compress to ease discomfort.\n3) Do not squeeze or attempt to puncture the boil.\n4) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "ফোঁড়া (অ্যাবসেস / বয়েল)",
         description: "",
+        advice: ["স্থানটি পরিষ্কার ও জীবাণুমুক্ত রাখুন।","গরম পানির সেঁক দিতে পারেন।","ফোঁড়া টেপাটিপি বা ফাটানোর চেষ্টা করবেন না।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) স্থানটি পরিষ্কার ও জীবাণুমুক্ত রাখুন।\n2) গরম পানির সেঁক দিতে পারেন।\n3) ফোঁড়া টেপাটিপি বা ফাটানোর চেষ্টা করবেন না।\n4) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -2035,11 +2265,14 @@ export const conditionDatabase = [
     matchSymptoms: ["scabies","খোসপাঁচড়া","খোস পাঁচড়া","চুলকানি","স্ক্যাবিস"],
     minMatch: 1,
     description: "",
-    general_instructions: "রাতে ১টি টিউবের সম্পূর্ণ মলম গলা থেকে পা পর্যন্ত মাখবেন। পরের দিন সকালে সাবান দিয়ে গোসল করবেন। ব্যবহার করা কাপড় গরম পানি দিয়ে ধোবেন। প্রয়োজনে ১ সপ্তাহ পর পুনরায় ১টি টিউব ১ রাতে মাখবেন।",
+    advice: ["Do not use regular body oil or soap on affected skin.","Stay away from dust, dirty clothes, and unwashed bedding.","Avoid foods that trigger allergies.","Avoid cold items.","Apply entire tube of scabicide medication from neck down at night. Wash next morning with soap. Wash clothes in hot water.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Do not use regular body oil or soap on affected skin.\n2) Stay away from dust, dirty clothes, and unwashed bedding.\n3) Avoid foods that trigger allergies.\n4) Avoid cold items.\n5) Apply entire tube of scabicide medication from neck down at night. Wash next morning with soap. Wash clothes in hot water.\n6) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "স্ক্যাবিস বা খোসপাঁচড়া",
         description: "",
+        advice: ["তেল ও সাবান ব্যবহার নিষেধ।","ধূলা-বালি থেকে দূরে থাকবেন।","এলার্জি জনিত খাবার খাবেন না।","ঠান্ডা খাবার নিষেধ।","রাতে ১টি টিউবের সম্পূর্ণ মলম গলা থেকে পা পর্যন্ত মাখবেন। পরের দিন সকালে সাবান দিয়ে গোসল করবেন। ব্যবহার করা কাপড় গরম পানি দিয়ে ধোবেন।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) তেল ও সাবান ব্যবহার নিষেধ।\n2) ধূলা-বালি থেকে দূরে থাকবেন।\n3) এলার্জি জনিত খাবার খাবেন না।\n4) ঠান্ডা খাবার নিষেধ।\n5) রাতে ১টি টিউবের সম্পূর্ণ মলম গলা থেকে পা পর্যন্ত মাখবেন। পরের দিন সকালে সাবান দিয়ে গোসল করবেন। ব্যবহার করা কাপড় গরম পানি দিয়ে ধোবেন।\n6) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -2061,11 +2294,14 @@ export const conditionDatabase = [
     matchSymptoms: ["scabies","খোসপাঁচড়া","খোস পাঁচড়া","চুলকানি","স্ক্যাবিস"],
     minMatch: 1,
     description: "",
-    general_instructions: "রাতে ১টি টিউবের সম্পূর্ণ মলম গলা থেকে পা পর্যন্ত মাখবেন। পরের দিন সকালে সাবান দিয়ে গোসল করবেন। ব্যবহার করা কাপড় গরম পানি দিয়ে ধোবেন। প্রয়োজনে ১ সপ্তাহ পর পুনরায় ১টি টিউব ১ রাতে মাখবেন।",
+    advice: ["Do not use regular body oil or soap on affected skin.","Stay away from dust, dirty clothes, and unwashed bedding.","Avoid foods that trigger allergies.","Avoid cold items.","Apply entire tube of scabicide medication from neck down at night. Wash next morning with soap. Wash clothes in hot water.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Do not use regular body oil or soap on affected skin.\n2) Stay away from dust, dirty clothes, and unwashed bedding.\n3) Avoid foods that trigger allergies.\n4) Avoid cold items.\n5) Apply entire tube of scabicide medication from neck down at night. Wash next morning with soap. Wash clothes in hot water.\n6) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "স্ক্যাবিস বা খোসপাঁচড়া",
         description: "",
+        advice: ["তেল ও সাবান ব্যবহার নিষেধ।","ধূলা-বালি থেকে দূরে থাকবেন।","এলার্জি জনিত খাবার খাবেন না।","ঠান্ডা খাবার নিষেধ।","রাতে ১টি টিউবের সম্পূর্ণ মলম গলা থেকে পা পর্যন্ত মাখবেন। পরের দিন সকালে সাবান দিয়ে গোসল করবেন। ব্যবহার করা কাপড় গরম পানি দিয়ে ধোবেন।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) তেল ও সাবান ব্যবহার নিষেধ।\n2) ধূলা-বালি থেকে দূরে থাকবেন।\n3) এলার্জি জনিত খাবার খাবেন না।\n4) ঠান্ডা খাবার নিষেধ।\n5) রাতে ১টি টিউবের সম্পূর্ণ মলম গলা থেকে পা পর্যন্ত মাখবেন। পরের দিন সকালে সাবান দিয়ে গোসল করবেন। ব্যবহার করা কাপড় গরম পানি দিয়ে ধোবেন।\n6) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -2086,11 +2322,14 @@ export const conditionDatabase = [
     matchSymptoms: ["scabies","খোসপাঁচড়া","খোস পাঁচড়া","চুলকানি","স্ক্যাবিস"],
     minMatch: 1,
     description: "",
-    general_instructions: "রাতে ১টি টিউবের সম্পূর্ণ মলম গলা থেকে পা পর্যন্ত মাখবেন। পরের দিন সকালে সাবান দিয়ে গোসল করবেন। ব্যবহার করা কাপড় গরম পানি দিয়ে ধোবেন। প্রয়োজনে ১ সপ্তাহ পর পুনরায় ১টি টিউব ১ রাতে মাখবেন।",
+    advice: ["Do not use regular body oil or soap on affected skin.","Stay away from dust, dirty clothes, and unwashed bedding.","Avoid foods that trigger allergies.","Avoid cold items.","Apply entire tube of scabicide medication from neck down at night. Wash next morning with soap. Wash clothes in hot water.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Do not use regular body oil or soap on affected skin.\n2) Stay away from dust, dirty clothes, and unwashed bedding.\n3) Avoid foods that trigger allergies.\n4) Avoid cold items.\n5) Apply entire tube of scabicide medication from neck down at night. Wash next morning with soap. Wash clothes in hot water.\n6) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "স্ক্যাবিস বা খোসপাঁচড়া",
         description: "",
+        advice: ["তেল ও সাবান ব্যবহার নিষেধ।","ধূলা-বালি থেকে দূরে থাকবেন।","এলার্জি জনিত খাবার খাবেন না।","ঠান্ডা খাবার নিষেধ।","রাতে ১টি টিউবের সম্পূর্ণ মলম গলা থেকে পা পর্যন্ত মাখবেন। পরের দিন সকালে সাবান দিয়ে গোসল করবেন। ব্যবহার করা কাপড় গরম পানি দিয়ে ধোবেন।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) তেল ও সাবান ব্যবহার নিষেধ।\n2) ধূলা-বালি থেকে দূরে থাকবেন।\n3) এলার্জি জনিত খাবার খাবেন না।\n4) ঠান্ডা খাবার নিষেধ।\n5) রাতে ১টি টিউবের সম্পূর্ণ মলম গলা থেকে পা পর্যন্ত মাখবেন। পরের দিন সকালে সাবান দিয়ে গোসল করবেন। ব্যবহার করা কাপড় গরম পানি দিয়ে ধোবেন।\n6) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -2111,11 +2350,14 @@ export const conditionDatabase = [
     matchSymptoms: ["scabies","খোসপাঁচড়া","খোস পাঁচড়া","চুলকানি","স্ক্যাবিস"],
     minMatch: 1,
     description: "",
-    general_instructions: "রাতে ১টি টিউবের সম্পূর্ণ মলম গলা থেকে পা পর্যন্ত মাখবেন। পরের দিন সকালে সাবান দিয়ে গোসল করবেন। ব্যবহার করা কাপড় গরম পানি দিয়ে ধোবেন। প্রয়োজনে ১ সপ্তাহ পর পুনরায় ১টি টিউব ১ রাতে মাখবেন।",
+    advice: ["Do not use regular body oil or soap on affected skin.","Stay away from dust, dirty clothes, and unwashed bedding.","Avoid foods that trigger allergies.","Avoid cold items.","Apply entire tube of scabicide medication from neck down at night. Wash next morning with soap. Wash clothes in hot water.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Do not use regular body oil or soap on affected skin.\n2) Stay away from dust, dirty clothes, and unwashed bedding.\n3) Avoid foods that trigger allergies.\n4) Avoid cold items.\n5) Apply entire tube of scabicide medication from neck down at night. Wash next morning with soap. Wash clothes in hot water.\n6) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "স্ক্যাবিস বা খোসপাঁচড়া",
         description: "",
+        advice: ["তেল ও সাবান ব্যবহার নিষেধ।","ধূলা-বালি থেকে দূরে থাকবেন।","এলার্জি জনিত খাবার খাবেন না।","ঠান্ডা খাবার নিষেধ।","রাতে ১টি টিউবের সম্পূর্ণ মলম গলা থেকে পা পর্যন্ত মাখবেন। পরের দিন সকালে সাবান দিয়ে গোসল করবেন। ব্যবহার করা কাপড় গরম পানি দিয়ে ধোবেন।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) তেল ও সাবান ব্যবহার নিষেধ।\n2) ধূলা-বালি থেকে দূরে থাকবেন।\n3) এলার্জি জনিত খাবার খাবেন না।\n4) ঠান্ডা খাবার নিষেধ।\n5) রাতে ১টি টিউবের সম্পূর্ণ মলম গলা থেকে পা পর্যন্ত মাখবেন। পরের দিন সকালে সাবান দিয়ে গোসল করবেন। ব্যবহার করা কাপড় গরম পানি দিয়ে ধোবেন।\n6) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -2137,11 +2379,14 @@ export const conditionDatabase = [
     matchSymptoms: ["scabies","খোসপাঁচড়া","খোস পাঁচড়া","চুলকানি","স্ক্যাবিস"],
     minMatch: 1,
     description: "",
-    general_instructions: "রাতে ১টি টিউবের সম্পূর্ণ মলম গলা থেকে পা পর্যন্ত মাখবেন। পরের দিন সকালে সাবান দিয়ে গোসল করবেন। ব্যবহার করা কাপড় গরম পানি দিয়ে ধোবেন। প্রয়োজনে ১ সপ্তাহ পর পুনরায় ১টি টিউব ১ রাতে মাখবেন।",
+    advice: ["Do not use regular body oil or soap on affected skin.","Stay away from dust, dirty clothes, and unwashed bedding.","Avoid foods that trigger allergies.","Avoid cold items.","Apply entire tube of scabicide medication from neck down at night. Wash next morning with soap. Wash clothes in hot water.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Do not use regular body oil or soap on affected skin.\n2) Stay away from dust, dirty clothes, and unwashed bedding.\n3) Avoid foods that trigger allergies.\n4) Avoid cold items.\n5) Apply entire tube of scabicide medication from neck down at night. Wash next morning with soap. Wash clothes in hot water.\n6) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "স্ক্যাবিস বা খোসপাঁচড়া",
         description: "",
+        advice: ["তেল ও সাবান ব্যবহার নিষেধ।","ধূলা-বালি থেকে দূরে থাকবেন।","এলার্জি জনিত খাবার খাবেন না।","ঠান্ডা খাবার নিষেধ।","রাতে ১টি টিউবের সম্পূর্ণ মলম গলা থেকে পা পর্যন্ত মাখবেন। পরের দিন সকালে সাবান দিয়ে গোসল করবেন। ব্যবহার করা কাপড় গরম পানি দিয়ে ধোবেন।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) তেল ও সাবান ব্যবহার নিষেধ।\n2) ধূলা-বালি থেকে দূরে থাকবেন।\n3) এলার্জি জনিত খাবার খাবেন না।\n4) ঠান্ডা খাবার নিষেধ।\n5) রাতে ১টি টিউবের সম্পূর্ণ মলম গলা থেকে পা পর্যন্ত মাখবেন। পরের দিন সকালে সাবান দিয়ে গোসল করবেন। ব্যবহার করা কাপড় গরম পানি দিয়ে ধোবেন।\n6) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -2163,11 +2408,14 @@ export const conditionDatabase = [
     matchSymptoms: ["tenia corporis","ringworm","দাঁদ","দাদ","দাউদ","রিংওয়ার্ম"],
     minMatch: 1,
     description: "",
-    general_instructions: "প্রতিদিন গোসল করবেন",
+    advice: ["Do not use regular oil or soap on infected patches.","Avoid allergy-inducing foods.","Avoid cold foods.","Maintain personal hygiene and keep skin dry.","Bathe daily using Keto-p antifungal soap.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Do not use regular oil or soap on infected patches.\n2) Avoid allergy-inducing foods.\n3) Avoid cold foods.\n4) Maintain personal hygiene and keep skin dry.\n5) Bathe daily using Keto-p antifungal soap.\n6) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "দাঁদ (টিনিয়া কর্পোরিস)",
         description: "",
+        advice: ["তেল ও সাধারণ সাবান ব্যবহার নিষেধ।","এলার্জি জনিত খাবার নিষেধ।","ঠান্ডা খাবার নিষেধ।","পরিষ্কার পরিচ্ছন্ন থাকবেন।","Keto-p soap দিয়ে প্রতিদিন গোসল করবেন।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) তেল ও সাধারণ সাবান ব্যবহার নিষেধ।\n2) এলার্জি জনিত খাবার নিষেধ।\n3) ঠান্ডা খাবার নিষেধ।\n4) পরিষ্কার পরিচ্ছন্ন থাকবেন।\n5) Keto-p soap দিয়ে প্রতিদিন গোসল করবেন।\n6) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -2189,11 +2437,14 @@ export const conditionDatabase = [
     matchSymptoms: ["tenia corporis","ringworm","দাঁদ","দাদ","দাউদ","রিংওয়ার্ম"],
     minMatch: 1,
     description: "",
-    general_instructions: "প্রতিদিন গোসল করবেন",
+    advice: ["Do not use regular oil or soap on infected patches.","Avoid allergy-inducing foods.","Avoid cold foods.","Maintain personal hygiene and keep skin dry.","Bathe daily using Keto-p antifungal soap.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Do not use regular oil or soap on infected patches.\n2) Avoid allergy-inducing foods.\n3) Avoid cold foods.\n4) Maintain personal hygiene and keep skin dry.\n5) Bathe daily using Keto-p antifungal soap.\n6) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "দাঁদ (টিনিয়া কর্পোরিস)",
         description: "",
+        advice: ["তেল ও সাধারণ সাবান ব্যবহার নিষেধ।","এলার্জি জনিত খাবার নিষেধ।","ঠান্ডা খাবার নিষেধ।","পরিষ্কার পরিচ্ছন্ন থাকবেন।","Keto-p soap দিয়ে প্রতিদিন গোসল করবেন।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) তেল ও সাধারণ সাবান ব্যবহার নিষেধ।\n2) এলার্জি জনিত খাবার নিষেধ।\n3) ঠান্ডা খাবার নিষেধ।\n4) পরিষ্কার পরিচ্ছন্ন থাকবেন।\n5) Keto-p soap দিয়ে প্রতিদিন গোসল করবেন।\n6) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -2215,11 +2466,14 @@ export const conditionDatabase = [
     matchSymptoms: ["tenia corporis","ringworm","দাঁদ","দাদ","দাউদ","রিংওয়ার্ম"],
     minMatch: 1,
     description: "",
-    general_instructions: "প্রতিদিন গোসল করবেন",
+    advice: ["Do not use regular oil or soap on infected patches.","Avoid allergy-inducing foods.","Avoid cold foods.","Maintain personal hygiene and keep skin dry.","Bathe daily using Keto-p antifungal soap.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Do not use regular oil or soap on infected patches.\n2) Avoid allergy-inducing foods.\n3) Avoid cold foods.\n4) Maintain personal hygiene and keep skin dry.\n5) Bathe daily using Keto-p antifungal soap.\n6) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "দাঁদ (টিনিয়া কর্পোরিস)",
         description: "",
+        advice: ["তেল ও সাধারণ সাবান ব্যবহার নিষেধ।","এলার্জি জনিত খাবার নিষেধ।","ঠান্ডা খাবার নিষেধ।","পরিষ্কার পরিচ্ছন্ন থাকবেন।","Keto-p soap দিয়ে প্রতিদিন গোসল করবেন।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) তেল ও সাধারণ সাবান ব্যবহার নিষেধ।\n2) এলার্জি জনিত খাবার নিষেধ।\n3) ঠান্ডা খাবার নিষেধ।\n4) পরিষ্কার পরিচ্ছন্ন থাকবেন।\n5) Keto-p soap দিয়ে প্রতিদিন গোসল করবেন।\n6) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -2241,11 +2495,14 @@ export const conditionDatabase = [
     matchSymptoms: ["tenia corporis","ringworm","দাঁদ","দাদ","দাউদ","রিংওয়ার্ম"],
     minMatch: 1,
     description: "",
-    general_instructions: "প্রতিদিন গোসল করবেন",
+    advice: ["Do not use regular oil or soap on infected patches.","Avoid allergy-inducing foods.","Avoid cold foods.","Maintain personal hygiene and keep skin dry.","Bathe daily using Keto-p antifungal soap.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Do not use regular oil or soap on infected patches.\n2) Avoid allergy-inducing foods.\n3) Avoid cold foods.\n4) Maintain personal hygiene and keep skin dry.\n5) Bathe daily using Keto-p antifungal soap.\n6) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "দাঁদ (টিনিয়া কর্পোরিস)",
         description: "",
+        advice: ["তেল ও সাধারণ সাবান ব্যবহার নিষেধ।","এলার্জি জনিত খাবার নিষেধ।","ঠান্ডা খাবার নিষেধ।","পরিষ্কার পরিচ্ছন্ন থাকবেন।","Keto-p soap দিয়ে প্রতিদিন গোসল করবেন।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) তেল ও সাধারণ সাবান ব্যবহার নিষেধ।\n2) এলার্জি জনিত খাবার নিষেধ।\n3) ঠান্ডা খাবার নিষেধ।\n4) পরিষ্কার পরিচ্ছন্ন থাকবেন।\n5) Keto-p soap দিয়ে প্রতিদিন গোসল করবেন।\n6) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -2267,11 +2524,14 @@ export const conditionDatabase = [
     matchSymptoms: ["tenia corporis","ringworm","দাঁদ","দাদ","দাউদ","রিংওয়ার্ম"],
     minMatch: 1,
     description: "",
-    general_instructions: "প্রতিদিন গোসল করবেন",
+    advice: ["Do not use regular oil or soap on infected patches.","Avoid allergy-inducing foods.","Avoid cold foods.","Maintain personal hygiene and keep skin dry.","Bathe daily using Keto-p antifungal soap.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Do not use regular oil or soap on infected patches.\n2) Avoid allergy-inducing foods.\n3) Avoid cold foods.\n4) Maintain personal hygiene and keep skin dry.\n5) Bathe daily using Keto-p antifungal soap.\n6) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "দাঁদ (টিনিয়া কর্পোরিস)",
         description: "",
+        advice: ["তেল ও সাধারণ সাবান ব্যবহার নিষেধ।","এলার্জি জনিত খাবার নিষেধ।","ঠান্ডা খাবার নিষেধ।","পরিষ্কার পরিচ্ছন্ন থাকবেন।","Keto-p soap দিয়ে প্রতিদিন গোসল করবেন।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) তেল ও সাধারণ সাবান ব্যবহার নিষেধ।\n2) এলার্জি জনিত খাবার নিষেধ।\n3) ঠান্ডা খাবার নিষেধ।\n4) পরিষ্কার পরিচ্ছন্ন থাকবেন।\n5) Keto-p soap দিয়ে প্রতিদিন গোসল করবেন।\n6) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -2293,11 +2553,14 @@ export const conditionDatabase = [
     matchSymptoms: ["gastritis","acidity","gas","গ্যাস্ট্রিক","গ্যাস্ট্রাইটিস","এসিডিটি","গ্যাস","বুকজ্বালা","heartburn"],
     minMatch: 1,
     description: "",
-    general_instructions: "",
+    advice: ["Reduce intake of spicy, greasy, fatty foods, and coffee.","Keep the head of your bed slightly elevated.","Walk for 20 minutes after eating; do not lie down immediately.","Drink plenty of clean, pure water.","Avoid street foods and outside food completely.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Reduce intake of spicy, greasy, fatty foods, and coffee.\n2) Keep the head of your bed slightly elevated.\n3) Walk for 20 minutes after eating; do not lie down immediately.\n4) Drink plenty of clean, pure water.\n5) Avoid street foods and outside food completely.\n6) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "গ্যাস্ট্রাইটিস (গ্যাস্ট্রিক / এসিডিটি)",
         description: "",
+        advice: ["অতিরিক্ত ঝাল খাবার, চর্বিযুক্ত ও তৈলাক্ত খাবার, কফি ইত্যাদি খাবার কম খাবেন।","বিছানার মাথার দিক উঁচু রাখুন।","খাবার গ্রহণের পর ২০ মিনিট হাঁটুন।","পর্যাপ্ত পরিমাণ পানি পান করুন।","বাহিরের খাবার খাওয়া নিষেধ।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) অতিরিক্ত ঝাল খাবার, চর্বিযুক্ত ও তৈলাক্ত খাবার, কফি ইত্যাদি খাবার কম খাবেন।\n2) বিছানার মাথার দিক উঁচু রাখুন।\n3) খাবার গ্রহণের পর ২০ মিনিট হাঁটুন।\n4) পর্যাপ্ত পরিমাণ পানি পান করুন।\n5) বাহিরের খাবার খাওয়া নিষেধ।\n6) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -2317,11 +2580,14 @@ export const conditionDatabase = [
     matchSymptoms: ["gastritis","acidity","gas","গ্যাস্ট্রিক","গ্যাস্ট্রাইটিস","এসিডিটি","গ্যাস","বুকজ্বালা","heartburn"],
     minMatch: 1,
     description: "",
-    general_instructions: "",
+    advice: ["Reduce intake of spicy, greasy, fatty foods, and coffee.","Keep the head of your bed slightly elevated.","Walk for 20 minutes after eating; do not lie down immediately.","Drink plenty of clean, pure water.","Avoid street foods and outside food completely.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Reduce intake of spicy, greasy, fatty foods, and coffee.\n2) Keep the head of your bed slightly elevated.\n3) Walk for 20 minutes after eating; do not lie down immediately.\n4) Drink plenty of clean, pure water.\n5) Avoid street foods and outside food completely.\n6) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "গ্যাস্ট্রাইটিস (গ্যাস্ট্রিক / এসিডিটি)",
         description: "",
+        advice: ["অতিরিক্ত ঝাল খাবার, চর্বিযুক্ত ও তৈলাক্ত খাবার, কফি ইত্যাদি খাবার কম খাবেন।","বিছানার মাথার দিক উঁচু রাখুন।","খাবার গ্রহণের পর ২০ মিনিট হাঁটুন।","পর্যাপ্ত পরিমাণ পানি পান করুন।","বাহিরের খাবার খাওয়া নিষেধ।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) অতিরিক্ত ঝাল খাবার, চর্বিযুক্ত ও তৈলাক্ত খাবার, কফি ইত্যাদি খাবার কম খাবেন।\n2) বিছানার মাথার দিক উঁচু রাখুন।\n3) খাবার গ্রহণের পর ২০ মিনিট হাঁটুন।\n4) পর্যাপ্ত পরিমাণ পানি পান করুন।\n5) বাহিরের খাবার খাওয়া নিষেধ।\n6) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -2341,11 +2607,14 @@ export const conditionDatabase = [
     matchSymptoms: ["gastritis","acidity","gas","গ্যাস্ট্রিক","গ্যাস্ট্রাইটিস","এসিডিটি","গ্যাস","বুকজ্বালা","heartburn"],
     minMatch: 1,
     description: "",
-    general_instructions: "",
+    advice: ["Reduce intake of spicy, greasy, fatty foods, and coffee.","Keep the head of your bed slightly elevated.","Walk for 20 minutes after eating; do not lie down immediately.","Drink plenty of clean, pure water.","Avoid street foods and outside food completely.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Reduce intake of spicy, greasy, fatty foods, and coffee.\n2) Keep the head of your bed slightly elevated.\n3) Walk for 20 minutes after eating; do not lie down immediately.\n4) Drink plenty of clean, pure water.\n5) Avoid street foods and outside food completely.\n6) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "গ্যাস্ট্রাইটিস (গ্যাস্ট্রিক / এসিডিটি)",
         description: "",
+        advice: ["অতিরিক্ত ঝাল খাবার, চর্বিযুক্ত ও তৈলাক্ত খাবার, কফি ইত্যাদি খাবার কম খাবেন।","বিছানার মাথার দিক উঁচু রাখুন।","খাবার গ্রহণের পর ২০ মিনিট হাঁটুন।","পর্যাপ্ত পরিমাণ পানি পান করুন।","বাহিরের খাবার খাওয়া নিষেধ।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) অতিরিক্ত ঝাল খাবার, চর্বিযুক্ত ও তৈলাক্ত খাবার, কফি ইত্যাদি খাবার কম খাবেন।\n2) বিছানার মাথার দিক উঁচু রাখুন।\n3) খাবার গ্রহণের পর ২০ মিনিট হাঁটুন।\n4) পর্যাপ্ত পরিমাণ পানি পান করুন।\n5) বাহিরের খাবার খাওয়া নিষেধ।\n6) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
@@ -2365,16 +2634,185 @@ export const conditionDatabase = [
     matchSymptoms: ["gastritis","acidity","gas","গ্যাস্ট্রিক","গ্যাস্ট্রাইটিস","এসিডিটি","গ্যাস","বুকজ্বালা","heartburn"],
     minMatch: 1,
     description: "",
-    general_instructions: "",
+    advice: ["Reduce intake of spicy, greasy, fatty foods, and coffee.","Keep the head of your bed slightly elevated.","Walk for 20 minutes after eating; do not lie down immediately.","Drink plenty of clean, pure water.","Avoid street foods and outside food completely.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Reduce intake of spicy, greasy, fatty foods, and coffee.\n2) Keep the head of your bed slightly elevated.\n3) Walk for 20 minutes after eating; do not lie down immediately.\n4) Drink plenty of clean, pure water.\n5) Avoid street foods and outside food completely.\n6) If symptoms do not improve, consult a registered doctor.",
     translations: {
       bn: {
         name: "গ্যাস্ট্রাইটিস (গ্যাস্ট্রিক / এসিডিটি)",
         description: "",
+        advice: ["অতিরিক্ত ঝাল খাবার, চর্বিযুক্ত ও তৈলাক্ত খাবার, কফি ইত্যাদি খাবার কম খাবেন।","বিছানার মাথার দিক উঁচু রাখুন।","খাবার গ্রহণের পর ২০ মিনিট হাঁটুন।","পর্যাপ্ত পরিমাণ পানি পান করুন।","বাহিরের খাবার খাওয়া নিষেধ।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) অতিরিক্ত ঝাল খাবার, চর্বিযুক্ত ও তৈলাক্ত খাবার, কফি ইত্যাদি খাবার কম খাবেন।\n2) বিছানার মাথার দিক উঁচু রাখুন।\n3) খাবার গ্রহণের পর ২০ মিনিট হাঁটুন।\n4) পর্যাপ্ত পরিমাণ পানি পান করুন।\n5) বাহিরের খাবার খাওয়া নিষেধ।\n6) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
       },
     },
     medicines: [
       med("Cap. Finix 10mg", "০+০+১", "খাবার ৩০ মিনিট পূর্বে", "১৫ দিন", "খাবার ৩০ মিনিট পূর্বে", "১৫ দিন"),
       med("Tab. Algin 50mg", "১+১+১", "পেটে ব্যথা হলে", "As needed", "পেটে ব্যথা হলে", "প্রয়োজন অনুযায়ী"),
+    ],
+  },
+  {
+    id: "dengue_fever_photo92_18_",
+    family: "dengue_fever",
+    familyPrimary: true,
+    name: "Dengue Fever",
+    photo_num: 92,
+    photo_name: "photo_92_2026-11-14_dengue_18plus.png",
+    ageGroups: ["adult"],
+    ageLabel: "18+",
+    matchSymptoms: ["dengue","dengue fever","dengu","breakbone fever","ডেঙ্গু","ডেঙ্গু জ্বর","দ্যাঙ্গু"],
+    minMatch: 1,
+    description: "",
+    advice: ["Rest completely in bed.","High fluid intake: drink plenty of coconut water, ORS saline, fresh fruit juice, and pure water.","Do NOT take painkiller medications (NSAIDs such as ibuprofen, aspirin).","Sleep under a mosquito net day and night.","If symptoms do not improve or danger signs appear, consult a registered doctor immediately."],
+    general_instructions: "1) Rest completely in bed.\n2) High fluid intake: drink plenty of coconut water, ORS saline, fresh fruit juice, and pure water.\n3) Do NOT take painkiller medications (NSAIDs such as ibuprofen, aspirin).\n4) Sleep under a mosquito net day and night.\n5) If symptoms do not improve or danger signs appear, consult a registered doctor immediately.",
+    translations: {
+      bn: {
+        name: "ডেঙ্গু জ্বর",
+        description: "",
+        advice: ["বিশ্রামে থাকবেন।","তরল খাবার :- ডাবের পানি, ওরস্যালাইন, ফলের জুস এবং সাধারণ পানি বেশি পরিমাণে পান করতে হবে।","ব্যথার ঔষধ খাওয়া যাবে না।","মশারির নিচে থাকবেন।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) বিশ্রামে থাকবেন।\n2) তরল খাবার :- ডাবের পানি, ওরস্যালাইন, ফলের জুস এবং সাধারণ পানি বেশি পরিমাণে পান করতে হবে।\n3) ব্যথার ঔষধ খাওয়া যাবে না।\n4) মশারির নিচে থাকবেন।\n5) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
+      },
+    },
+    medicines: [
+      med("Tab. Napa One 1000mg", "১+১+১", "জ্বর থাকলে", "৫-৭ দিন", "জ্বর থাকলে", "৫-৭ দিন"),
+      med("Tab. Xinc-B", "১+০+১", "খাবারের পর", "১৫ দিন", "খাবারের পর", "১৫ দিন"),
+      med("Saline ORS + NRG saline", "প্রয়োজন অনুযায়ী", "প্রয়োজন অনুযায়ী", "৫ দিন", "প্রয়োজন অনুযায়ী", "৫ দিন"),
+    ],
+  },
+  {
+    id: "dengue_fever_photo88_6_2y",
+    family: "dengue_fever",
+    familyPrimary: false,
+    name: "Dengue Fever",
+    photo_num: 88,
+    photo_name: "photo_88_2026-11-14_dengue_6m_2y.png",
+    ageGroups: ["infant"],
+    ageLabel: "6M-2y",
+    matchSymptoms: ["dengue","dengue fever","dengu","breakbone fever","ডেঙ্গু","ডেঙ্গু জ্বর","দ্যাঙ্গু"],
+    minMatch: 1,
+    description: "",
+    advice: ["Rest completely in bed.","High fluid intake: drink plenty of coconut water, ORS saline, fresh fruit juice, and pure water.","Do NOT take painkiller medications (NSAIDs such as ibuprofen, aspirin).","Sleep under a mosquito net day and night.","If symptoms do not improve or danger signs appear, consult a registered doctor immediately."],
+    general_instructions: "1) Rest completely in bed.\n2) High fluid intake: drink plenty of coconut water, ORS saline, fresh fruit juice, and pure water.\n3) Do NOT take painkiller medications (NSAIDs such as ibuprofen, aspirin).\n4) Sleep under a mosquito net day and night.\n5) If symptoms do not improve or danger signs appear, consult a registered doctor immediately.",
+    translations: {
+      bn: {
+        name: "ডেঙ্গু জ্বর",
+        description: "",
+        advice: ["বিশ্রামে থাকবেন।","তরল খাবার :- ডাবের পানি, ওরস্যালাইন, ফলের জুস এবং সাধারণ পানি বেশি পরিমাণে পান করতে হবে।","ব্যথার ঔষধ খাওয়া যাবে না।","মশারির নিচে থাকবেন।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) বিশ্রামে থাকবেন।\n2) তরল খাবার :- ডাবের পানি, ওরস্যালাইন, ফলের জুস এবং সাধারণ পানি বেশি পরিমাণে পান করতে হবে।\n3) ব্যথার ঔষধ খাওয়া যাবে না।\n4) মশারির নিচে থাকবেন।\n5) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
+      },
+    },
+    medicines: [
+      med("Syp. Ace", "১ চামচ x ৪ বার", "জ্বর থাকলে", "৫ দিন", "জ্বর থাকলে", "৫ দিন"),
+      med("Syp. Xinc-B", "১/২ চামচ x ২ বার", "খাবারের পর", "১০ দিন", "খাবারের পর", "১০ দিন"),
+      med("Saline ORS", "প্রয়োজন অনুযায়ী", "প্রয়োজন অনুযায়ী", "৫ দিন", "প্রয়োজন অনুযায়ী", "৫ দিন"),
+    ],
+  },
+  {
+    id: "dengue_fever_photo89_3y_7y",
+    family: "dengue_fever",
+    familyPrimary: false,
+    name: "Dengue Fever",
+    photo_num: 89,
+    photo_name: "photo_89_2026-11-14_dengue_3y_7y.png",
+    ageGroups: ["child_s"],
+    ageLabel: "3y-7y",
+    matchSymptoms: ["dengue","dengue fever","dengu","breakbone fever","ডেঙ্গু","ডেঙ্গু জ্বর","দ্যাঙ্গু"],
+    minMatch: 1,
+    description: "",
+    advice: ["Rest completely in bed.","High fluid intake: drink plenty of coconut water, ORS saline, fresh fruit juice, and pure water.","Do NOT take painkiller medications (NSAIDs such as ibuprofen, aspirin).","Sleep under a mosquito net day and night.","If symptoms do not improve or danger signs appear, consult a registered doctor immediately."],
+    general_instructions: "1) Rest completely in bed.\n2) High fluid intake: drink plenty of coconut water, ORS saline, fresh fruit juice, and pure water.\n3) Do NOT take painkiller medications (NSAIDs such as ibuprofen, aspirin).\n4) Sleep under a mosquito net day and night.\n5) If symptoms do not improve or danger signs appear, consult a registered doctor immediately.",
+    translations: {
+      bn: {
+        name: "ডেঙ্গু জ্বর",
+        description: "",
+        advice: ["বিশ্রামে থাকবেন।","তরল খাবার :- ডাবের পানি, ওরস্যালাইন, ফলের জুস এবং সাধারণ পানি বেশি পরিমাণে পান করতে হবে।","ব্যথার ঔষধ খাওয়া যাবে না।","মশারির নিচে থাকবেন।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) বিশ্রামে থাকবেন।\n2) তরল খাবার :- ডাবের পানি, ওরস্যালাইন, ফলের জুস এবং সাধারণ পানি বেশি পরিমাণে পান করতে হবে।\n3) ব্যথার ঔষধ খাওয়া যাবে না।\n4) মশারির নিচে থাকবেন।\n5) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
+      },
+    },
+    medicines: [
+      med("Syp. Napa", "২ চামচ x ৪ বার", "জ্বর থাকলে", "৫ দিন", "জ্বর থাকলে", "৫ দিন"),
+      med("Syp. Xinc-B", "১ চামচ x ২ বার", "খাবারের পর", "১০ দিন", "খাবারের পর", "১০ দিন"),
+      med("Saline ORS", "প্রয়োজন অনুযায়ী", "প্রয়োজন অনুযায়ী", "৫ দিন", "প্রয়োজন অনুযায়ী", "৫ দিন"),
+    ],
+  },
+  {
+    id: "dengue_fever_photo90_8y_13y",
+    family: "dengue_fever",
+    familyPrimary: false,
+    name: "Dengue Fever",
+    photo_num: 90,
+    photo_name: "photo_90_2026-11-14_dengue_8y_13y.png",
+    ageGroups: ["child"],
+    ageLabel: "8y-13y",
+    matchSymptoms: ["dengue","dengue fever","dengu","breakbone fever","ডেঙ্গু","ডেঙ্গু জ্বর","দ্যাঙ্গু"],
+    minMatch: 1,
+    description: "",
+    advice: ["Rest completely in bed.","High fluid intake: drink plenty of coconut water, ORS saline, fresh fruit juice, and pure water.","Do NOT take painkiller medications (NSAIDs such as ibuprofen, aspirin).","Sleep under a mosquito net day and night.","If symptoms do not improve or danger signs appear, consult a registered doctor immediately."],
+    general_instructions: "1) Rest completely in bed.\n2) High fluid intake: drink plenty of coconut water, ORS saline, fresh fruit juice, and pure water.\n3) Do NOT take painkiller medications (NSAIDs such as ibuprofen, aspirin).\n4) Sleep under a mosquito net day and night.\n5) If symptoms do not improve or danger signs appear, consult a registered doctor immediately.",
+    translations: {
+      bn: {
+        name: "ডেঙ্গু জ্বর",
+        description: "",
+        advice: ["বিশ্রামে থাকবেন।","তরল খাবার :- ডাবের পানি, ওরস্যালাইন, ফলের জুস এবং সাধারণ পানি বেশি পরিমাণে পান করতে হবে।","ব্যথার ঔষধ খাওয়া যাবে না।","মশারির নিচে থাকবেন।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) বিশ্রামে থাকবেন।\n2) তরল খাবার :- ডাবের পানি, ওরস্যালাইন, ফলের জুস এবং সাধারণ পানি বেশি পরিমাণে পান করতে হবে।\n3) ব্যথার ঔষধ খাওয়া যাবে না।\n4) মশারির নিচে থাকবেন।\n5) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
+      },
+    },
+    medicines: [
+      med("Tab. Napa 500mg", "১+১+১+১", "জ্বর থাকলে", "৫ দিন", "জ্বর থাকলে", "৫ দিন"),
+      med("Tab. Xinc-B", "১+০+১", "খাবারের পর", "১৫ দিন", "খাবারের পর", "১৫ দিন"),
+      med("Saline ORS + NRG saline", "প্রয়োজন অনুযায়ী", "প্রয়োজন অনুযায়ী", "৫ দিন", "প্রয়োজন অনুযায়ী", "৫ দিন"),
+    ],
+  },
+  {
+    id: "dengue_fever_photo91_14_17y",
+    family: "dengue_fever",
+    familyPrimary: false,
+    name: "Dengue Fever",
+    photo_num: 91,
+    photo_name: "photo_91_2026-11-14_dengue_14_17y.png",
+    ageGroups: ["teen"],
+    ageLabel: "14-17y",
+    matchSymptoms: ["dengue","dengue fever","dengu","breakbone fever","ডেঙ্গু","ডেঙ্গু জ্বর","দ্যাঙ্গু"],
+    minMatch: 1,
+    description: "",
+    advice: ["Rest completely in bed.","High fluid intake: drink plenty of coconut water, ORS saline, fresh fruit juice, and pure water.","Do NOT take painkiller medications (NSAIDs such as ibuprofen, aspirin).","Sleep under a mosquito net day and night.","If symptoms do not improve or danger signs appear, consult a registered doctor immediately."],
+    general_instructions: "1) Rest completely in bed.\n2) High fluid intake: drink plenty of coconut water, ORS saline, fresh fruit juice, and pure water.\n3) Do NOT take painkiller medications (NSAIDs such as ibuprofen, aspirin).\n4) Sleep under a mosquito net day and night.\n5) If symptoms do not improve or danger signs appear, consult a registered doctor immediately.",
+    translations: {
+      bn: {
+        name: "ডেঙ্গু জ্বর",
+        description: "",
+        advice: ["বিশ্রামে থাকবেন।","তরল খাবার :- ডাবের পানি, ওরস্যালাইন, ফলের জুস এবং সাধারণ পানি বেশি পরিমাণে পান করতে হবে।","ব্যথার ঔষধ খাওয়া যাবে না।","মশারির নিচে থাকবেন।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) বিশ্রামে থাকবেন।\n2) তরল খাবার :- ডাবের পানি, ওরস্যালাইন, ফলের জুস এবং সাধারণ পানি বেশি পরিমাণে পান করতে হবে।\n3) ব্যথার ঔষধ খাওয়া যাবে না।\n4) মশারির নিচে থাকবেন।\n5) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
+      },
+    },
+    medicines: [
+      med("Tab. Napa Extend 665mg", "১+১+১+১", "জ্বর থাকলে", "৫ দিন", "জ্বর থাকলে", "৫ দিন"),
+      med("Tab. Xinc-B", "১+০+১", "খাবারের পর", "১৫ দিন", "খাবারের পর", "১৫ দিন"),
+      med("Saline ORS + NRG saline", "প্রয়োজন অনুযায়ী", "প্রয়োজন অনুযায়ী", "৫ দিন", "প্রয়োজন অনুযায়ী", "৫ দিন"),
+    ],
+  },
+  {
+    id: "knee_joint_pain_photo93_18_",
+    family: "knee_joint_pain",
+    familyPrimary: true,
+    name: "Knee Joint Pain",
+    photo_num: 93,
+    photo_name: "image copy 14.png",
+    ageGroups: ["adult"],
+    ageLabel: "18+",
+    matchSymptoms: ["knee joint pain","knee pain","হাঁটুতে ব্যথা","হাঁটু ব্যথা","হাটুর ব্যাথা","হাটু ব্যথা","joint pain"],
+    minMatch: 1,
+    description: "",
+    advice: ["Do not bend your knees during chores or work.","Do not stand continuously in one posture for more than 30 minutes.","Wear a knee cap support during the daytime.","Avoid all knee-bending or high-impact activities for 1 month.","Avoid climbing stairs as much as possible.","Use a high commode for toileting.","If symptoms do not improve, consult a registered doctor."],
+    general_instructions: "1) Do not bend your knees during chores or work.\n2) Do not stand continuously in one posture for more than 30 minutes.\n3) Wear a knee cap support during the daytime.\n4) Avoid all knee-bending or high-impact activities for 1 month.\n5) Avoid climbing stairs as much as possible.\n6) Use a high commode for toileting.\n7) If symptoms do not improve, consult a registered doctor.",
+    translations: {
+      bn: {
+        name: "হাঁটুতে ব্যথা",
+        description: "",
+        advice: ["হাঁটু ভাঁজ করে কোন কাজ করবেন না।","৩০ মিনিট এর বেশি একইভাবে দাঁড়িয়ে থাকবেন না।","দিনের বেলায় knee cap ব্যবহার করবেন।","হাঁটু বাঁকা বা চাপ পড়ে এ ধরনের কাজ ১ মাস বন্ধ।","সিঁড়ি দিয়ে উঠা ও নামা নিষেধ।","টয়লেটে কমোড ব্যবহার করবেন।","উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।"],
+        general_instructions: "1) হাঁটু ভাঁজ করে কোন কাজ করবেন না।\n2) ৩০ মিনিট এর বেশি একইভাবে দাঁড়িয়ে থাকবেন না।\n3) দিনের বেলায় knee cap ব্যবহার করবেন।\n4) হাঁটু বাঁকা বা চাপ পড়ে এ ধরনের কাজ ১ মাস বন্ধ।\n5) সিঁড়ি দিয়ে উঠা ও নামা নিষেধ।\n6) টয়লেটে কমোড ব্যবহার করবেন।\n7) উক্ত পরামর্শে সুস্থ না হলে রেজিস্টার ডাক্তার এর পরামর্শ নিন।",
+      },
+    },
+    medicines: [
+      med("Tab. Algin 50mg", "১+১+১", "ব্যথা হলে", "প্রয়োজন অনুযায়ী", "ব্যথা হলে", "প্রয়োজন অনুযায়ী"),
     ],
   },
 ];
@@ -2426,11 +2864,11 @@ export const supportedLanguages = [
 
 export const disclaimer = {
   short: 'Veda provides clinic notebook medication records for reference.',
-  full: 'MEDICAL DISCLAIMER: Veda displays treatment protocols transcribed directly from the 87 clinic notebook photos. A registered doctor must confirm any medication before use.',
+  full: 'MEDICAL DISCLAIMER: Veda displays treatment protocols transcribed directly from the clinic notebook photos. A registered doctor must confirm any medication before use.',
 };
 
 export const symptomsByRegion = {
-  head: ['Headache', 'Fever', 'Runny Nose', 'Sore Throat', 'Mouth Sores'],
+  head: ['Headache', 'Fever', 'Dengue Fever', 'Runny Nose', 'Sore Throat', 'Mouth Sores'],
   eyes: ['Yellow Eyes / Skin', 'Headache'],
   ear: ['Ear Pain'],
   nose: ['Runny Nose', 'Common Cold'],
@@ -2439,9 +2877,9 @@ export const symptomsByRegion = {
   heart: ['Chest Pain', 'Heartburn'],
   stomach: ['Gastritis', 'Stomach Pain', 'Nausea', 'Vomiting', 'Diarrhea', 'Constipation', 'Jaundice'],
   skin: ['Skin Rash', 'Itching', 'Chickenpox Spots', 'Boil / Abscess', 'Scabies Itch'],
-  joints: ['Body Ache', 'Low Back Pain'],
+  joints: ['Body Ache', 'Low Back Pain', 'Knee Joint Pain', 'Knee Pain'],
   back: ['Low Back Pain', 'Back Pain'],
-  legs: ['Leg Pain'],
+  legs: ['Leg Pain', 'Knee Joint Pain', 'Knee Pain'],
   arm: ['Arm Pain'],
   neck: ['Sore Throat'],
 };

@@ -1,71 +1,8 @@
-/* ─── Voice Toggle Button ─── */
-.voice-toggle-btn {
-  position: fixed;
-  bottom: 28px;
-  left: 28px;
-  z-index: 450;
-  width: 52px;
-  height: 52px;
-  border-radius: 50%;
-  border: none;
-  background: rgba(30, 41, 59, 0.85);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  color: #94a3b8;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
-  transition: all 0.3s ease;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.voice-toggle-btn.active {
-  background: rgba(6, 182, 212, 0.2);
-  color: #06b6d4;
-  border-color: rgba(6, 182, 212, 0.3);
-  box-shadow: 0 0 24px rgba(6, 182, 212, 0.2);
-}
-
-.voice-toggle-btn.speaking {
-  background: rgba(16, 185, 129, 0.2);
-  color: #10b981;
-  border-color: rgba(16, 185, 129, 0.3);
-  box-shadow: 0 0 24px rgba(16, 185, 129, 0.25);
-  animation: voice-speak-glow 1.5s ease-in-out infinite;
-}
-
-.voice-toggle-btn.listening {
-  background: rgba(239, 68, 68, 0.2);
-  color: #ef4444;
-  border-color: rgba(239, 68, 68, 0.3);
-  box-shadow: 0 0 28px rgba(239, 68, 68, 0.3);
-  animation: voice-listen-pulse 1s ease-in-out infinite;
-}
-
-.voice-toggle-btn.dialog-active {
-  background: rgba(139, 92, 246, 0.2);
-  color: #a78bfa;
-  border-color: rgba(139, 92, 246, 0.3);
-  box-shadow: 0 0 28px rgba(139, 92, 246, 0.25);
-}
-
-@keyframes voice-speak-glow {
-  0%, 100% { box-shadow: 0 0 20px rgba(16, 185, 129, 0.2); }
-  50% { box-shadow: 0 0 35px rgba(16, 185, 129, 0.4); }
-}
-
-@keyframes voice-listen-pulse {
-  0%, 100% { box-shadow: 0 0 20px rgba(239, 68, 68, 0.25); transform: scale(1); }
-  50% { box-shadow: 0 0 40px rgba(239, 68, 68, 0.45); transform: scale(1.05); }
-}
-
 /* ─── Voice Status Bar ─── */
 .voice-status-bar {
   position: fixed;
-  bottom: 92px;
-  left: 20px;
+  top: 78px;
+  right: 20px;
   z-index: 449;
   max-width: 340px;
   padding: 14px 18px;
@@ -100,7 +37,6 @@ button.voice-status-indicator {
 }
 
 button.voice-status-indicator:focus-visible,
-.voice-toggle-btn:focus-visible,
 .suggestion-chip:focus-visible {
   outline: 2px solid var(--color-accent-primary);
   outline-offset: 3px;
@@ -236,8 +172,8 @@ button.voice-status-indicator:focus-visible,
 /* ─── Voice Dialog Panel (Conversation UI) ─── */
 .voice-dialog-panel {
   position: fixed;
-  bottom: 92px;
-  left: 20px;
+  top: 78px;
+  right: 20px;
   z-index: 9997;
   width: 380px;
   max-height: 480px;
@@ -446,22 +382,15 @@ button.voice-status-indicator:focus-visible,
 
 /* ─── Responsive ─── */
 @media (max-width: 768px) {
-  .voice-toggle-btn {
-    bottom: 20px;
-    left: 16px;
-    width: 46px;
-    height: 46px;
-  }
-
   .voice-status-bar {
-    bottom: 80px;
+    top: 72px;
     left: 10px;
     right: 10px;
     max-width: none;
   }
 
   .voice-dialog-panel {
-    bottom: 76px;
+    top: 72px;
     left: 8px;
     right: 8px;
     width: auto;

@@ -5,7 +5,7 @@
    ============================================= */
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AlertTriangle, ArrowLeft, Bell, Building2, Mic, MicOff, Search, Stethoscope, X } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Bell, Building2, Mic, MicOff, Pill, Search, Stethoscope, X } from 'lucide-react';
 import { conditionDatabase, agesAvailableFor, getLocalized, resolveConditionForAge } from '../../data/medicalData';
 import { useVoice } from '../../context/VoiceContext';
 import { useAuth } from '../../context/AuthContext';
@@ -13,10 +13,16 @@ import { publicAPI } from '../../services/api';
 import {
   AGE_GROUPS, ageLabel, conditionName, findExactCondition, recordCheck, searchConditions,
 } from './conditionSearch';
+import { splitMedicines } from './prescriptionOnly';
 import ReminderDialog from './ReminderDialog';
+import ConditionBrowser from './ConditionBrowser';
 import './ConditionFinder.css';
 
-const POPULAR = ['Fever', 'Cough', 'Diarrhoea', 'Gastritis / Acidity', 'Headache', 'Dengue Fever'];
+// Rotating examples shown in the empty search box (same length in both languages).
+const EXAMPLES = {
+  en: ['fever', 'cough', 'headache', 'stomach pain', 'dengue'],
+  bn: ['জ্বর', 'কাশি', 'মাথাব্যথা', 'পেটে ব্যথা', 'ডেঙ্গু'],
+};
 
 export default function ConditionFinder({
   language = 'en',
@@ -24,7 +30,6 @@ export default function ConditionFinder({
   initialQuery = '',
   initialId = '',
   voiceEvents = false,
-  showBrowse = false,
 }) {
   const bn = language === 'bn';
   const navigate = useNavigate();
@@ -38,6 +43,7 @@ export default function ConditionFinder({
   const [selected, setSelected] = useState(null);
   const [ageId, setAgeId] = useState(null);
   const [reminderOpen, setReminderOpen] = useState(false);
+  const [exampleIndex, setExampleIndex] = useState(0);
 
   const wrapperRef = useRef(null);
   const inputRef = useRef(null);
@@ -58,17 +64,8 @@ export default function ConditionFinder({
     () => (selected && ageId ? resolveConditionForAge(selected, ageId) : null),
     [selected, ageId],
   );
-
-  const popular = useMemo(
-    () => POPULAR.map((name) => conditionDatabase.find((c) => c.name === name && (!c.family || c.familyPrimary))).filter(Boolean),
-    [],
-  );
-  const allConditions = useMemo(
-    () => conditionDatabase
-      .filter((c) => !c.family || c.familyPrimary)
-      .sort((a, b) => conditionName(a, language).localeCompare(conditionName(b, language), language === 'bn' ? 'bn' : 'en')),
-    [language],
-  );
+  // Antibiotics are never shown with doses: they need a registered doctor's prescription.
+  const { shown: shownMeds, antibiotics } = useMemo(() => splitMedicines(output?.medicines || []), [output]);
 
   const selectCondition = useCallback((condition) => {
     setSelected(condition);
@@ -129,6 +126,13 @@ export default function ConditionFinder({
     }
   }, [listening, transcript]);
 
+  // Cycle the example in the empty search box.
+  useEffect(() => {
+    if (query) return undefined;
+    const id = setInterval(() => setExampleIndex((i) => (i + 1) % EXAMPLES.en.length), 2600);
+    return () => clearInterval(id);
+  }, [query]);
+
   // Close the dropdown on outside click.
   useEffect(() => {
     const onDown = (e) => {
@@ -169,7 +173,7 @@ export default function ConditionFinder({
       selectAge(ages.includes(wanted) ? wanted : ages[ages.length - 1]);
     };
     const onAge = (e) => { if (e.detail?.ageGroup) selectAge(e.detail.ageGroup); };
-    const onReminder = () => { if (output?.medicines?.length) setReminderOpen(true); };
+    const onReminder = () => { if (shownMeds.length) setReminderOpen(true); };
     const onCommand = (e) => {
       const lower = e.detail?.lower || '';
       if (lower.includes('নবজাতক') || lower.includes('infant')) selectAge('infant');
@@ -190,7 +194,7 @@ export default function ConditionFinder({
     };
     Object.entries(handlers).forEach(([name, fn]) => window.addEventListener(name, fn));
     return () => Object.entries(handlers).forEach(([name, fn]) => window.removeEventListener(name, fn));
-  }, [voiceEvents, selected, output, user, selectAge, selectCondition, applyAge]);
+  }, [voiceEvents, selected, shownMeds, user, selectAge, selectCondition, applyAge]);
 
   const handleVoice = (e) => {
     e.preventDefault();
@@ -235,13 +239,14 @@ export default function ConditionFinder({
           <label className="sr-only" htmlFor={`${listboxId}-input`}>
             {bn ? 'রোগ বা লক্ষণ খুঁজুন' : 'Search a condition or symptom'}
           </label>
+          <div className="cf-input-wrap">
           <input
             ref={inputRef}
             id={`${listboxId}-input`}
             className="cf-input"
             type="search"
             value={query}
-            placeholder={bn ? 'যেমন: জ্বর, কাশি, পেটে ব্যথা' : 'e.g. fever, cough, stomach pain'}
+            placeholder=""
             autoComplete="off"
             enterKeyHint="search"
             role="combobox"
@@ -259,6 +264,13 @@ export default function ConditionFinder({
             onFocus={() => query.trim() && setOpen(true)}
             onKeyDown={onKeyDown}
           />
+          {!query && (
+            <span className="cf-ph" aria-hidden="true">
+              {bn ? 'খুঁজুন ' : 'Search '}
+              <span className="cf-ph-word" key={exampleIndex}>“{EXAMPLES[bn ? 'bn' : 'en'][exampleIndex]}”</span>
+            </span>
+          )}
+          </div>
           {query && (
             <button type="button" className="cf-icon-btn" onClick={reset} aria-label={bn ? 'মুছুন' : 'Clear'}>
               <X size={17} />
@@ -276,7 +288,7 @@ export default function ConditionFinder({
         </form>
 
         {showDropdown && (
-          <div className="cf-dropdown">
+          <div className="cf-dropdown anim-drop">
             {results.length > 0 ? (
               <ul id={listboxId} role="listbox" aria-label={bn ? 'মিলে যাওয়া রোগ' : 'Matching conditions'}>
                 {results.map((c, i) => {
@@ -299,22 +311,15 @@ export default function ConditionFinder({
               </ul>
             ) : (
               <p className="cf-empty">
-                {bn ? 'কিছু পাওয়া যায়নি। অন্য নামে খুঁজুন বা নিচের তালিকা দেখুন।' : 'No match. Try another word, or pick from the list.'}
+                {bn ? 'কিছু পাওয়া যায়নি' : 'No match found'}
               </p>
             )}
           </div>
         )}
       </div>
 
-      {!selected && (
-        <div className="cf-chips" aria-label={bn ? 'সাধারণ সমস্যা' : 'Common conditions'}>
-          {(showBrowse ? allConditions : popular).map((c) => (
-            <button key={c.id} type="button" className="cf-chip" onClick={() => selectCondition(c)}>
-              {conditionName(c, language)}
-            </button>
-          ))}
-        </div>
-      )}
+      {/* Symptom checker page: category filter and condition cards. Home stays just a search box. */}
+      {!selected && variant !== 'hero' && <ConditionBrowser language={language} onPick={selectCondition} />}
 
       {selected && !output && (
         <section className="cf-panel" aria-labelledby={`${listboxId}-age`}>
@@ -327,7 +332,7 @@ export default function ConditionFinder({
               {bn ? 'পরিবর্তন' : 'Change'}
             </button>
           </div>
-          <div className="cf-ages" role="group">
+          <div className="cf-ages stagger" role="group">
             {AGE_GROUPS.map((g) => {
               const enabled = ageOptions.includes(g.id);
               return (
@@ -348,11 +353,11 @@ export default function ConditionFinder({
       )}
 
       {output && (
-        <section className="cf-result" ref={resultRef} aria-live="polite">
+        <section className="cf-result stagger" ref={resultRef} aria-live="polite">
           <header className="cf-result-head">
             <div>
               <h2>{conditionName(output, language)}</h2>
-              <p>{ageLabel(ageId, language)}</p>
+              <span className="cf-age-tag">{ageLabel(ageId, language)}</span>
             </div>
             <div className="cf-result-nav">
               {ageOptions.length > 1 && (
@@ -366,33 +371,49 @@ export default function ConditionFinder({
             </div>
           </header>
 
-          {output.medicines?.length > 0 && (
+          {(shownMeds.length > 0 || antibiotics.length > 0) && (
             <div className="cf-block">
               <div className="cf-block-head">
                 <h3>{bn ? 'ওষুধ' : 'Medicines'}</h3>
-                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setReminderOpen(true)}>
-                  <Bell size={15} /> {bn ? 'রিমাইন্ডার' : 'Reminder'}
-                </button>
+                {shownMeds.length > 0 && (
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => setReminderOpen(true)}>
+                    <Bell size={15} /> {bn ? 'রিমাইন্ডার' : 'Reminder'}
+                  </button>
+                )}
               </div>
-              <div className="cf-meds" role="table" aria-label={bn ? 'ওষুধের তালিকা' : 'Medicines'}>
-                <div className="cf-med cf-med-head" role="row">
-                  <span role="columnheader">{bn ? 'ওষুধ' : 'Medicine'}</span>
-                  <span role="columnheader">{bn ? 'মাত্রা' : 'Dose'}</span>
-                  <span role="columnheader">{bn ? 'নিয়ম' : 'When'}</span>
-                  <span role="columnheader">{bn ? 'কতদিন' : 'Duration'}</span>
+              {shownMeds.length > 0 && (
+                <div className="cf-meds" role="table" aria-label={bn ? 'ওষুধের তালিকা' : 'Medicines'}>
+                  <div className="cf-med cf-med-head" role="row">
+                    <span role="columnheader">{bn ? 'ওষুধ' : 'Medicine'}</span>
+                    <span role="columnheader">{bn ? 'মাত্রা' : 'Dose'}</span>
+                    <span role="columnheader">{bn ? 'নিয়ম' : 'When'}</span>
+                    <span role="columnheader">{bn ? 'কতদিন' : 'Duration'}</span>
+                  </div>
+                  {shownMeds.map((m, i) => {
+                    const tr = m.translations?.[language];
+                    return (
+                      <div className="cf-med" role="row" key={`${m.name}-${i}`}>
+                        <span role="cell" className="cf-med-name">{m.name}</span>
+                        <span role="cell" data-label={bn ? 'মাত্রা' : 'Dose'}>{m.dose || '—'}</span>
+                        <span role="cell" data-label={bn ? 'নিয়ম' : 'When'}>{tr?.timing || m.timing || '—'}</span>
+                        <span role="cell" data-label={bn ? 'কতদিন' : 'Duration'}>{tr?.duration || m.duration || '—'}</span>
+                      </div>
+                    );
+                  })}
                 </div>
-                {output.medicines.map((m, i) => {
-                  const tr = m.translations?.[language];
-                  return (
-                    <div className="cf-med" role="row" key={`${m.name}-${i}`}>
-                      <span role="cell" className="cf-med-name">{m.name}</span>
-                      <span role="cell" data-label={bn ? 'মাত্রা' : 'Dose'}>{m.dose || '—'}</span>
-                      <span role="cell" data-label={bn ? 'নিয়ম' : 'When'}>{tr?.timing || m.timing || '—'}</span>
-                      <span role="cell" data-label={bn ? 'কতদিন' : 'Duration'}>{tr?.duration || m.duration || '—'}</span>
-                    </div>
-                  );
-                })}
-              </div>
+              )}
+              {antibiotics.length > 0 && (
+                <div className="cf-rx" role="note">
+                  <Pill size={18} aria-hidden="true" />
+                  <div>
+                    <strong>{bn ? 'অ্যান্টিবায়োটিক' : 'Antibiotic'}</strong>
+                    <span>{bn ? 'রেজিস্টার্ড ডাক্তারের প্রেসক্রিপশন লাগবে' : 'Needs a registered doctor’s prescription'}</span>
+                  </div>
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => navigate('/teleconsultation')}>
+                    {bn ? 'ডাক্তার দেখান' : 'See a doctor'}
+                  </button>
+                </div>
+              )}
             </div>
           )}
 
@@ -413,8 +434,8 @@ export default function ConditionFinder({
             <AlertTriangle size={17} aria-hidden="true" />
             <p>
               {bn
-                ? 'এটি একজন চিকিৎসকের ক্লিনিক নোট থেকে নেওয়া সাধারণ নির্দেশনা, ব্যক্তিগত প্রেসক্রিপশন নয়। ওষুধ খাওয়ার আগে রেজিস্টার্ড ডাক্তার বা ফার্মাসিস্টের সাথে নিশ্চিত হোন — বিশেষ করে অ্যান্টিবায়োটিক, শিশু, গর্ভাবস্থা বা দীর্ঘমেয়াদি অসুখের ক্ষেত্রে।'
-                : 'This is general guidance from a doctor’s clinic notes, not a personal prescription. Check with a registered doctor or pharmacist before taking any medicine — especially antibiotics, for children, during pregnancy, or with a long-term illness.'}
+                ? 'সাধারণ নির্দেশনা — ওষুধ খাওয়ার আগে ডাক্তারের সাথে নিশ্চিত হোন।'
+                : 'General guidance only — check with a doctor before taking any medicine.'}
             </p>
           </div>
 
@@ -433,7 +454,7 @@ export default function ConditionFinder({
         <ReminderDialog
           language={language}
           conditionName={conditionName(output, language)}
-          medicines={output.medicines || []}
+          medicines={shownMeds}
           onClose={() => setReminderOpen(false)}
         />
       )}

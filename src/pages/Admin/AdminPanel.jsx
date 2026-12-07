@@ -226,7 +226,7 @@ export default function AdminPanel() {
               <button className="admin-btn-add" onClick={()=>{setForm({});setModal('form');setError('');}}><Plus size={16}/>Add Doctor</button></div>
             <div className="admin-table-wrapper"><table className="admin-table"><thead><tr><th>Name</th><th>Specialization</th><th>Experience</th><th>Fee</th><th>Rating</th><th>Actions</th></tr></thead>
             <tbody>{data.map(d=>(
-              <tr key={d.id}><td><strong>{d.name}</strong></td><td>{d.specialization}</td><td>{d.experience_years}y</td><td>{d.consultation_fee > 0 ? `$${d.consultation_fee}` : '—'}</td><td>{d.rating > 0 ? Number(d.rating).toFixed(1) : '—'}</td>
+              <tr key={d.id}><td><strong>{d.name}</strong></td><td>{d.specialization}</td><td>{d.experience_years}y</td><td>{d.consultation_fee > 0 ? `৳${d.consultation_fee}` : '—'}</td><td>{d.rating > 0 ? Number(d.rating).toFixed(1) : '—'}</td>
               <td><button className="admin-btn-sm" onClick={()=>openEdit(d)}><Edit size={12}/></button></td></tr>
             ))}</tbody></table></div>
           </>
@@ -312,7 +312,7 @@ export default function AdminPanel() {
               </>)}
               {section === 'symptoms' && (<>{F('id','ID')}{F('label','Label (EN)')}{F('label_bn','Label (BN)')}{F('label_hi','Label (HI)')}{F('category','Category')}{F('icon','Icon (emoji)')}{F('body_region','Body Region')}</>)}
               {section === 'medicines' && (<>{F('name','Brand Name')}{F('generic_name','Generic Name')}{F('category','Category')}{F('dosage_adults','Adults Dosage')}{F('dosage_children','Children Dosage')}{F('side_effects','Side Effects','textarea',true)}{F('contraindications','Contraindications','textarea',true)}{F('description','Description','textarea',true)}</>)}
-              {section === 'doctors' && (<>{F('name','Full Name')}{F('email','Email','email')}{!form._editing&&F('password','Password','password')}{F('specialization','Specialization')}{F('qualification','Qualification')}{F('experience_years','Experience (years)','number')}{F('consultation_fee','Fee','number')}{F('bio','Bio','textarea',true)}</>)}
+              {section === 'doctors' && (<>{F('name','Full Name')}{F('email','Email','email')}{!form._editing&&F('password','Password','password')}{F('specialization','Specialization')}{F('qualification','Qualification')}{F('experience_years','Experience (years)','number')}{F('consultation_fee','Fee (৳)','number')}{F('bio','Bio','textarea',true)}</>)}
               {section === 'firstaid' && (<>{F('title','Title (EN)')}{F('title_bn','Title (BN)')}{F('icon','Icon (emoji)')}{F('urgency','Urgency','select-urgency')}{F('steps_text','Steps (one per line)','textarea',true)}</>)}
             </div>
             <div className="modal-actions admin-modal-actions">

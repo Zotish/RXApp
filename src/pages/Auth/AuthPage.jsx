@@ -130,15 +130,10 @@ export default function AuthPage({ language, setLanguage }) {
 
   return (
     <main className="auth-page" id="auth-page">
-      <div className="auth-card">
+      <div className="auth-card anim-pop">
         <h1 className="auth-title">
           {isLogin ? (bn ? 'লগ ইন করুন' : 'Sign in to Veda') : (bn ? 'অ্যাকাউন্ট তৈরি করুন' : 'Create your account')}
         </h1>
-        <p className="auth-subtitle">
-          {isLogin
-            ? (bn ? 'আপনার ইতিহাস ও অ্যাপয়েন্টমেন্ট দেখতে লগ ইন করুন।' : 'See your check history and appointments.')
-            : (bn ? 'ফ্রি অ্যাকাউন্ট — ডাক্তারের অ্যাপয়েন্টমেন্ট নিতে প্রয়োজন।' : 'Free account — needed to book doctor appointments.')}
-        </p>
 
         {error && <div className="notice notice-error auth-error" role="alert"><p>{error}</p></div>}
 
