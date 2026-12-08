@@ -133,3 +133,20 @@ body:has(.app-wrapper.veda-ui){background:#f3f5f2}
 @media(max-width:480px){.app-wrapper.veda-ui .page-wrapper .route-view>main{padding:12px 18px 20px}.navbar.veda-header .veda-header-inner{padding-inline:18px}.app-wrapper.veda-ui .veda-bottom-nav .bottom-nav-item{font-size:.72rem}}
 @media(max-width:360px){.app-wrapper.veda-ui .page-wrapper .route-view>main{padding-inline:14px}.app-wrapper.veda-ui .veda-bottom-nav .bottom-nav-item{font-size:.68rem}.app-wrapper.veda-ui .filter-menu-btn{white-space:normal}}
 @media(prefers-reduced-motion:reduce){.navbar.veda-header .nav-voice.listening{animation:none}}
+
+/* Shared shell geometry: auto margins otherwise shrink the flex child to its content. */
+.app-wrapper.veda-ui {
+  width: min(100%, var(--veda-width));
+  min-width: 0;
+  box-sizing: border-box;
+}
+.app-wrapper.veda-ui .page-wrapper,
+.app-wrapper.veda-ui .route-view,
+.app-wrapper.veda-ui .page-wrapper .route-view > main {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+@media (max-width: 360px) {
+  .navbar.veda-header .veda-header-inner { padding-inline: 14px; }
+}
