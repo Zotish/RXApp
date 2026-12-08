@@ -26,7 +26,7 @@ export default function ConditionBrowser({ language = 'en', onPick }) {
   return (
     <section className="cb" aria-labelledby="cb-title">
       <div className="list-head">
-        <h2 id="cb-title" className="list-label">{bn ? 'রোগসমূহ' : 'Conditions'}</h2>
+        <h2 id="cb-title" className="sr-only">{bn ? 'রোগসমূহ' : 'Conditions'}</h2>
         <FilterMenu
           id="condition-filter"
           label={bn ? 'বিভাগ বেছে নিন' : 'Filter by category'}

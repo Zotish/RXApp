@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Calendar, ChevronRight, Search, Settings as SettingsIcon, UserRound } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useVoice } from '../../context/VoiceContext';
@@ -33,6 +33,8 @@ export default function Dashboard({ language = 'en' }) {
   const bn = language === 'bn';
   const { user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const historyOnly = params.get('view') === 'history';
   const { voiceEnabled, speakAndListen, setPageBusy } = useVoice();
   const greetedRef = useRef(false);
 
@@ -42,8 +44,8 @@ export default function Dashboard({ language = 'en' }) {
   const [clearing, setClearing] = useState(false);
 
   useEffect(() => {
-    if (!authLoading && !user) navigate('/login?redirect=%2Fdashboard', { replace: true });
-  }, [authLoading, user, navigate]);
+    if (!authLoading && !user) navigate(`/login?redirect=${encodeURIComponent(historyOnly ? '/dashboard?view=history' : '/dashboard')}`, { replace: true });
+  }, [authLoading, user, navigate, historyOnly]);
 
   useEffect(() => {
     if (!user) return undefined;
@@ -115,13 +117,13 @@ export default function Dashboard({ language = 'en' }) {
   return (
     <main className="dashboard-page" id="dashboard-page">
       <div className="dash-container stagger">
-        <header className="dash-head">
+        <header className="dash-head" hidden={historyOnly}>
           <div className="dash-identity">
             {user.avatar
               ? <img src={user.avatar} alt="" className="dash-avatar" />
               : <span className="dash-avatar dash-avatar-fallback" aria-hidden="true"><UserRound size={22} /></span>}
             <div>
-              <h1>{bn ? `হ্যালো, ${user.name}` : `Hello, ${user.name}`}</h1>
+              <h1>{user.name}</h1>
             </div>
           </div>
           <div className="dash-head-actions">
@@ -134,7 +136,7 @@ export default function Dashboard({ language = 'en' }) {
           </div>
         </header>
 
-        <section className="dash-card" aria-labelledby="dash-appointments">
+        <section className="dash-card" aria-labelledby="dash-appointments" hidden={historyOnly}>
           <div className="dash-card-head">
             <h2 id="dash-appointments">{bn ? 'আসন্ন অ্যাপয়েন্টমেন্ট' : 'Upcoming appointments'}</h2>
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => navigate('/teleconsultation')}>

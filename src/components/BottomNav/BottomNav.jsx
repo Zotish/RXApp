@@ -1,35 +1,28 @@
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Home, Search, ShieldPlus, MapPin, Stethoscope } from 'lucide-react';
+import { Home, ShieldPlus, MapPin, Stethoscope, UserRound } from 'lucide-react';
 import './BottomNav.css';
 
+const PROFILE_ROUTES = ['/profile', '/dashboard', '/settings', '/login', '/about', '/admin'];
 export default function BottomNav({ language = 'en' }) {
   const navigate = useNavigate();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
+  const appointmentsView = pathname === '/teleconsultation' && new URLSearchParams(search).get('view') === 'appointments';
   const bn = language === 'bn';
-
   const items = [
-    { path: '/', icon: Home, label: bn ? 'হোম' : 'Home' },
-    { path: '/symptom-checker', icon: Search, label: bn ? 'লক্ষণ' : 'Check' },
-    { path: '/first-aid', icon: ShieldPlus, label: bn ? 'ফার্স্ট এইড' : 'First aid' },
-    { path: '/nearby', icon: MapPin, label: bn ? 'হাসপাতাল' : 'Hospitals' },
-    { path: '/teleconsultation', icon: Stethoscope, label: bn ? 'ডাক্তার' : 'Doctors' },
+    { path: '/', icon: Home, label: bn ? 'হোম' : 'Home', matches: ['/', '/symptom-checker', '/body-map'] },
+    { path: '/first-aid', icon: ShieldPlus, label: bn ? 'প্রাথমিক চিকিৎসা' : 'First aid', matches: ['/first-aid'] },
+    { path: '/nearby', icon: MapPin, label: bn ? 'কাছাকাছি' : 'Nearby', matches: ['/nearby'] },
+    { path: '/teleconsultation', icon: Stethoscope, label: bn ? 'ডাক্তার' : 'Doctors', matches: ['/teleconsultation'] },
+    { path: '/profile', icon: UserRound, label: bn ? 'প্রোফাইল' : 'Profile', matches: PROFILE_ROUTES },
   ];
-
   return (
-    <nav className="bottom-nav" aria-label={bn ? 'মূল মেনু' : 'Main menu'}>
-      {items.map((item) => {
-        const Icon = item.icon;
-        const active = item.path === '/' ? pathname === '/' : pathname.startsWith(item.path);
+    <nav className="bottom-nav veda-bottom-nav" aria-label={bn ? 'মূল মেনু' : 'Main menu'}>
+      {items.map(({ path, icon: Icon, label, matches }) => {
+        const active = appointmentsView ? path === '/profile' : matches.some((route) => pathname === route || (route !== '/' && pathname.startsWith(`${route}/`)));
         return (
-          <button
-            key={item.path}
-            type="button"
-            className={`bottom-nav-item ${active ? 'active' : ''}`}
-            aria-current={active ? 'page' : undefined}
-            onClick={() => navigate(item.path)}
-          >
-            <Icon size={20} strokeWidth={active ? 2.4 : 2} aria-hidden="true" />
-            <span>{item.label}</span>
+          <button key={path} type="button" className={`bottom-nav-item ${active ? 'active' : ''}`} aria-current={active ? 'page' : undefined} onClick={() => navigate(path)}>
+            <Icon size={23} strokeWidth={active ? 2.3 : 1.8} aria-hidden="true" />
+            <span>{label}</span>
           </button>
         );
       })}

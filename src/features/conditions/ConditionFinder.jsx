@@ -5,7 +5,7 @@
    ============================================= */
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AlertTriangle, ArrowLeft, Bell, Building2, Mic, MicOff, Pill, Search, Stethoscope, X } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Bell, Building2, ChevronRight, Mic, MicOff, Pill, Search, Stethoscope, X } from 'lucide-react';
 import { conditionDatabase, agesAvailableFor, getLocalized, resolveConditionForAge } from '../../data/medicalData';
 import { useVoice } from '../../context/VoiceContext';
 import { useAuth } from '../../context/AuthContext';
@@ -18,11 +18,8 @@ import ReminderDialog from './ReminderDialog';
 import ConditionBrowser from './ConditionBrowser';
 import './ConditionFinder.css';
 
-// Rotating examples shown in the empty search box (same length in both languages).
-const EXAMPLES = {
-  en: ['fever', 'cough', 'headache', 'stomach pain', 'dengue'],
-  bn: ['জ্বর', 'কাশি', 'মাথাব্যথা', 'পেটে ব্যথা', 'ডেঙ্গু'],
-};
+// Suggested shortcuts still resolve through the existing searchable condition dataset.
+const COMMON_QUERIES = ['fever', 'cough', 'headache'];
 
 export default function ConditionFinder({
   language = 'en',
@@ -43,7 +40,6 @@ export default function ConditionFinder({
   const [selected, setSelected] = useState(null);
   const [ageId, setAgeId] = useState(null);
   const [reminderOpen, setReminderOpen] = useState(false);
-  const [exampleIndex, setExampleIndex] = useState(0);
 
   const wrapperRef = useRef(null);
   const inputRef = useRef(null);
@@ -126,12 +122,6 @@ export default function ConditionFinder({
     }
   }, [listening, transcript]);
 
-  // Cycle the example in the empty search box.
-  useEffect(() => {
-    if (query) return undefined;
-    const id = setInterval(() => setExampleIndex((i) => (i + 1) % EXAMPLES.en.length), 2600);
-    return () => clearInterval(id);
-  }, [query]);
 
   // Close the dropdown on outside click.
   useEffect(() => {
@@ -223,6 +213,8 @@ export default function ConditionFinder({
     e.preventDefault();
     const pick = results[activeIndex] || results[0] || findExactCondition(query);
     if (pick) selectCondition(pick);
+    else if (!query.trim() && variant === 'hero') navigate('/symptom-checker');
+    else if (query.trim()) setOpen(true);
   };
 
   const showDropdown = open && !selected && query.trim().length > 0;
@@ -246,7 +238,7 @@ export default function ConditionFinder({
             className="cf-input"
             type="search"
             value={query}
-            placeholder=""
+            placeholder={bn ? 'লক্ষণ খুঁজুন' : 'Search symptoms'}
             autoComplete="off"
             enterKeyHint="search"
             role="combobox"
@@ -264,12 +256,6 @@ export default function ConditionFinder({
             onFocus={() => query.trim() && setOpen(true)}
             onKeyDown={onKeyDown}
           />
-          {!query && (
-            <span className="cf-ph" aria-hidden="true">
-              {bn ? 'খুঁজুন ' : 'Search '}
-              <span className="cf-ph-word" key={exampleIndex}>“{EXAMPLES[bn ? 'bn' : 'en'][exampleIndex]}”</span>
-            </span>
-          )}
           </div>
           {query && (
             <button type="button" className="cf-icon-btn" onClick={reset} aria-label={bn ? 'মুছুন' : 'Clear'}>
@@ -318,7 +304,20 @@ export default function ConditionFinder({
         )}
       </div>
 
-      {/* Symptom checker page: category filter and condition cards. Home stays just a search box. */}
+      {/* Compact Home shortcuts, resolved from the existing medical dataset. */}
+      {!selected && variant === 'hero' && (
+        <>
+          <button type="button" className="btn btn-primary veda-search-continue" onClick={onSubmit}>{bn ? 'এগিয়ে যান' : 'Continue'}</button>
+          {!query.trim() && <div className="veda-common-conditions">
+            {COMMON_QUERIES.map((q) => {
+              const match = findExactCondition(q) || searchConditions(q, { limit: 1 })[0];
+              return match ? <button key={q} type="button" className="veda-common-condition" onClick={() => selectCondition(match)}><span>{conditionName(match, language)}</span><ChevronRight size={17} aria-hidden="true" /></button> : null;
+            })}
+          </div>}
+        </>
+      )}
+
+      {/* Symptom checker: original category filter and condition browser. */}
       {!selected && variant !== 'hero' && <ConditionBrowser language={language} onPick={selectCondition} />}
 
       {selected && !output && (

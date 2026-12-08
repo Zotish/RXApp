@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import {
-  ArrowLeft, Phone, Wind, Droplet, Flame, Zap, Bone, ThermometerSun, PersonStanding, HeartPulse, Waves, Brain,
+  ArrowLeft, Phone, Search, Wind, Droplet, Flame, Zap, Bone, ThermometerSun, PersonStanding, HeartPulse, Waves, Brain,
 } from 'lucide-react';
 import { getLocalized } from '../../data/medicalData';
 import { firstAidGuides } from '../../data/firstAidGuides';
@@ -28,12 +28,17 @@ function GuideIcon({ id, size = 22 }) {
 
 export default function FirstAid({ language = 'en' }) {
   const [selectedAction, setSelectedAction] = useState(null);
+  const [guideQuery, setGuideQuery] = useState('');
   const [voiceStepIndex, setVoiceStepIndex] = useState(-1);
   const bn = language === 'bn';
   const L = (key) => t(key, language);
   const g = (action, field) => getLocalized(action, field, language);
   const urgencyLabel = (urgency) => L(`urgency_${urgency}`) || urgency;
   const { setPageBusy, speak } = useVoice();
+  const visibleGuides = firstAidGuides.filter((action) => {
+    const q = guideQuery.trim().toLowerCase();
+    return !q || `${action.title} ${g(action, 'title') || ''}`.toLowerCase().includes(q);
+  });
 
   const open = (action) => {
     setSelectedAction(action);
@@ -107,8 +112,13 @@ export default function FirstAid({ language = 'en' }) {
   }, [language, selectedAction, setPageBusy, speak]);
 
   const callButton = (
-    <a href="tel:999" className="btn btn-danger">
-      <Phone size={17} aria-hidden="true" /> {bn ? '৯৯৯-এ কল করুন' : 'Call 999'}
+    <a
+      href="tel:999"
+      className="firstaid-call-icon"
+      aria-label={bn ? '৯৯৯-এ কল করুন' : 'Call 999'}
+      title={bn ? '৯৯৯-এ কল করুন' : 'Call 999'}
+    >
+      <Phone size={19} aria-hidden="true" />
     </a>
   );
 
@@ -150,19 +160,17 @@ export default function FirstAid({ language = 'en' }) {
         {/* Same layout as Check symptoms: small label on the left, the main action on the right. */}
         <h1 className="sr-only">{bn ? 'প্রাথমিক চিকিৎসা' : 'First aid'}</h1>
         <div className="list-head firstaid-bar">
-          <h2 className="list-label">{bn ? 'নির্দেশনা' : 'Guides'}</h2>
-          <a
-            href="tel:999"
-            className="firstaid-call-icon"
-            aria-label={bn ? '৯৯৯-এ কল করুন' : 'Call 999'}
-            title={bn ? '৯৯৯-এ কল করুন' : 'Call 999'}
-          >
-            <Phone size={19} aria-hidden="true" />
-          </a>
+          <label className="veda-guide-search">
+            <Search size={19} aria-hidden="true" />
+            <span className="sr-only">{bn ? 'নির্দেশনা খুঁজুন' : 'Search guides'}</span>
+            <input type="search" value={guideQuery} onChange={(e) => setGuideQuery(e.target.value)} placeholder={bn ? 'নির্দেশনা খুঁজুন' : 'Search guides'} />
+          </label>
+          {callButton}
         </div>
 
+        {!visibleGuides.length && <p className="empty-state" role="status">{bn ? 'কোনো নির্দেশনা পাওয়া যায়নি' : 'No guides found'}</p>}
         <ul className="firstaid-list stagger" id="firstaid-grid">
-          {firstAidGuides.map((action) => (
+          {visibleGuides.map((action) => (
             <li key={action.id}>
               <button type="button" className="firstaid-row lift" onClick={() => open(action)} id={`firstaid-${action.id}`}>
                 <span className="firstaid-row-title">{g(action, 'title') || action.title}</span>

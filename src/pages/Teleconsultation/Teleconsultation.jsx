@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Calendar, RefreshCw, Star, Video, X } from 'lucide-react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Calendar, RefreshCw, Search, Star, Video, X } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { publicAPI } from '../../services/api';
 import { formatDateTime, parseServerDate, toLocalInputValue } from '../../utils/format';
@@ -27,11 +27,15 @@ export default function Teleconsultation({ language = 'en' }) {
   const bn = language === 'bn';
   const { user } = useAuth();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const appointmentsOnly = params.get('view') === 'appointments';
 
   const [doctors, setDoctors] = useState([]);
   const [filter, setFilter] = useState('');
+  const [doctorSearch, setDoctorSearch] = useState('');
   const [loadState, setLoadState] = useState('loading'); // loading | ready | error
   const [appointments, setAppointments] = useState([]);
+  const [appointmentsState, setAppointmentsState] = useState('loading');
   const [bookingDoctor, setBookingDoctor] = useState(null);
   const [slot, setSlot] = useState(defaultSlot);
   const [notes, setNotes] = useState('');
@@ -60,8 +64,8 @@ export default function Teleconsultation({ language = 'en' }) {
   const loadAppointments = useCallback(() => {
     if (!user) return Promise.resolve();
     return publicAPI.getMyConsultations()
-      .then((data) => setAppointments(data.consultations || []))
-      .catch(() => {});
+      .then((data) => { setAppointments(data.consultations || []); setAppointmentsState('ready'); })
+      .catch(() => setAppointmentsState('error'));
   }, [user]);
 
   useEffect(() => { fetchDoctors(); }, [fetchDoctors]);
@@ -75,7 +79,11 @@ export default function Teleconsultation({ language = 'en' }) {
     return doctors.filter((d) => `${d.specialization} ${d.name}`.toLowerCase().includes(stem));
   }, [doctors, filter]);
   const filterMissed = Boolean(filter) && filtered?.length === 0;
-  const visibleDoctors = filtered && filtered.length > 0 ? filtered : doctors;
+  const visibleDoctors = useMemo(() => {
+    const base = filtered && filtered.length > 0 ? filtered : doctors;
+    const q = doctorSearch.trim().toLowerCase();
+    return q ? base.filter((d) => `${d.name || ''} ${d.specialization || ''} ${d.qualification || ''}`.toLowerCase().includes(q)) : base;
+  }, [filtered, doctors, doctorSearch]);
 
   const openBooking = useCallback((doctor) => {
     if (!user) {
@@ -92,13 +100,14 @@ export default function Teleconsultation({ language = 'en' }) {
   useEffect(() => {
     const aliases = { 'হৃদরোগ': 'cardio', 'হার্ট': 'cardio', 'শিশু': 'pediatr', 'চর্মরোগ': 'dermat', 'মেডিসিন': 'medicine' };
     const onFilter = (e) => {
+      setDoctorSearch('');
       const pref = String(e.detail?.preference || '').toLowerCase();
       if (!pref || ['সব', 'all', 'show all'].includes(pref)) { setFilter(''); return; }
       setFilter(aliases[pref] || pref);
     };
     const onBook = () => { if (visibleDoctors[0]) openBooking(visibleDoctors[0]); };
-    const onHistory = () => document.getElementById('my-consultations')?.scrollIntoView({ behavior: 'smooth' });
-    const onDoctors = () => document.getElementById('doctors-section')?.scrollIntoView({ behavior: 'smooth' });
+    const onHistory = () => appointmentsOnly ? document.getElementById('my-consultations')?.scrollIntoView({ behavior: 'smooth' }) : navigate('/teleconsultation?view=appointments');
+    const onDoctors = () => appointmentsOnly ? navigate('/teleconsultation') : document.getElementById('doctors-section')?.scrollIntoView({ behavior: 'smooth' });
     const onCommand = (e) => {
       const lower = e.detail?.lower || '';
       if (lower.includes('ইতিহাস') || lower.includes('history')) onHistory();
@@ -114,7 +123,7 @@ export default function Teleconsultation({ language = 'en' }) {
     };
     Object.entries(handlers).forEach(([n, fn]) => window.addEventListener(n, fn));
     return () => Object.entries(handlers).forEach(([n, fn]) => window.removeEventListener(n, fn));
-  }, [visibleDoctors, openBooking]);
+  }, [visibleDoctors, openBooking, navigate, appointmentsOnly]);
 
   useEffect(() => {
     if (!bookingDoctor) return undefined;
@@ -169,13 +178,15 @@ export default function Teleconsultation({ language = 'en' }) {
   return (
     <main className="tele-page" id="teleconsultation-page">
       <div className="tele-container">
-        <header className="page-head">
-          <h1>{bn ? 'ডাক্তারের পরামর্শ' : 'Talk to a doctor'}</h1>
-        </header>
+        <h1 className="sr-only">{bn ? 'ডাক্তারের পরামর্শ' : 'Talk to a doctor'}</h1>
+        {appointmentsOnly && !user && <button type="button" className="btn btn-primary btn-block" onClick={() => navigate('/login?redirect=%2Fteleconsultation%3Fview%3Dappointments')}>{bn ? 'লগ ইন' : 'Sign in'}</button>}
 
-        {user && appointments.length > 0 && (
+        {user && appointmentsOnly && (
           <section className="tele-section" id="my-consultations" aria-labelledby="appointments-title">
             <h2 id="appointments-title" className="tele-section-title">{bn ? 'আপনার অ্যাপয়েন্টমেন্ট' : 'Your appointments'}</h2>
+            {appointmentsState === 'loading' && <p role="status">{bn ? 'লোড হচ্ছে…' : 'Loading…'}</p>}
+            {appointmentsState === 'error' && <div className="notice notice-error" role="alert"><p>{bn ? 'অ্যাপয়েন্টমেন্ট লোড হয়নি' : 'Could not load appointments'}</p><button type="button" className="btn btn-secondary btn-sm" onClick={loadAppointments}>{bn ? 'আবার চেষ্টা' : 'Try again'}</button></div>}
+            {appointmentsState === 'ready' && !appointments.length && <p className="empty-state">{bn ? 'কোনো অ্যাপয়েন্টমেন্ট নেই' : 'No appointments'}</p>}
             <ul className="appt-list stagger">
               {[...upcoming, ...past.slice(0, 5)].map((a) => {
                 const canCancel = ['pending', 'confirmed'].includes(a.status) && upcoming.includes(a);
@@ -206,10 +217,11 @@ export default function Teleconsultation({ language = 'en' }) {
           </section>
         )}
 
-        <section className="tele-section" id="doctors-section" aria-labelledby="doctors-title">
+        {appointmentsOnly && user && <button type="button" className="btn btn-primary btn-block" onClick={() => navigate('/teleconsultation')}>{bn ? 'ডাক্তার খুঁজুন' : 'Find a doctor'}</button>}
+        <section hidden={appointmentsOnly} className="tele-section" id="doctors-section" aria-labelledby="doctors-title">
           <div className="tele-section-head">
             {/* Only needed as a label when appointments are listed above. */}
-            <h2 id="doctors-title" className={`tele-section-title ${user && appointments.length > 0 ? '' : 'sr-only'}`}>
+            <h2 id="doctors-title" className="tele-section-title sr-only">
               {bn ? 'ডাক্তার' : 'Doctors'}
             </h2>
             {filter && !filterMissed && (
@@ -219,6 +231,7 @@ export default function Teleconsultation({ language = 'en' }) {
             )}
           </div>
 
+          <label className="veda-doctor-search"><Search size={19} aria-hidden="true" /><span className="sr-only">{bn ? 'ডাক্তার খুঁজুন' : 'Search doctors'}</span><input type="search" value={doctorSearch} onChange={(e) => setDoctorSearch(e.target.value)} placeholder={bn ? 'ডাক্তার খুঁজুন' : 'Search doctors'} /></label>
           {filterMissed && loadState === 'ready' && (
             <div className="notice tele-filter-notice" role="status">
               <p>{bn ? 'এই বিশেষজ্ঞ নেই — সব ডাক্তার দেখানো হচ্ছে' : 'No match — showing all doctors'}</p>
@@ -242,7 +255,7 @@ export default function Teleconsultation({ language = 'en' }) {
 
           {loadState === 'ready' && visibleDoctors.length === 0 && (
             <div className="empty-state">
-              <h3>{bn ? 'এখন কোনো ডাক্তার পাওয়া যাচ্ছে না' : 'No doctors available yet'}</h3>
+              <h3>{doctorSearch.trim() ? (bn ? 'মিলে যাওয়া ডাক্তার নেই' : 'No matching doctors') : (bn ? 'এখন কোনো ডাক্তার পাওয়া যাচ্ছে না' : 'No doctors available yet')}</h3>
               <button type="button" className="btn btn-secondary" onClick={() => navigate('/nearby')}>
                 {bn ? 'কাছের হাসপাতাল' : 'Find a hospital'}
               </button>

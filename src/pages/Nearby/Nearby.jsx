@@ -130,6 +130,7 @@ function FitCircle({ center, radiusM }) {
 
 export default function Nearby({ language = 'en' }) {
   const bn = language === 'bn';
+  const [view, setView] = useState('list');
   const [area, setArea] = useState(DEFAULT_AREA); // 'near-1'…'near-5', 'mine' or a division id
   const [location, setLocation] = useState(null);
   const [usingDefault, setUsingDefault] = useState(false);
@@ -355,7 +356,6 @@ export default function Nearby({ language = 'en' }) {
         {/* Same layout as the other pages: small label on the left, the filter on the right. */}
         <h1 className="sr-only">{bn ? 'কাছের হাসপাতাল' : 'Nearby hospitals'}</h1>
         <div className="list-head nearby-bar">
-          <h2 className="list-label">{bn ? 'হাসপাতাল' : 'Hospitals'}</h2>
           <FilterMenu
             id="hospital-area-filter"
             label={bn ? 'এলাকা বেছে নিন' : 'Choose area'}
@@ -364,6 +364,10 @@ export default function Nearby({ language = 'en' }) {
             options={areaOptions}
             onChange={changeArea}
           />
+          <div className="veda-view-switch" role="group" aria-label={bn ? 'হাসপাতাল দেখুন' : 'Hospital view'}>
+            <button type="button" aria-pressed={view === 'list'} onClick={() => setView('list')}>{bn ? 'তালিকা' : 'List'}</button>
+            <button type="button" aria-pressed={view === 'map'} onClick={() => setView('map')}>{bn ? 'ম্যাপ' : 'Map'}</button>
+          </div>
         </div>
 
         {!pickedDivision && usingDefault && !locating && (
@@ -376,7 +380,8 @@ export default function Nearby({ language = 'en' }) {
           </div>
         )}
 
-        <div className="nearby-map" id="hospital-map">
+        {view === 'list' && !ready && <div className="nearby-loading" role="status"><LoaderCircle size={18} className="nearby-spin" aria-hidden="true" /> {bn ? 'আপনার অবস্থান খোঁজা হচ্ছে…' : 'Finding your location…'}</div>}
+        {view === 'map' && <div className="nearby-map" id="hospital-map">
           {ready && mapCenter ? (
             <MapContainer center={mapCenter} zoom={mapZoom} className="nearby-leaflet" scrollWheelZoom={false}>
               <TileLayer
@@ -416,7 +421,7 @@ export default function Nearby({ language = 'en' }) {
               {bn ? 'আপনার অবস্থান খোঁজা হচ্ছে…' : 'Finding your location…'}
             </div>
           )}
-        </div>
+        </div>}
 
         {ready && (
           <section aria-labelledby="nearby-list-title">
