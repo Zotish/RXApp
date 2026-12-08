@@ -112,8 +112,13 @@ export default function FirstAid({ language = 'en' }) {
   }, [language, selectedAction, setPageBusy, speak]);
 
   const callButton = (
-    <a href="tel:999" className="btn btn-danger">
-      <Phone size={17} aria-hidden="true" /> {bn ? '৯৯৯-এ কল করুন' : 'Call 999'}
+    <a
+      href="tel:999"
+      className="firstaid-call-icon"
+      aria-label={bn ? '৯৯৯-এ কল করুন' : 'Call 999'}
+      title={bn ? '৯৯৯-এ কল করুন' : 'Call 999'}
+    >
+      <Phone size={19} aria-hidden="true" />
     </a>
   );
 
@@ -160,14 +165,7 @@ export default function FirstAid({ language = 'en' }) {
             <span className="sr-only">{bn ? 'নির্দেশনা খুঁজুন' : 'Search guides'}</span>
             <input type="search" value={guideQuery} onChange={(e) => setGuideQuery(e.target.value)} placeholder={bn ? 'নির্দেশনা খুঁজুন' : 'Search guides'} />
           </label>
-          <a
-            href="tel:999"
-            className="firstaid-call-icon"
-            aria-label={bn ? '৯৯৯-এ কল করুন' : 'Call 999'}
-            title={bn ? '৯৯৯-এ কল করুন' : 'Call 999'}
-          >
-            <Phone size={19} aria-hidden="true" />
-          </a>
+          {callButton}
         </div>
 
         {!visibleGuides.length && <p className="empty-state" role="status">{bn ? 'কোনো নির্দেশনা পাওয়া যায়নি' : 'No guides found'}</p>}
