@@ -3,7 +3,7 @@
    Profile · Language · Password · Health summary · App · Delete account
    ============================================= */
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Camera, Download, Eye, EyeOff, Trash2, UserRound } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { authAPI, publicAPI } from '../../services/api';
@@ -63,6 +63,9 @@ export default function Settings({ language, setLanguage }) {
   const bn = language === 'bn';
   const { user, loading: authLoading, updateUser, changePassword, deleteAccount } = useAuth();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const requestedSection = params.get('section');
+  const section = ['profile', 'data'].includes(requestedSection) ? requestedSection : null;
   const fileRef = useRef(null);
 
   const [profile, setProfile] = useState({ name: '', email: '', phone: '' });
@@ -84,8 +87,8 @@ export default function Settings({ language, setLanguage }) {
   const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
-    if (!authLoading && !user) navigate('/login?redirect=%2Fsettings', { replace: true });
-  }, [authLoading, user, navigate]);
+    if (!authLoading && !user) navigate(`/login?redirect=${encodeURIComponent(section ? `/settings?section=${section}` : '/settings')}`, { replace: true });
+  }, [authLoading, user, navigate, section]);
 
   // Fill the form once the profile is known (and when another tab changes it).
   useEffect(() => {
@@ -233,11 +236,11 @@ export default function Settings({ language, setLanguage }) {
     <main className="settings-page" id="settings-page">
       <div className="settings-container stagger">
         <header className="page-head">
-          <h1>{bn ? 'সেটিংস' : 'Settings'}</h1>
+          <h1 className={section ? 'sr-only' : undefined}>{bn ? 'সেটিংস' : 'Settings'}</h1>
         </header>
 
         {/* Profile */}
-        <section className="settings-card" aria-labelledby="s-profile">
+        <section className="settings-card" aria-labelledby="s-profile" hidden={Boolean(section) && section !== 'profile'}>
           <h2 id="s-profile">{bn ? 'প্রোফাইল' : 'Profile'}</h2>
 
           <div className="avatar-row">
@@ -284,7 +287,7 @@ export default function Settings({ language, setLanguage }) {
         </section>
 
         {/* Language */}
-        <section className="settings-card" aria-labelledby="s-lang">
+        <section className="settings-card" aria-labelledby="s-lang" hidden={Boolean(section)}>
           <h2 id="s-lang">{bn ? 'ভাষা' : 'Language'}</h2>
           <div className="segmented" role="radiogroup" aria-labelledby="s-lang">
             {[['en', 'English'], ['bn', 'বাংলা']].map(([code, label]) => (
@@ -304,7 +307,7 @@ export default function Settings({ language, setLanguage }) {
         </section>
 
         {/* Password */}
-        <section className="settings-card" aria-labelledby="s-pw">
+        <section className="settings-card" aria-labelledby="s-pw" hidden={Boolean(section)}>
           <h2 id="s-pw">{bn ? 'পাসওয়ার্ড পরিবর্তন' : 'Change password'}</h2>
           <form onSubmit={savePassword} className="settings-form">
             <PasswordField id="pw-current" bn={bn} label={bn ? 'বর্তমান পাসওয়ার্ড' : 'Current password'} autoComplete="current-password"
@@ -323,7 +326,7 @@ export default function Settings({ language, setLanguage }) {
         </section>
 
         {/* Health summary + app */}
-        <section className="settings-card" aria-labelledby="s-data">
+        <section className="settings-card" aria-labelledby="s-data" hidden={Boolean(section) && section !== 'data'}>
           <h2 id="s-data">{bn ? 'আপনার তথ্য' : 'Your data'}</h2>
           <div className="settings-row">
             <div>
@@ -345,7 +348,7 @@ export default function Settings({ language, setLanguage }) {
         </section>
 
         {/* Danger zone */}
-        <section className="settings-card settings-danger" aria-labelledby="s-delete">
+        <section className="settings-card settings-danger" aria-labelledby="s-delete" hidden={Boolean(section)}>
           <h2 id="s-delete">{bn ? 'অ্যাকাউন্ট মুছে ফেলুন' : 'Delete account'}</h2>
           <p className="settings-note">
             {bn

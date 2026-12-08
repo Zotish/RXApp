@@ -1,0 +1,135 @@
+/* Veda consumer UI: calm white/green layout; existing services stay intact. */
+:root{--veda-green:#00754d;--veda-ink:#18231e;--veda-soft:#edf2ee;--veda-sage:#e3efe7;--veda-muted:#58665f;--veda-width:760px;--veda-top:calc(64px + env(safe-area-inset-top,0px));--veda-bottom:calc(76px + env(safe-area-inset-bottom,0px))}
+.app-wrapper.veda-ui{--color-accent-primary:var(--veda-green);--color-accent-primary-hover:#005f3e;--color-bg-secondary:var(--veda-soft);--color-text-primary:var(--veda-ink);--color-text-secondary:var(--veda-muted);--color-text-muted:var(--veda-muted);max-width:var(--veda-width);margin-inline:auto;min-height:100dvh;background:#fff;color:var(--veda-ink)}
+body:has(.app-wrapper.veda-ui){background:#f3f5f2}
+.navbar.veda-header{height:var(--veda-top);padding:env(safe-area-inset-top,0px) 0 0;width:min(100%,var(--veda-width));inset:0 auto auto 50%;transform:translateX(-50%);background:#fff;border:0;box-shadow:none;backdrop-filter:none}
+.navbar.veda-header .veda-header-inner{width:100%;padding-inline:20px;justify-content:space-between;gap:8px}
+.veda-header-left,.navbar.veda-header .veda-header-actions{display:flex;align-items:center;gap:6px}
+.navbar.veda-header .navbar-logo{display:inline-flex;padding:7px 2px}
+.navbar.veda-header .navbar-logo-text{color:var(--veda-green);font-size:1.65rem;font-weight:800;letter-spacing:-.055em}
+.navbar.veda-header .veda-icon-button,.navbar.veda-header .nav-voice{width:44px;height:44px;flex:0 0 auto;display:grid;place-items:center;border:0;border-radius:9px;background:transparent;box-shadow:none;color:var(--veda-ink)}
+.navbar.veda-header .nav-voice{color:var(--veda-green)}
+.navbar.veda-header .nav-voice:is(.active,.speaking,.listening){background:var(--veda-sage);color:var(--veda-green)}
+.navbar.veda-header .veda-icon-button:hover,.navbar.veda-header .nav-voice:hover{background:var(--veda-soft)}
+.veda-profile-button img{width:29px;height:29px;object-fit:cover;border-radius:50%}
+.app-wrapper.veda-ui .veda-bottom-nav{position:fixed;inset:auto auto 0 50%;transform:translateX(-50%);z-index:420;width:min(100%,var(--veda-width));min-height:var(--veda-bottom);display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;padding:6px 8px calc(6px + env(safe-area-inset-bottom,0px));background:#fff;border:0;box-shadow:none;backdrop-filter:none}
+.app-wrapper.veda-ui .veda-bottom-nav .bottom-nav-item{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:56px;min-width:0;gap:5px;padding:3px 1px;background:transparent;color:#44514b;font-size:.75rem;line-height:1.22;font-weight:550;text-align:center;border:0;border-radius:8px}
+.app-wrapper.veda-ui .veda-bottom-nav .bottom-nav-item span{white-space:normal;overflow:visible;text-overflow:clip;max-width:100%}
+.app-wrapper.veda-ui .veda-bottom-nav .bottom-nav-item.active{color:var(--veda-green);font-weight:750}
+.app-wrapper.veda-ui .veda-bottom-nav .bottom-nav-item:hover{background:var(--veda-soft)}
+.app-wrapper.veda-ui .page-wrapper{min-height:100dvh;padding:var(--veda-top) 0 var(--veda-bottom);background:#fff}
+.app-wrapper.veda-ui .route-view{min-height:calc(100dvh - var(--veda-top) - var(--veda-bottom))}
+.app-wrapper.veda-ui .page-wrapper .route-view>main{min-height:0;margin:0;padding:16px 22px 24px;background:#fff}
+.app-wrapper.veda-ui :is(.home-shell,.symptom-container,.firstaid-container,.nearby-container,.tele-container,.bodymap-container,.dashboard-page .dash-container,.settings-container,.about-container){width:100%;max-width:100%;margin:0 auto}
+.app-wrapper.veda-ui .home-hero{padding:0;flex:initial}
+.app-wrapper.veda-ui .home-shell{align-items:stretch;text-align:left}
+.app-wrapper.veda-ui .home-finder{animation:none}
+.app-wrapper.veda-ui .cf{max-width:100%}
+.app-wrapper.veda-ui .cf-search{min-height:50px;padding:2px 12px;border:0;border-radius:11px;background:var(--veda-soft);box-shadow:none;transform:none;gap:10px}
+.app-wrapper.veda-ui .cf-search:focus-within{outline:2px solid #70a18a;outline-offset:2px;box-shadow:none}
+.app-wrapper.veda-ui .cf-input{height:46px;font-size:1rem;font-weight:500;color:var(--veda-ink)}
+.app-wrapper.veda-ui .cf-input::placeholder{color:#66736c;opacity:1}
+.app-wrapper.veda-ui .cf-search-icon{color:#394b42}
+.app-wrapper.veda-ui .cf-mic{visibility:hidden;width:40px;height:44px;background:transparent;color:var(--veda-green);border-radius:8px}
+.app-wrapper.veda-ui .cf-search:focus-within .cf-mic,.app-wrapper.veda-ui .cf-mic.listening{visibility:visible}
+.app-wrapper.veda-ui .cf-hero .cf-dropdown{position:static;margin-top:6px}
+.app-wrapper.veda-ui .cf-dropdown{border-radius:12px;max-height:min(340px,50dvh);box-shadow:0 10px 24px #1b352519}
+.app-wrapper.veda-ui .veda-search-continue{margin-top:13px;width:100%}
+.app-wrapper.veda-ui .veda-common-conditions{margin-top:18px;display:grid;gap:2px}
+.app-wrapper.veda-ui .veda-common-condition,.app-wrapper.veda-ui .cb-card{min-height:51px;width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 3px;text-align:left;border:0;background:transparent;border-radius:8px;font-size:.98rem;font-weight:550;color:var(--veda-ink);box-shadow:none}
+.app-wrapper.veda-ui :is(.veda-common-condition,.cb-card,.firstaid-row):hover{background:#f6f8f6;color:var(--veda-green);transform:none;box-shadow:none}
+.app-wrapper.veda-ui .cb{margin-top:14px}
+.app-wrapper.veda-ui .cb-grid{grid-template-columns:1fr;gap:2px}
+.app-wrapper.veda-ui .cb-card::after{content:'';border-top:1.5px solid #6b7971;border-right:1.5px solid #6b7971;width:7px;height:7px;flex:0 0 auto;transform:rotate(45deg);margin-right:5px}
+.app-wrapper.veda-ui .cb .list-head{justify-content:flex-end;margin-bottom:4px}
+.app-wrapper.veda-ui .filter-menu-btn{min-height:44px;background:var(--veda-soft);border:0;border-radius:10px;color:var(--veda-ink);font-weight:600}
+.app-wrapper.veda-ui .filter-menu-btn.is-filtered{background:var(--veda-sage);color:var(--veda-green)}
+.app-wrapper.veda-ui :is(.cf-panel,.cf-result){padding:0;border:0;border-radius:0;box-shadow:none;margin-top:20px;scroll-margin-top:calc(var(--veda-top) + 10px)}
+.app-wrapper.veda-ui .cf-panel-head h2{font-size:1.03rem;font-weight:600}
+.app-wrapper.veda-ui .cf-kicker,.app-wrapper.veda-ui .cf-result-head h2{color:var(--veda-ink);font-size:1.3rem;font-weight:750}
+.app-wrapper.veda-ui .cf-ages{grid-template-columns:1fr;gap:7px}
+.app-wrapper.veda-ui .cf-age{min-height:48px;display:flex;align-items:center;justify-content:space-between;padding:10px 12px;text-align:left;background:var(--veda-soft);border:0;border-radius:8px;font-weight:600}
+.app-wrapper.veda-ui .cf-result-head{border-bottom:0;padding-bottom:5px}
+.app-wrapper.veda-ui .cf-block h3{font-size:.96rem;text-transform:none;letter-spacing:0;color:var(--veda-ink)}
+.app-wrapper.veda-ui .cf-next{display:grid;grid-template-columns:1fr;gap:9px}
+.app-wrapper.veda-ui .cf-safety{border-radius:10px}
+.app-wrapper.veda-ui .firstaid-bar{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+.app-wrapper.veda-ui .veda-guide-search,.app-wrapper.veda-ui .veda-doctor-search{display:flex;align-items:center;gap:10px;min-height:50px;background:var(--veda-soft);border-radius:10px;padding:0 12px;color:#405149}
+.app-wrapper.veda-ui .veda-guide-search{flex:1;min-width:0}
+.app-wrapper.veda-ui :is(.veda-guide-search,.veda-doctor-search) input{width:100%;min-width:0;min-height:44px;font:inherit;font-size:1rem;border:0;background:transparent;outline:0;color:var(--veda-ink)}
+.app-wrapper.veda-ui :is(.veda-guide-search,.veda-doctor-search):focus-within{outline:2px solid #70a18a;outline-offset:2px}
+.app-wrapper.veda-ui .firstaid-call-icon{width:44px;height:44px;flex:0 0 auto;color:var(--veda-green);border:0;background:transparent}
+.app-wrapper.veda-ui .firstaid-list{gap:2px}
+.app-wrapper.veda-ui .firstaid-row{min-height:55px;padding:10px 3px;border:0;border-radius:8px;box-shadow:none}
+.app-wrapper.veda-ui .firstaid-row-title{font-weight:550}
+.app-wrapper.veda-ui .firstaid-urgency{font-size:.72rem;font-weight:600}
+.app-wrapper.veda-ui .firstaid-detail-head{margin-bottom:16px;gap:10px}
+.app-wrapper.veda-ui .firstaid-detail-head h1{font-size:1.45rem}
+.app-wrapper.veda-ui .firstaid-steps{gap:7px}
+.app-wrapper.veda-ui .firstaid-steps li{border:0;padding:12px 8px;border-radius:10px;gap:10px}
+.app-wrapper.veda-ui .firstaid-steps li.active{background:var(--veda-sage)}
+.app-wrapper.veda-ui .firstaid-detail-call .btn{background:var(--veda-green);color:#fff;width:100%}
+.app-wrapper.veda-ui .nearby-bar{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.app-wrapper.veda-ui .veda-view-switch{display:flex;gap:3px;padding:3px;border-radius:9px;background:var(--veda-soft)}
+.app-wrapper.veda-ui .veda-view-switch button{min-height:38px;padding:5px 12px;border-radius:7px;color:var(--veda-muted);font-weight:600}
+.app-wrapper.veda-ui .veda-view-switch button[aria-pressed=true]{background:#fff;color:var(--veda-green)}
+.app-wrapper.veda-ui .nearby-map{height:clamp(230px,40dvh,380px);border:0;border-radius:12px;box-shadow:none}
+.app-wrapper.veda-ui .nearby-row+.nearby-row{border-top:0}
+.app-wrapper.veda-ui .nearby-list{border:0;box-shadow:none}
+.app-wrapper.veda-ui .nearby-row{padding:12px 2px;gap:9px;border:0}
+.app-wrapper.veda-ui .nearby-row-icon{background:transparent;color:var(--veda-green)}
+.app-wrapper.veda-ui .nearby-row-actions .btn{min-height:44px;border:0;background:var(--veda-soft)}
+.app-wrapper.veda-ui .nearby-list-head h2{font-size:.88rem;color:var(--veda-muted);font-weight:550}
+.app-wrapper.veda-ui .tele-section{margin-bottom:20px}
+.app-wrapper.veda-ui .tele-section-head{margin:0 0 10px}
+.app-wrapper.veda-ui .veda-doctor-search{margin-bottom:12px}
+.app-wrapper.veda-ui .doctor-grid{grid-template-columns:1fr;gap:10px}
+.app-wrapper.veda-ui .doctor-card,.app-wrapper.veda-ui .appt-item{border:0;border-radius:11px;padding:13px 4px;background:#fff;box-shadow:none}
+.app-wrapper.veda-ui .doctor-card.skeleton{background:var(--veda-soft)}
+.app-wrapper.veda-ui .doctor-initials{background:var(--veda-soft);color:var(--veda-green);border-radius:50%}
+.app-wrapper.veda-ui .doctor-foot{border-top:0}
+.app-wrapper.veda-ui .doctor-id p{color:var(--veda-muted)}
+.app-wrapper.veda-ui .modal{border-radius:15px;box-shadow:0 8px 28px #1b35251c}
+.app-wrapper.veda-ui .modal-actions{gap:8px}
+.app-wrapper.veda-ui .modal-actions .btn{flex:1}
+.app-wrapper.veda-ui .toast{bottom:calc(var(--veda-bottom) + 10px)}
+.app-wrapper.veda-ui .veda-profile-identity{display:flex;align-items:center;gap:13px;margin-bottom:16px}
+.app-wrapper.veda-ui .veda-profile-avatar{width:58px;height:58px;border-radius:50%;background:var(--veda-soft);color:var(--veda-green);display:grid;place-items:center;flex:0 0 auto;overflow:hidden}
+.app-wrapper.veda-ui .veda-profile-avatar img{width:100%;height:100%;object-fit:cover}
+.app-wrapper.veda-ui .veda-profile-identity>div{display:flex;flex-direction:column;min-width:0;gap:3px}
+.app-wrapper.veda-ui .veda-profile-identity strong{font-size:1.14rem;overflow-wrap:anywhere}
+.app-wrapper.veda-ui .veda-profile-identity span:not(.veda-profile-avatar){color:var(--veda-muted);font-size:.83rem;overflow-wrap:anywhere}
+.app-wrapper.veda-ui .veda-profile-links{margin-top:18px;display:grid;gap:2px}
+.app-wrapper.veda-ui .veda-profile-row{display:flex;align-items:center;width:100%;min-height:51px;padding:9px 3px;gap:12px;color:var(--veda-ink);background:transparent;border-radius:9px;text-align:left}
+.app-wrapper.veda-ui .veda-profile-row>svg:first-child{color:var(--veda-green);flex:0 0 auto}
+.app-wrapper.veda-ui .veda-profile-row>span{flex:1;min-width:0;font-size:.95rem;font-weight:550}
+.app-wrapper.veda-ui .veda-profile-row>svg:last-child{flex:0 0 auto;color:#718077}
+.app-wrapper.veda-ui .veda-profile-row:hover{background:#f6f8f6}
+.app-wrapper.veda-ui .veda-profile-language h1{font-size:1.3rem;margin:0 0 20px}
+.app-wrapper.veda-ui .veda-language-options{display:grid;gap:8px;margin-bottom:16px}
+.app-wrapper.veda-ui .veda-language-options button{min-height:48px;text-align:left;padding:10px 14px;border-radius:9px;background:var(--veda-soft)}
+.app-wrapper.veda-ui .veda-language-options button.selected{color:var(--veda-green);background:var(--veda-sage);font-weight:750}
+.app-wrapper.veda-ui .auth-page .auth-card{width:100%;max-width:460px;margin:0 auto;padding:0;border:0;border-radius:0;box-shadow:none;background:#fff}
+.app-wrapper.veda-ui .auth-card::before{display:none}
+.app-wrapper.veda-ui .auth-title,.app-wrapper.veda-ui .page-head h1{font-size:1.45rem;letter-spacing:-.03em}
+.app-wrapper.veda-ui :is(.settings-card,.dash-card,.bodymap-panel){border:0;box-shadow:none;padding:12px 0;border-radius:0;background:#fff}
+.app-wrapper.veda-ui .dash-head{gap:12px;margin-bottom:14px}
+.app-wrapper.veda-ui .dash-list li,.app-wrapper.veda-ui .settings-row{border-top:0}
+.app-wrapper.veda-ui .settings-card h2,.app-wrapper.veda-ui .dash-card-head h2{font-weight:650;font-size:1.03rem}
+.app-wrapper.veda-ui .bodymap-area{border:0;box-shadow:none;border-radius:8px}
+.app-wrapper.veda-ui .bodymap-conditions li+li{border-top:0}
+.app-wrapper.veda-ui .about-values li{border:0;box-shadow:none;background:#fff}
+.app-wrapper.veda-ui .btn{min-height:46px;border-radius:9px;letter-spacing:0;box-shadow:none}
+.app-wrapper.veda-ui .btn-primary{background:var(--veda-green);color:#fff}
+.app-wrapper.veda-ui .btn-secondary{border:0;background:var(--veda-soft);color:#244137}
+.app-wrapper.veda-ui .btn-sm{min-height:44px}
+.app-wrapper.veda-ui .btn-primary:hover:not(:disabled){background:#005f3e;box-shadow:none}
+.app-wrapper.veda-ui .field label{color:#36443d;font-weight:600}
+.app-wrapper.veda-ui .field :is(input,select,textarea){border:0;border-radius:9px;min-height:46px;background:var(--veda-soft);color:var(--veda-ink);font-size:1rem}
+.app-wrapper.veda-ui :is(button,a,input,select,textarea):focus-visible{outline:2px solid #478970;outline-offset:3px}
+.app-wrapper.veda-ui [hidden]{display:none!important}
+.app-wrapper:not(.veda-ui) .veda-header{width:100%}
+.app-wrapper:not(.veda-ui) .veda-header-inner{max-width:1160px;margin-inline:auto}
+@media(max-width:480px){.app-wrapper.veda-ui .page-wrapper .route-view>main{padding:12px 18px 20px}.navbar.veda-header .veda-header-inner{padding-inline:18px}.app-wrapper.veda-ui .veda-bottom-nav .bottom-nav-item{font-size:.72rem}}
+@media(max-width:360px){.app-wrapper.veda-ui .page-wrapper .route-view>main{padding-inline:14px}.app-wrapper.veda-ui .veda-bottom-nav .bottom-nav-item{font-size:.68rem}.app-wrapper.veda-ui .filter-menu-btn{white-space:normal}}
+@media(prefers-reduced-motion:reduce){.navbar.veda-header .nav-voice.listening{animation:none}}

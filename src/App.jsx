@@ -14,6 +14,7 @@ import Home from './pages/Home/Home';
 import './App.css';
 import './redesign.css';
 import './motion.css';
+import './veda-ui.css';
 
 // Secondary pages are loaded on demand to keep the first load small.
 const SymptomChecker = lazy(() => import('./pages/SymptomChecker/SymptomChecker'));
@@ -25,6 +26,7 @@ const AuthPage = lazy(() => import('./pages/Auth/AuthPage'));
 const AdminPanel = lazy(() => import('./pages/Admin/AdminPanel'));
 const Dashboard = lazy(() => import('./pages/Dashboard/Dashboard'));
 const Settings = lazy(() => import('./pages/Settings/Settings'));
+const Profile = lazy(() => import('./pages/Profile/Profile'));
 const Nearby = lazy(() => import('./pages/Nearby/Nearby'));
 
 const notificationsSupported = () => typeof window !== 'undefined' && 'Notification' in window;
@@ -104,7 +106,7 @@ export default function App() {
         <VoiceProvider>
           <LanguageSync setLanguage={setLanguage} />
           <ReminderChecker />
-          <div className="app-wrapper" id="app-root">
+          <div className={`app-wrapper${location.pathname === '/admin' ? '' : ' veda-ui'}`} id="app-root">
             <a className="skip-link" href="#main-content">{language === 'bn' ? 'মূল অংশে যান' : 'Skip to content'}</a>
             <Navbar language={language} setLanguage={setLanguage} />
             <div className="page-wrapper" id="main-content">
@@ -122,6 +124,7 @@ export default function App() {
                       <Route path="/nearby" element={<Nearby language={language} />} />
                       <Route path="/login" element={<AuthPage language={language} setLanguage={setLanguage} />} />
                       <Route path="/dashboard" element={<Dashboard language={language} />} />
+                      <Route path="/profile" element={<Profile language={language} setLanguage={setLanguage} />} />
                       <Route path="/settings" element={<Settings language={language} setLanguage={setLanguage} />} />
                       <Route path="/admin" element={<AdminPanel />} />
                       <Route path="*" element={<Navigate to="/" replace />} />
