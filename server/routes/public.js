@@ -12,7 +12,8 @@ import { redactAntibioticDoses } from '../../src/features/conditions/prescriptio
 
 const router = Router();
 
-const writeLimiter = rateLimit({ windowMs: 60 * 1000, max: 30 });
+// Signed-in people are counted one by one, because many visitors can arrive through one shared address.
+const writeLimiter = rateLimit({ windowMs: 60 * 1000, max: 30, keyGenerator: (req) => req.user?.id || req.ip });
 const bookingLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
   max: 10,
@@ -101,7 +102,7 @@ router.get('/subscription-plans', async (req, res) => {
 
 // POST /api/public/symptom-check — log a check (anonymous or signed in).
 // `saved: true` puts a check the person has already seen into their history; it was counted when they saw it.
-router.post('/symptom-check', writeLimiter, optionalAuthenticate, async (req, res) => {
+router.post('/symptom-check', optionalAuthenticate, writeLimiter, async (req, res) => {
   const body = req.body || {};
   const symptoms = v.stringList(body.symptoms, 'Symptoms', { maxItems: 100, maxLength: 200, required: true });
   const matched = v.stringList(body.matched_conditions, 'Matched conditions', { maxItems: 20, maxLength: 200 }) || [];

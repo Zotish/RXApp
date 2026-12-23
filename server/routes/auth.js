@@ -6,10 +6,11 @@ import bcrypt from 'bcryptjs';
 import { v4 as uuidv4 } from 'uuid';
 import db, { findUserIdByEmail } from '../db.js';
 import { generateToken, authenticate } from '../middleware/auth.js';
-import { rateLimit } from '../middleware/security.js';
+import { noStore, rateLimit } from '../middleware/security.js';
 import * as v from '../utils/validate.js';
 
 const router = Router();
+router.use(noStore); // every answer here holds a session or a profile
 
 const BCRYPT_ROUNDS = 10;
 // Used so a login for an unknown email costs the same as a wrong password.

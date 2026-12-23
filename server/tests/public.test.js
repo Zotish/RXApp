@@ -174,3 +174,14 @@ describe('consultations', () => {
     assert.equal((await t.request('PUT', `/public/consultations/${booked.body.id}/cancel`, { token: owner.token })).status, 400);
   });
 });
+
+describe('limits', () => {
+  test('guests who use up a shared address do not stop a signed-in person from saving', async () => {
+    const u = await t.registerUser();
+    let guest;
+    for (let i = 0; i < 31; i += 1) guest = await t.request('POST', '/public/symptom-check', { body: { symptoms: ['fever'] } });
+    assert.equal(guest.status, 429);
+    const saved = await t.request('POST', '/public/symptom-check', { token: u.token, body: { symptoms: ['fever'], saved: true } });
+    assert.equal(saved.status, 201);
+  });
+});

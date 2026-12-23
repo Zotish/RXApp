@@ -108,6 +108,7 @@ describe('login & sessions', () => {
     const me = await t.request('GET', '/auth/me', { token: u.token });
     assert.equal(me.status, 200);
     assert.equal(me.body.user.id, u.user.id);
+    assert.equal(me.headers.get('cache-control'), 'no-store', 'a proxy must not keep a profile');
   });
 
   test('rate limits repeated login attempts for one account', async () => {
