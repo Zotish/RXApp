@@ -16,7 +16,7 @@ function loadConfig(env) {
   const result = spawnSync(process.execPath, [
     '--input-type=module',
     '-e',
-    `const { default: c } = await import(${JSON.stringify(configUrl)}); console.log(JSON.stringify({ secret: c.jwtSecret, admin: c.admin }));`,
+    `const { default: c } = await import(${JSON.stringify(configUrl)}); console.log(JSON.stringify({ secret: c.jwtSecret, admin: c.admin, database: c.database }));`,
   ], {
     cwd: emptyDir,
     env: { PATH: process.env.PATH, NODE_PATH: path.join(serverDir, '..', 'node_modules'), ...env },
@@ -29,6 +29,21 @@ test('production refuses to start without a strong JWT_SECRET', () => {
   assert.notEqual(loadConfig({ NODE_ENV: 'production' }).status, 0);
   assert.notEqual(loadConfig({ VERCEL: '1', JWT_SECRET: 'too-short' }).status, 0);
   assert.equal(loadConfig({ NODE_ENV: 'production', JWT_SECRET: 'x'.repeat(40) }).status, 0);
+});
+
+test('on Vercel a Turso database is required, because files do not survive there', () => {
+  const vercel = { VERCEL: '1', JWT_SECRET: 'x'.repeat(40) };
+  const missing = loadConfig(vercel);
+  assert.notEqual(missing.status, 0);
+  assert.match(missing.stderr, /TURSO_DATABASE_URL is not set/);
+
+  const { out } = loadConfig({ ...vercel, TURSO_DATABASE_URL: 'libsql://veda.example', TURSO_AUTH_TOKEN: 'token' });
+  assert.deepEqual(out.database, { url: 'libsql://veda.example', authToken: 'token' });
+});
+
+test('without Turso the database is a file on this computer', () => {
+  assert.equal(path.basename(loadConfig({}).out.database.file), 'veda.db');
+  assert.equal(loadConfig({ DATABASE_PATH: '/data/clinic.db' }).out.database.file, '/data/clinic.db');
 });
 
 test('without a secret outside production, a random per-process secret is used (never a known constant)', () => {

@@ -1,381 +1,247 @@
-/* =============================================
-   VEDA - Settings
-   Profile · Language · Password · Health summary · App · Delete account
-   ============================================= */
-import { useEffect, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Camera, Download, Eye, EyeOff, Trash2, UserRound } from 'lucide-react';
+/* Privacy & settings, password, account deletion, and spoken alerts. */
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { SAMPLE_DATA, forgetCare, useCare } from '../../care/CareContext';
+import { setNotifications, setVoiceAlerts, toggleAlertKind } from '../../care/careStore.js';
+import { askForNotifications, speakAlert, stopSpeaking } from '../../care/notifications.js';
+import { ALERT_KINDS, alertLanguage, sampleAlertText } from '../../care/voiceAlerts.js';
 import { useAuth } from '../../context/AuthContext';
-import { authAPI, publicAPI } from '../../services/api';
-import { downloadHealthReport } from './healthReport';
-import './Settings.css';
+import { useClearHistory } from '../../features/conditions/useHistory';
+import { useLang } from '../../i18n/LanguageContext';
+import Icon from '../../ui/Icon';
+import { Button, Field, FormError, PasswordField, Row, Title, Toggle } from '../../ui/kit';
+import Sheet from '../../ui/Sheet';
+import { useToast } from '../../ui/ToastContext';
+import useGoBack from '../../ui/useGoBack.js';
+import { SignedIn } from '../Profile/Profile';
 
-const AVATAR_SIZE = 320;
+export default function Settings() {
+  const { t } = useLang();
+  const { user } = useAuth();
+  const { care, change, reset } = useCare();
+  const clearHistory = useClearHistory();
+  const showToast = useToast();
+  const [sheet, setSheet] = useState('');
+  const [error, setError] = useState('');
+  const close = () => { setSheet(''); setError(''); };
 
-function compressImage(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      const img = new window.Image();
-      img.onload = () => {
-        const side = Math.min(img.width, img.height);
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.min(side, AVATAR_SIZE);
-        canvas.height = canvas.width;
-        canvas.getContext('2d').drawImage(
-          img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, canvas.width, canvas.height,
-        );
-        resolve(canvas.toDataURL('image/jpeg', 0.85));
-      };
-      img.onerror = reject;
-      img.src = e.target.result;
-    };
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
-  });
-}
+  const toggleNotifications = async (on) => {
+    change(setNotifications, on);
+    if (!on) { stopSpeaking(); return; }
+    if (!(await askForNotifications())) showToast(t('Allow notifications in your browser to be alerted.'));
+  };
+  const clear = async () => {
+    try {
+      await clearHistory();
+      close();
+      showToast(t('History cleared'));
+    } catch (err) { setError(err.message); }
+  };
+  const resetData = () => {
+    stopSpeaking();
+    reset();
+    close();
+    showToast(SAMPLE_DATA ? t('Demo data reset') : t('Data on this device deleted'));
+  };
 
-function Status({ state }) {
-  if (!state) return null;
   return (
-    <div className={`notice ${state.type === 'error' ? 'notice-error' : 'notice-success'}`} role={state.type === 'error' ? 'alert' : 'status'}>
-      <p>{state.message}</p>
-    </div>
-  );
-}
-
-function PasswordField({ id, label, value, onChange, autoComplete, bn }) {
-  const [show, setShow] = useState(false);
-  return (
-    <div className="field">
-      <label htmlFor={id}>{label}</label>
-      <div className="password-input">
-        <input id={id} type={show ? 'text' : 'password'} value={value} onChange={onChange} autoComplete={autoComplete} />
-        <button type="button" onClick={() => setShow((s) => !s)} aria-label={show ? (bn ? 'লুকান' : 'Hide password') : (bn ? 'দেখুন' : 'Show password')}>
-          {show ? <EyeOff size={18} /> : <Eye size={18} />}
-        </button>
+    <>
+      <Title>{t('Privacy & settings')}</Title>
+      <Toggle label={t('Notification preferences')} on={care.notifications} onChange={toggleNotifications} />
+      <div className="list">
+        <Row lead="volume" label={t('Voice alerts')} sub={care.voiceAlerts.enabled ? t('Enabled') : t('Off')} to="/settings/voice-alerts" />
+        <Row lead="globe" label={t('Language')} to="/profile/language" />
+        <Row lead="shield" label={t('Privacy information')} onClick={() => setSheet('privacy')} />
+        <Row lead="clock" label={t('Clear history')} onClick={() => setSheet('history')} />
+        <Row lead="settings" label={SAMPLE_DATA ? t('Reset demo data') : t('Delete data on this device')} onClick={() => setSheet('reset')} />
+        <Row lead="download" label={t('Install app')} onClick={() => window.dispatchEvent(new CustomEvent('veda-trigger-install'))} />
+        {user && <Row lead="lock" label={t('Change password')} to="/settings/password" />}
+        {user && <Row lead="trash" label={t('Delete account')} to="/settings/delete-account" />}
+        {user && <Row lead="logout" label={t('Sign out')} onClick={() => window.dispatchEvent(new CustomEvent('veda-logout'))} />}
       </div>
-    </div>
+
+      {sheet === 'privacy' && (
+        <Sheet title={t('Privacy')} onClose={close}>
+          <p className="smallnote lead">{t('Your notes, documents, reminders, family profiles and follow-ups stay on this device.')}</p>
+          <p className="smallnote lead">{t('When you sign in, your profile, appointments and saved checks are kept in your Veda account. Delete the account to remove them.')}</p>
+          <p className="smallnote lead">{t('To find hospitals, your location is sent to OpenStreetMap. Veda does not save it.')}</p>
+          <Button onClick={close}>{t('Done')}</Button>
+        </Sheet>
+      )}
+      {sheet === 'history' && (
+        <Sheet title={t('Clear history?')} onClose={close}>
+          <p className="smallnote lead">{t('This deletes every saved check. It cannot be undone.')}</p>
+          <FormError>{error}</FormError>
+          <Button onClick={clear}>{t('Clear')}</Button>
+        </Sheet>
+      )}
+      {sheet === 'reset' && (
+        <Sheet title={SAMPLE_DATA ? t('Reset sample data?') : t('Delete data on this device?')} onClose={close}>
+          <p className="smallnote lead">{t('Notes, documents, reminders, saved checks, family profiles, follow-ups and the chamber workspace go back to the start. It cannot be undone.')}</p>
+          <Button onClick={resetData}>{SAMPLE_DATA ? t('Reset demo') : t('Delete')}</Button>
+        </Sheet>
+      )}
+    </>
   );
 }
 
-export default function Settings({ language, setLanguage }) {
-  const bn = language === 'bn';
-  const { user, loading: authLoading, updateUser, changePassword, deleteAccount } = useAuth();
+export function ChangePassword() {
+  const { t } = useLang();
+  const { changePassword } = useAuth();
+  const showToast = useToast();
+  const goBack = useGoBack('/settings');
+  const [form, setForm] = useState({ current: '', next: '', confirm: '' });
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
+
+  const save = async (e) => {
+    e.preventDefault();
+    setError('');
+    if (!form.current) { setError(t('Enter your current password.')); return; }
+    if (form.next.length < 8) { setError(t('The password must be at least 8 characters.')); return; }
+    if (form.next !== form.confirm) { setError(t('The new passwords do not match.')); return; }
+    setBusy(true);
+    try {
+      await changePassword(form.current, form.next);
+      goBack();
+      showToast(t('Password changed. Other devices are signed out.'));
+    } catch (err) {
+      setError(err.message);
+      setBusy(false);
+    }
+  };
+
+  return (
+    <SignedIn path="/settings/password">
+      {() => (
+        <form onSubmit={save}>
+          <Title>{t('Change password')}</Title>
+          <PasswordField label={t('Current password')} autoComplete="current-password" value={form.current} onChange={set('current')} />
+          <PasswordField label={t('New password')} autoComplete="new-password" value={form.next} onChange={set('next')} hint={t('At least 8 characters')} />
+          <PasswordField label={t('Confirm new password')} autoComplete="new-password" value={form.confirm} onChange={set('confirm')} />
+          <FormError>{error}</FormError>
+          <div className="sp18" />
+          <Button type="submit" disabled={busy}>{busy ? t('Please wait…') : t('Save')}</Button>
+        </form>
+      )}
+    </SignedIn>
+  );
+}
+
+export function DeleteAccount() {
+  const { t } = useLang();
+  const { user, deleteAccount } = useAuth();
   const navigate = useNavigate();
-  const [params] = useSearchParams();
-  const requestedSection = params.get('section');
-  const section = ['profile', 'data'].includes(requestedSection) ? requestedSection : null;
-  const fileRef = useRef(null);
+  const showToast = useToast();
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
 
-  const [profile, setProfile] = useState({ name: '', email: '', phone: '' });
-  const [profileState, setProfileState] = useState(null);
-  const [savingProfile, setSavingProfile] = useState(false);
-  const [avatarBusy, setAvatarBusy] = useState(false);
-  const [avatarState, setAvatarState] = useState(null);
-
-  const [pw, setPw] = useState({ current: '', next: '', confirm: '' });
-  const [pwState, setPwState] = useState(null);
-  const [savingPw, setSavingPw] = useState(false);
-
-  const [reportBusy, setReportBusy] = useState(false);
-  const [reportState, setReportState] = useState(null);
-
-  const [deleteOpen, setDeleteOpen] = useState(false);
-  const [deletePw, setDeletePw] = useState('');
-  const [deleteState, setDeleteState] = useState(null);
-  const [deleting, setDeleting] = useState(false);
-
-  useEffect(() => {
-    if (!authLoading && !user) navigate(`/login?redirect=${encodeURIComponent(section ? `/settings?section=${section}` : '/settings')}`, { replace: true });
-  }, [authLoading, user, navigate, section]);
-
-  // Fill the form once the profile is known (and when another tab changes it).
-  useEffect(() => {
-    if (user) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setProfile({ name: user.name || '', email: user.email || '', phone: user.phone || '' });
-    }
-  }, [user?.id, user?.name, user?.email, user?.phone]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  if (authLoading || !user) {
-    return <div className="page-loading" role="status"><span className="page-loading-spinner" /></div>;
-  }
-
-  const dirty = profile.name.trim() !== (user.name || '')
-    || profile.email.trim().toLowerCase() !== (user.email || '')
-    || profile.phone.trim() !== (user.phone || '');
-
-  const saveProfile = async (e) => {
+  const remove = async (e) => {
     e.preventDefault();
-    setProfileState(null);
-    if (!profile.name.trim()) {
-      setProfileState({ type: 'error', message: bn ? 'নাম খালি রাখা যাবে না।' : 'Name cannot be empty.' });
-      return;
-    }
-    setSavingProfile(true);
+    setError('');
+    setBusy(true);
     try {
-      const res = await authAPI.updateProfile({
-        name: profile.name.trim(),
-        email: profile.email.trim(),
-        phone: profile.phone.trim(),
-      });
-      updateUser(res.user);
-      setProfileState({ type: 'success', message: bn ? 'প্রোফাইল সেভ হয়েছে।' : 'Profile saved.' });
-    } catch (err) {
-      setProfileState({ type: 'error', message: err.message });
-    } finally {
-      setSavingProfile(false);
-    }
-  };
-
-  const onAvatarFile = async (e) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    setAvatarState(null);
-    if (!file.type.startsWith('image/')) {
-      setAvatarState({ type: 'error', message: bn ? 'একটি ছবি ফাইল বেছে নিন।' : 'Please choose an image file.' });
-      return;
-    }
-    if (file.size > 10 * 1024 * 1024) {
-      setAvatarState({ type: 'error', message: bn ? 'ছবি ১০ MB-এর কম হতে হবে।' : 'The image must be under 10 MB.' });
-      return;
-    }
-    setAvatarBusy(true);
-    try {
-      const res = await authAPI.updateProfile({ avatar: await compressImage(file) });
-      updateUser(res.user);
-    } catch (err) {
-      setAvatarState({ type: 'error', message: err.message || (bn ? 'ছবি আপলোড হয়নি।' : 'Upload failed.') });
-    } finally {
-      setAvatarBusy(false);
-    }
-  };
-
-  const removeAvatar = async () => {
-    setAvatarBusy(true);
-    setAvatarState(null);
-    try {
-      const res = await authAPI.updateProfile({ avatar: '__REMOVE__' });
-      updateUser(res.user);
-    } catch (err) {
-      setAvatarState({ type: 'error', message: err.message });
-    } finally {
-      setAvatarBusy(false);
-    }
-  };
-
-  const switchLanguage = (lang) => {
-    if (lang === language) return;
-    setLanguage(lang);
-    updateUser({ language: lang });
-    authAPI.updateProfile({ language: lang }).catch(() => { /* saved locally; synced next time */ });
-  };
-
-  const savePassword = async (e) => {
-    e.preventDefault();
-    setPwState(null);
-    if (!pw.current) {
-      setPwState({ type: 'error', message: bn ? 'বর্তমান পাসওয়ার্ড দিন।' : 'Enter your current password.' });
-      return;
-    }
-    if (pw.next.length < 8) {
-      setPwState({ type: 'error', message: bn ? 'নতুন পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে।' : 'The new password must be at least 8 characters.' });
-      return;
-    }
-    if (pw.next !== pw.confirm) {
-      setPwState({ type: 'error', message: bn ? 'নতুন পাসওয়ার্ড দুটি মিলছে না।' : 'The new passwords do not match.' });
-      return;
-    }
-    setSavingPw(true);
-    try {
-      await changePassword(pw.current, pw.next);
-      setPw({ current: '', next: '', confirm: '' });
-      setPwState({ type: 'success', message: bn ? 'পাসওয়ার্ড পরিবর্তন হয়েছে। অন্য ডিভাইস থেকে লগ আউট করা হয়েছে।' : 'Password changed. You have been signed out on other devices.' });
-    } catch (err) {
-      setPwState({ type: 'error', message: err.message });
-    } finally {
-      setSavingPw(false);
-    }
-  };
-
-  const downloadReport = async () => {
-    setReportBusy(true);
-    setReportState(null);
-    try {
-      let history = [];
-      try {
-        history = (await publicAPI.getMyHistory()).history || [];
-      } catch {
-        try { history = JSON.parse(localStorage.getItem('veda_local_history') || '[]'); } catch { history = []; }
-      }
-      await downloadHealthReport(user, history);
-    } catch (err) {
-      console.error(err);
-      setReportState({ type: 'error', message: bn ? 'PDF তৈরি করা যায়নি।' : 'Could not create the PDF.' });
-    } finally {
-      setReportBusy(false);
-    }
-  };
-
-  const confirmDelete = async (e) => {
-    e.preventDefault();
-    setDeleteState(null);
-    setDeleting(true);
-    try {
-      await deleteAccount(deletePw);
+      const { id } = user;
+      await deleteAccount(password);
       navigate('/', { replace: true });
+      forgetCare(id);
+      showToast(t('Account deleted'));
     } catch (err) {
-      setDeleteState({ type: 'error', message: err.message });
-      setDeleting(false);
+      setError(err.message);
+      setBusy(false);
     }
   };
 
   return (
-    <main className="settings-page" id="settings-page">
-      <div className="settings-container stagger">
-        <header className="page-head">
-          <h1 className={section ? 'sr-only' : undefined}>{bn ? 'সেটিংস' : 'Settings'}</h1>
-        </header>
+    <SignedIn path="/settings/delete-account">
+      {() => (
+        <form onSubmit={remove}>
+          <Title>{t('Delete account')}</Title>
+          <p className="section-copy">{t('This permanently deletes your account, saved checks and appointments, and your data on this device.')}</p>
+          <PasswordField label={t('Enter your password to confirm')} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+          <FormError>{error}</FormError>
+          <div className="sp18" />
+          <Button type="submit" disabled={!password || busy}>{busy ? t('Please wait…') : t('Delete permanently')}</Button>
+        </form>
+      )}
+    </SignedIn>
+  );
+}
 
-        {/* Profile */}
-        <section className="settings-card" aria-labelledby="s-profile" hidden={Boolean(section) && section !== 'profile'}>
-          <h2 id="s-profile">{bn ? 'প্রোফাইল' : 'Profile'}</h2>
+export function VoiceAlerts() {
+  const { t } = useLang();
+  const { care, change } = useCare();
+  const a = care.voiceAlerts;
+  const locked = !care.notifications || !a.enabled;
+  const set = (patch) => change(setVoiceAlerts, patch);
 
-          <div className="avatar-row">
-            {user.avatar
-              ? <img src={user.avatar} alt="" className="avatar-img" />
-              : <span className="avatar-img avatar-fallback" aria-hidden="true"><UserRound size={26} /></span>}
-            <div className="avatar-actions">
-              <input ref={fileRef} type="file" accept="image/*" onChange={onAvatarFile} hidden />
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => fileRef.current?.click()} disabled={avatarBusy}>
-                <Camera size={15} /> {user.avatar ? (bn ? 'ছবি বদলান' : 'Change photo') : (bn ? 'ছবি যোগ করুন' : 'Add photo')}
-              </button>
-              {user.avatar && (
-                <button type="button" className="btn btn-ghost btn-sm" onClick={removeAvatar} disabled={avatarBusy}>
-                  {bn ? 'সরান' : 'Remove'}
-                </button>
-              )}
-            </div>
+  return (
+    <>
+      <Title>{t('Voice alerts')}</Title>
+      <Toggle
+        alert label={t('Spoken alerts')} on={a.enabled} disabled={!care.notifications}
+        onChange={(enabled) => { if (!enabled) stopSpeaking(); set({ enabled }); }}
+      />
+      {!care.notifications && <Button variant="secondary" to="/settings">{t('Enable notifications first')}</Button>}
+      <div className={`alert-preferences${locked ? ' is-disabled' : ''}`}>
+        <div className="detailrow alert-device"><span>{t('Device voice')}</span><strong>{t('System default')}</strong></div>
+        <Field as="select" className="alert-language" label={t('Language')} value={a.language} disabled={locked} onChange={(e) => set({ language: e.target.value })}>
+          <option value="app">{t('App language')}</option>
+          <option value="bn">বাংলা</option>
+          <option value="en">English</option>
+        </Field>
+        {ALERT_KINDS.map((k) => (
+          <Toggle alert key={k.id} label={t(k.label)} on={a.types[k.id]} disabled={locked} onChange={() => change(toggleAlertKind, k.id)} />
+        ))}
+        <Toggle alert label={t('Private announcements')} on={a.private} disabled={locked} onChange={(on) => set({ private: on })} />
+        <Toggle alert label={t('Quiet hours')} on={a.quiet} disabled={locked} onChange={(quiet) => set({ quiet })} />
+        {a.quiet && (
+          <div className="alert-timegrid">
+            <Field label={t('From')} type="time" value={a.quietStart} disabled={locked} onChange={(e) => e.target.value && set({ quietStart: e.target.value })} />
+            <Field label={t('Until')} type="time" value={a.quietEnd} disabled={locked} onChange={(e) => e.target.value && set({ quietEnd: e.target.value })} />
           </div>
-          <Status state={avatarState} />
-
-          <form onSubmit={saveProfile} className="settings-form">
-            <div className="field">
-              <label htmlFor="s-name">{bn ? 'নাম' : 'Name'}</label>
-              <input id="s-name" value={profile.name} maxLength={80} autoComplete="name"
-                onChange={(e) => setProfile((p) => ({ ...p, name: e.target.value }))} />
-            </div>
-            <div className="field">
-              <label htmlFor="s-email">{bn ? 'ইমেইল' : 'Email'}</label>
-              <input id="s-email" type="email" value={profile.email} autoComplete="email"
-                onChange={(e) => setProfile((p) => ({ ...p, email: e.target.value }))} />
-            </div>
-            <div className="field">
-              <label htmlFor="s-phone">{bn ? 'মোবাইল নম্বর' : 'Mobile number'}</label>
-              <input id="s-phone" type="tel" value={profile.phone} autoComplete="tel" placeholder="+880 1XXX XXXXXX"
-                onChange={(e) => setProfile((p) => ({ ...p, phone: e.target.value }))} />
-            </div>
-            <Status state={profileState} />
-            <div className="settings-actions">
-              <button type="submit" className="btn btn-primary" disabled={!dirty || savingProfile}>
-                {savingProfile ? (bn ? 'সেভ হচ্ছে…' : 'Saving…') : (bn ? 'সেভ করুন' : 'Save changes')}
-              </button>
-            </div>
-          </form>
-        </section>
-
-        {/* Language */}
-        <section className="settings-card" aria-labelledby="s-lang" hidden={Boolean(section)}>
-          <h2 id="s-lang">{bn ? 'ভাষা' : 'Language'}</h2>
-          <div className="segmented" role="radiogroup" aria-labelledby="s-lang">
-            {[['en', 'English'], ['bn', 'বাংলা']].map(([code, label]) => (
-              <button
-                key={code}
-                type="button"
-                role="radio"
-                aria-checked={language === code}
-                className={language === code ? 'active' : ''}
-                onClick={() => switchLanguage(code)}
-                lang={code}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </section>
-
-        {/* Password */}
-        <section className="settings-card" aria-labelledby="s-pw" hidden={Boolean(section)}>
-          <h2 id="s-pw">{bn ? 'পাসওয়ার্ড পরিবর্তন' : 'Change password'}</h2>
-          <form onSubmit={savePassword} className="settings-form">
-            <PasswordField id="pw-current" bn={bn} label={bn ? 'বর্তমান পাসওয়ার্ড' : 'Current password'} autoComplete="current-password"
-              value={pw.current} onChange={(e) => setPw((p) => ({ ...p, current: e.target.value }))} />
-            <PasswordField id="pw-new" bn={bn} label={bn ? 'নতুন পাসওয়ার্ড (কমপক্ষে ৮ অক্ষর)' : 'New password (at least 8 characters)'} autoComplete="new-password"
-              value={pw.next} onChange={(e) => setPw((p) => ({ ...p, next: e.target.value }))} />
-            <PasswordField id="pw-confirm" bn={bn} label={bn ? 'নতুন পাসওয়ার্ড আবার লিখুন' : 'Confirm new password'} autoComplete="new-password"
-              value={pw.confirm} onChange={(e) => setPw((p) => ({ ...p, confirm: e.target.value }))} />
-            <Status state={pwState} />
-            <div className="settings-actions">
-              <button type="submit" className="btn btn-primary" disabled={savingPw}>
-                {savingPw ? (bn ? 'অপেক্ষা করুন…' : 'Updating…') : (bn ? 'পাসওয়ার্ড বদলান' : 'Update password')}
-              </button>
-            </div>
-          </form>
-        </section>
-
-        {/* Health summary + app */}
-        <section className="settings-card" aria-labelledby="s-data" hidden={Boolean(section) && section !== 'data'}>
-          <h2 id="s-data">{bn ? 'আপনার তথ্য' : 'Your data'}</h2>
-          <div className="settings-row">
-            <div>
-              <strong>{bn ? 'স্বাস্থ্য সারাংশ (PDF)' : 'Health summary (PDF)'}</strong>
-            </div>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={downloadReport} disabled={reportBusy} id="btn-download-health-report">
-              <Download size={15} /> {reportBusy ? (bn ? 'তৈরি হচ্ছে…' : 'Preparing…') : (bn ? 'ডাউনলোড' : 'Download')}
-            </button>
-          </div>
-          <Status state={reportState} />
-          <div className="settings-row">
-            <div>
-              <strong>{bn ? 'Veda অ্যাপ' : 'Veda app'}</strong>
-            </div>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={() => window.dispatchEvent(new CustomEvent('veda-trigger-install'))}>
-              {bn ? 'ইনস্টল' : 'Install'}
-            </button>
-          </div>
-        </section>
-
-        {/* Danger zone */}
-        <section className="settings-card settings-danger" aria-labelledby="s-delete" hidden={Boolean(section)}>
-          <h2 id="s-delete">{bn ? 'অ্যাকাউন্ট মুছে ফেলুন' : 'Delete account'}</h2>
-          <p className="settings-note">
-            {bn
-              ? 'আপনার অ্যাকাউন্ট, লক্ষণ পরীক্ষার ইতিহাস ও অ্যাপয়েন্টমেন্ট স্থায়ীভাবে মুছে যাবে।'
-              : 'Permanently removes your account, symptom check history and appointments.'}
-          </p>
-          {!deleteOpen ? (
-            <button type="button" className="btn btn-secondary btn-sm danger-outline" onClick={() => setDeleteOpen(true)}>
-              <Trash2 size={15} /> {bn ? 'অ্যাকাউন্ট মুছুন' : 'Delete my account'}
-            </button>
-          ) : (
-            <form onSubmit={confirmDelete} className="settings-form">
-              <PasswordField id="delete-pw" bn={bn} label={bn ? 'নিশ্চিত করতে পাসওয়ার্ড দিন' : 'Enter your password to confirm'} autoComplete="current-password"
-                value={deletePw} onChange={(e) => setDeletePw(e.target.value)} />
-              <Status state={deleteState} />
-              <div className="settings-actions">
-                <button type="button" className="btn btn-secondary" onClick={() => { setDeleteOpen(false); setDeletePw(''); setDeleteState(null); }}>
-                  {bn ? 'বাতিল' : 'Cancel'}
-                </button>
-                <button type="submit" className="btn btn-danger" disabled={!deletePw || deleting}>
-                  {deleting ? (bn ? 'মুছে ফেলা হচ্ছে…' : 'Deleting…') : (bn ? 'স্থায়ীভাবে মুছুন' : 'Delete permanently')}
-                </button>
-              </div>
-            </form>
-          )}
-        </section>
+        )}
       </div>
-    </main>
+      <div className="sp12" />
+      <Button icon="volume" to="/settings/voice-alerts/preview">{t('Preview alert')}</Button>
+      <p className="smallnote alert-note">{t('Alerts are spoken while Veda is open on this device.')}</p>
+    </>
+  );
+}
+
+export function AlertPreview() {
+  const { t, language } = useLang();
+  const { care, change } = useCare();
+  const showToast = useToast();
+  const a = care.voiceAlerts;
+  const spoken = alertLanguage(a, language);
+  const text = sampleAlertText(a, spoken);
+  const ready = care.notifications && a.enabled && a.types[a.sample];
+
+  const play = () => {
+    const result = speakAlert(text, spoken, () => showToast(t('Voice playback could not start.')));
+    if (result === 'unsupported') showToast(t('Voice playback is unavailable in this browser.'));
+    if (result === 'no-voice') showToast(t('This device has no voice for this language.'));
+  };
+
+  return (
+    <>
+      <Title>{t('Alert preview')}</Title>
+      <Field as="select" className="plain-label" label={t('Alert type')} value={a.sample} onChange={(e) => { stopSpeaking(); change(setVoiceAlerts, { sample: e.target.value }); }}>
+        {ALERT_KINDS.map((k) => <option key={k.id} value={k.id}>{t(k.label)}</option>)}
+      </Field>
+      <div className="spoken-preview">
+        <div className="inlinebar"><strong>Veda</strong><Icon name="bell" size={20} /></div>
+        <p lang={spoken}>{text}</p>
+      </div>
+      <div className="sp12" />
+      <Button icon="volume" iconSize={19} disabled={!ready} onClick={play}>{t('Play sample')}</Button>
+      <Button variant="plainlink" onClick={stopSpeaking}>{t('Stop')}</Button>
+      {!ready && <p className="smallnote">{t('Enable this alert in settings to hear the sample.')}</p>}
+      <Row lead="settings" label={t('Voice alert settings')} to="/settings/voice-alerts" />
+      <p className="smallnote alert-note">{t('Alerts are spoken while Veda is open on this device.')}</p>
+    </>
   );
 }

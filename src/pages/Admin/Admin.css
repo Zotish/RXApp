@@ -8,6 +8,27 @@
   display: flex;
 }
 
+/* --- Top bar --- */
+.admin-top {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 11;
+  height: 72px;
+  padding: 0 var(--space-lg);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #fff;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.admin-brand {
+  color: var(--color-accent-primary);
+  font-size: 1.65rem;
+  font-weight: 780;
+  letter-spacing: -1.2px;
+}
+
 /* --- Sidebar --- */
 .admin-sidebar {
   width: 260px;
@@ -328,14 +349,49 @@
   color: var(--color-danger);
 }
 
+/* Phones: the sections become a row that scrolls sideways under the top bar. */
 @media (max-width: 768px) {
+  .admin-page {
+    display: block;
+    padding-top: 60px;
+  }
+
+  .admin-top {
+    height: 60px;
+    padding: 0 18px;
+  }
+
   .admin-sidebar {
+    position: sticky;
+    top: 60px;
+    bottom: auto;
+    width: auto;
+    padding: 8px 12px;
+    display: flex;
+    gap: 4px;
+    overflow: auto hidden;
+    border-right: 0;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .admin-sidebar-title {
     display: none;
+  }
+
+  .admin-nav-item,
+  .admin-nav-item.active {
+    width: auto;
+    flex: none;
+    min-height: 40px;
+    padding: 8px 12px;
+    border-right: 0;
+    border-radius: 9px;
+    white-space: nowrap;
   }
 
   .admin-main {
     margin-left: 0;
-    padding: var(--space-md);
+    padding: var(--space-md) 18px;
   }
 
   .admin-form-grid {

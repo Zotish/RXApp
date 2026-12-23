@@ -1,156 +1,90 @@
+/* While voice is on, a small bar above the tabs shows what is being heard or
+   said, with things to tap or say on this screen. The Voice control screen
+   shows the same itself, so the bar is hidden there. */
 import { useEffect, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { Mic, Volume2, Sparkles } from 'lucide-react';
-import { useVoice } from '../../context/VoiceContext';
 import { useLocation } from 'react-router-dom';
-import { useAuth } from '../../context/AuthContext';
-import './VoiceAssistant.css';
+import { useVoice } from '../../context/VoiceContext';
+import { agesAvailableFor } from '../../data/medicalData';
+import { ageLabel, conditionById, conditionName } from '../../features/conditions/conditionSearch.js';
+import { conditionNamed } from '../../features/voice/commands.js';
+import { useLang } from '../../i18n/LanguageContext';
+import Icon from '../../ui/Icon';
+import { IconButton } from '../../ui/kit';
 
-export default function VoiceAssistant({ language }) {
+/** Opening one of these screens starts its conversation, unless one of `skip` is already going. */
+const DIALOGS = {
+  '/symptom-checker': { start: 'symptom-checker', skip: ['asking_symptom', 'asking_age', 'showing_results'] },
+  '/first-aid': { start: 'first-aid', skip: ['asking_first_aid', 'showing_first_aid'] },
+  '/body-map': { start: 'body-map', skip: ['asking_body_area'] },
+  '/nearby': { start: 'hospital', skip: ['asking_hospital', 'showing_hospitals'] },
+  '/teleconsultation': { start: 'teleconsultation', skip: ['asking_consult'] },
+};
+
+const SUGGESTIONS = {
+  '/first-aid': ['Choking', 'Heavy bleeding', 'Fainting', 'Call 999'],
+  '/body-map': ['Head', 'Chest', 'Stomach', 'Back & spine'],
+  '/nearby': ['Dhaka', 'My location', 'Call'],
+  '/teleconsultation': ['Medicine', 'Cardiology', 'Book now'],
+};
+const EVERYWHERE = ['Check symptoms', 'First aid', 'Hospital', 'Doctor'];
+const ON_A_GUIDE = ['Next', 'Previous', 'Call 999'];
+const ON_GUIDANCE = ['Set reminder', 'Doctor', 'Hospital'];
+
+/** What to tap or say here, in the app's language. */
+function suggestionsFor({ pathname, search }, t, language) {
+  if (pathname === '/symptom-checker') {
+    const params = new URLSearchParams(search);
+    const condition = conditionById(params.get('id'));
+    if (!condition) return ['fever', 'cough', 'headache'].map((name) => conditionName(conditionNamed(name), language));
+    if (!params.get('age')) return agesAvailableFor(condition).map((age) => ageLabel(age, language));
+    return ON_GUIDANCE.map((s) => t(s));
+  }
+  return (SUGGESTIONS[pathname] || (pathname.startsWith('/first-aid/') ? ON_A_GUIDE : EVERYWHERE)).map((s) => t(s));
+}
+
+export default function VoiceAssistant() {
   const {
-    voiceEnabled, speaking, listening, transcript, commandResult,
-    voiceLang, setLanguage, startDialog, lastPrompt,
-    executeCommand, startListening, dialogState
+    voiceEnabled, speaking, listening, transcript, commandResult, lastPrompt, dialogState,
+    setLanguage, startDialog, executeCommand, startListening, stopListening, stopSpeaking, setVoiceEnabled, resetDialog,
   } = useVoice();
-  const { user, loading: authLoading } = useAuth();
-
+  const { t, language } = useLang();
   const location = useLocation();
-  const lastPathRef = useRef(location.pathname);
-  const isBangla = voiceLang.startsWith('bn');
+  const { pathname } = location;
+  const lastPath = useRef(pathname);
+
+  useEffect(() => { setLanguage(language); }, [language, setLanguage]);
 
   useEffect(() => {
-    setLanguage(language);
-  }, [language, setLanguage]);
+    if (!voiceEnabled || lastPath.current === pathname) return;
+    lastPath.current = pathname;
+    const dialog = DIALOGS[pathname];
+    if (dialog && !dialog.skip.includes(dialogState)) startDialog(dialog.start);
+  }, [pathname, voiceEnabled, startDialog, dialogState]);
 
-  useEffect(() => {
-    if (!voiceEnabled) return;
-    if (location.pathname === '/symptom-checker' && authLoading) return;
-    if (lastPathRef.current === location.pathname) return;
-    lastPathRef.current = location.pathname;
+  if (!voiceEnabled || pathname === '/voice') return null;
 
-    const routeDialogs = {
-      '/symptom-checker': ['symptom-checker', 'asking_symptom'],
-      '/first-aid': ['first-aid', 'asking_first_aid'],
-      '/body-map': ['body-map', 'asking_body_area'],
-      '/nearby': ['hospital', 'asking_hospital'],
-      '/teleconsultation': ['teleconsultation', 'asking_consult'],
-    };
-    const target = routeDialogs[location.pathname];
-    if (!target || dialogState === target[1]) return;
-    if (location.pathname === '/symptom-checker' && !user) return;
-    startDialog(target[0]);
-  }, [location.pathname, voiceEnabled, startDialog, dialogState, authLoading, user]);
-
-  // Context-aware voice command suggestions for each section
-  const getSuggestions = () => {
-    const p = location.pathname;
-    if (p === '/symptom-checker') {
-      return isBangla
-        ? ['জ্বর ও কাশি', 'নবজাতক / শিশু', 'ওষুধের রিমাইন্ডার', 'ডাক্তার বুক করো']
-        : ['Fever and cough', 'Child / Adult', 'Set reminder'];
-    }
-    if (p === '/first-aid') {
-      return isBangla
-        ? ['শ্বাসরোধ', 'রক্তক্ষরণ', 'অজ্ঞান', '৯৯৯ এ কল দাও']
-        : ['Choking', 'Heavy bleeding', 'Fainting', 'Call 999'];
-    }
-    if (p === '/body-map') {
-      return isBangla
-        ? ['মাথা', 'বুক', 'পেট', 'হাত', 'পা']
-        : ['Head', 'Chest', 'Stomach', 'Arm'];
-    }
-    if (p === '/nearby') {
-      return isBangla
-        ? ['ঢাকা', 'চট্টগ্রাম', 'সিলেট', 'মাই লোকেশন', 'কল করো']
-        : ['Dhaka', 'My location', 'Call hospital'];
-    }
-    if (p === '/teleconsultation') {
-      return isBangla
-        ? ['মেডিসিন', 'হৃদরোগ', 'শিশু বিশেষজ্ঞ', 'বুক করো']
-        : ['Medicine', 'Cardiology', 'Book now'];
-    }
-    return isBangla
-      ? ['লক্ষণ পরীক্ষা', 'প্রাথমিক চিকিৎসা', 'হাসপাতাল', 'বডি ম্যাপ']
-      : ['Check symptoms', 'First aid', 'Hospitals'];
+  const turnOff = () => {
+    setVoiceEnabled(false);
+    stopSpeaking();
+    stopListening();
+    resetDialog();
   };
-
-  const suggestions = getSuggestions();
-
-  const handleChipClick = (text) => {
-    if (executeCommand) executeCommand(text);
-  };
+  const suggestions = suggestionsFor(location, t, language);
 
   return (
-    <>
-      <AnimatePresence>
-        {voiceEnabled && (
-          <motion.div
-            className="voice-status-bar"
-            initial={{ opacity: 0, y: -10, scale: 0.97 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -10, scale: 0.97 }}
-            transition={{ duration: 0.25 }}
-          >
-            <div className="voice-status-header">
-              {speaking ? (
-                <div className="voice-status-indicator speaking">
-                  <Volume2 size={18} className="voice-pulse-icon" />
-                  <span>{isBangla ? 'বলছে…' : 'Speaking…'}</span>
-                </div>
-              ) : listening ? (
-                <div className="voice-status-indicator listening">
-                  <Mic size={18} className="voice-pulse-icon" />
-                  <span>{isBangla ? 'শুনছি…' : 'Listening…'}</span>
-                </div>
-              ) : (
-                <button type="button" className="voice-status-indicator ready" onClick={() => startListening()}>
-                  <Sparkles size={18} />
-                  <span>{isBangla ? 'ভয়েস প্রস্তুত — মাইকে চাপুন' : 'Voice ready — tap the mic'}</span>
-                </button>
-              )}
-
-              {(speaking || listening) && (
-                <div className="voice-equalizer">
-                  <span className="bar b1"></span>
-                  <span className="bar b2"></span>
-                  <span className="bar b3"></span>
-                  <span className="bar b4"></span>
-                </div>
-              )}
-            </div>
-
-            {lastPrompt && !transcript && (
-              <div className="voice-prompt-text">
-                {lastPrompt}
-              </div>
-            )}
-
-            {transcript && (
-              <div className="voice-transcript">
-                <span className="voice-transcript-label">{isBangla ? 'আপনি বলেছেন:' : 'You said:'}</span> "{transcript}"
-              </div>
-            )}
-
-            {commandResult && (
-              <div className="voice-command-result">{commandResult}</div>
-            )}
-
-            <div className="voice-suggestions-chips">
-              <span className="chip-label">{isBangla ? 'চাপুন বা বলুন:' : 'Tap or say:'}</span>
-              {suggestions.map((s, idx) => (
-                <button
-                  key={idx}
-                  className="suggestion-chip"
-                  onClick={() => handleChipClick(s)}
-                  style={{ cursor: 'pointer' }}
-                >
-                  {s}
-                </button>
-              ))}
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </>
+    <section className="voice-bar" aria-label={t('Voice control')}>
+      <div className="inlinebar">
+        <button type="button" className="quietselect" onClick={() => { if (speaking) stopSpeaking(); if (!listening) startListening(); }}>
+          <Icon name={speaking ? 'volume' : 'mic'} size={18} />
+          <span role="status">{speaking ? t('Speaking…') : listening ? t('Listening…') : t('Tap to speak')}</span>
+        </button>
+        <IconButton name="close" label={t('Turn off voice')} onClick={turnOff} />
+      </div>
+      {(transcript || lastPrompt) && <p>{transcript ? `${t('You said:')} “${transcript}”` : lastPrompt}</p>}
+      {commandResult && <p>{commandResult}</p>}
+      <div className="filter-tabs" role="group" aria-label={t('Tap or say:')}>
+        {suggestions.map((s) => <button key={s} type="button" onClick={() => executeCommand(s)}>{s}</button>)}
+      </div>
+    </section>
   );
 }

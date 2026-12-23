@@ -1,68 +1,64 @@
-import { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
-import { Routes, Route, useLocation, Navigate } from 'react-router-dom';
-import { MotionConfig } from 'framer-motion';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import { Navigate, Route, Routes, useLocation, useSearchParams } from 'react-router-dom';
 
+import AlertRunner from './care/AlertRunner';
+import { CareProvider } from './care/CareContext';
+import ErrorBoundary from './components/ErrorBoundary/ErrorBoundary';
+import InstallPrompt, { NetworkBar } from './components/InstallPrompt/InstallPrompt';
+import VoiceAssistant from './components/VoiceAssistant/VoiceAssistant';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { VoiceProvider } from './context/VoiceContext';
-import VoiceAssistant from './components/VoiceAssistant/VoiceAssistant';
-import Navbar from './components/Navbar/Navbar';
-import BottomNav from './components/BottomNav/BottomNav';
-import InstallPrompt from './components/InstallPrompt/InstallPrompt';
-import ErrorBoundary from './components/ErrorBoundary/ErrorBoundary';
+import CheckSync from './features/conditions/CheckSync';
+import { LanguageProvider, useLang } from './i18n/LanguageContext';
 import Home from './pages/Home/Home';
+import { Loading } from './ui/kit';
+import Shell from './ui/Shell';
+import { ToastProvider } from './ui/ToastContext';
 
-import './App.css';
-import './redesign.css';
-import './motion.css';
-import './veda-ui.css';
+import './shared.css';
+import './ui/veda.css';
 
-// Secondary pages are loaded on demand to keep the first load small.
+// Everything but Home is loaded on demand, one file per area, to keep the first load small.
+const from = (load) => (name) => lazy(() => load().then((m) => ({ default: m[name] })));
 const SymptomChecker = lazy(() => import('./pages/SymptomChecker/SymptomChecker'));
-const FirstAid = lazy(() => import('./pages/FirstAid/FirstAid'));
+const VoiceControl = lazy(() => import('./pages/Voice/VoiceControl'));
 const BodyMap = lazy(() => import('./pages/BodyMap/BodyMap'));
-const About = lazy(() => import('./pages/About/About'));
-const Teleconsultation = lazy(() => import('./pages/Teleconsultation/Teleconsultation'));
 const AuthPage = lazy(() => import('./pages/Auth/AuthPage'));
 const AdminPanel = lazy(() => import('./pages/Admin/AdminPanel'));
-const Dashboard = lazy(() => import('./pages/Dashboard/Dashboard'));
-const Settings = lazy(() => import('./pages/Settings/Settings'));
-const Profile = lazy(() => import('./pages/Profile/Profile'));
-const Nearby = lazy(() => import('./pages/Nearby/Nearby'));
 
-const notificationsSupported = () => typeof window !== 'undefined' && 'Notification' in window;
-
-// ── Medicine reminders saved on this device — checked once a minute ──
-function ReminderChecker() {
-  useEffect(() => {
-    if (!notificationsSupported()) return undefined;
-    const check = () => {
-      if (Notification.permission !== 'granted') return;
-      try {
-        const reminders = JSON.parse(localStorage.getItem('veda_reminders') || '[]');
-        const now = new Date();
-        const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-        reminders.filter((r) => r.active && Array.isArray(r.times)).forEach((r) => {
-          if (r.times.includes(timeStr)) {
-            new Notification('Veda medicine reminder', {
-              body: `Time to take: ${r.medicine}${r.condition ? ` — ${r.condition}` : ''}`,
-              icon: '/veda-icon.svg',
-            });
-          }
-        });
-      } catch { /* Ignore malformed local reminder data. */ }
-    };
-    check();
-    const iv = setInterval(check, 60_000);
-    return () => clearInterval(iv);
-  }, []);
-  return null;
-}
+const health = from(() => import('./pages/Health/Health'));
+const [MyHealth, Today, Journal, NoteEditor, VisitPrep, VisitSummary, History, Report, Reminders, ReminderNew] = [
+  'MyHealth', 'Today', 'Journal', 'NoteEditor', 'VisitPrep', 'VisitSummary', 'History', 'Report', 'Reminders', 'ReminderNew'].map(health);
+const firstAid = from(() => import('./pages/FirstAid/FirstAid'));
+const [FirstAid, Guide, OfflineLibrary, Readiness] = ['FirstAid', 'Guide', 'OfflineLibrary', 'Readiness'].map(firstAid);
+const nearby = from(() => import('./pages/Nearby/Nearby'));
+const [Nearby, HospitalDetail, SavedCare] = ['Nearby', 'HospitalDetail', 'SavedCare'].map(nearby);
+const doctors = from(() => import('./pages/Doctors/Doctors'));
+const [Doctors, DoctorDetail, Schedule, Review, Confirmed] = ['Doctors', 'DoctorDetail', 'Schedule', 'Review', 'Confirmed'].map(doctors);
+const appointments = from(() => import('./pages/Doctors/Appointments'));
+const [Appointments, AppointmentDetail] = ['Appointments', 'AppointmentDetail'].map(appointments);
+const profile = from(() => import('./pages/Profile/Profile'));
+const [Profile, EditProfile, LanguagePage, About] = ['Profile', 'EditProfile', 'LanguagePage', 'About'].map(profile);
+const settings = from(() => import('./pages/Settings/Settings'));
+const [Settings, ChangePassword, DeleteAccount, VoiceAlerts, AlertPreview] = [
+  'default', 'ChangePassword', 'DeleteAccount', 'VoiceAlerts', 'AlertPreview'].map(settings);
+const family = from(() => import('./pages/Family/Family'));
+const [Family, FamilyAdd, FamilyAccess] = ['Family', 'FamilyAdd', 'FamilyAccess'].map(family);
+const documents = from(() => import('./pages/Documents/Documents'));
+const [Documents, DocumentAdd, DocumentDetail] = ['Documents', 'DocumentAdd', 'DocumentDetail'].map(documents);
+const followUps = from(() => import('./pages/FollowUps/FollowUps'));
+const [FollowUps, FollowUpDetail, ClinicAccess, FollowReminder] = ['FollowUps', 'FollowUpDetail', 'ClinicAccess', 'FollowReminder'].map(followUps);
+const chamber = from(() => import('./pages/Chamber/Chamber'));
+const [ChamberToday, ChamberRequests, ChamberReports, ChamberPatients, ChamberPatient, ChamberAddPatient, ChamberConsent,
+  ChamberSchedule, ChamberDue, ChamberEditFollow, ChamberSettings, ChamberPlans] = [
+  'ChamberToday', 'ChamberRequests', 'ChamberReports', 'ChamberPatients', 'ChamberPatient', 'ChamberAddPatient', 'ChamberConsent',
+  'ChamberSchedule', 'ChamberDue', 'ChamberEditFollow', 'ChamberSettings', 'ChamberPlans'].map(chamber);
 
 // Syncs the app language from the signed-in user's profile once per login.
-function LanguageSync({ setLanguage }) {
+function LanguageSync() {
   const { user } = useAuth();
+  const { setLanguage } = useLang();
   const syncedUserId = useRef(null);
-
   useEffect(() => {
     if (user?.id && user.id !== syncedUserId.current) {
       syncedUserId.current = user.id;
@@ -71,16 +67,107 @@ function LanguageSync({ setLanguage }) {
       syncedUserId.current = null;
     }
   }, [user, setLanguage]);
-
   return null;
 }
 
-function PageFallback() {
+/** Keeps links from earlier versions working: <Moved when={{ 'view=history': '/history' }}>. */
+function Moved({ when, children }) {
+  const [params] = useSearchParams();
+  const match = Object.entries(when).find(([key]) => {
+    const [name, value] = key.split('=');
+    return params.get(name) === value;
+  });
+  return match ? <Navigate to={match[1]} replace /> : children;
+}
+
+function PageLoading() {
+  const { t } = useLang();
+  return <Loading>{t('Loading…')}</Loading>;
+}
+
+function PhoneApp() {
+  const { language } = useLang();
+  const { pathname } = useLocation();
   return (
-    <div className="page-loading" role="status" aria-live="polite">
-      <span className="page-loading-spinner" aria-hidden="true" />
-      <span className="sr-only">Loading…</span>
-    </div>
+    <Shell top={<NetworkBar />} aboveTabs={<VoiceAssistant />} overlay={<InstallPrompt />}>
+      <ErrorBoundary language={language} resetKey={pathname}>
+        <Suspense fallback={<PageLoading />}>
+          <Routes>
+            <Route path="/" element={<Home />} />
+            <Route path="/symptom-checker" element={<SymptomChecker />} />
+            <Route path="/voice" element={<VoiceControl />} />
+            <Route path="/body-map" element={<BodyMap />} />
+
+            <Route path="/my-health" element={<MyHealth />} />
+            <Route path="/my-health/today" element={<Today />} />
+            <Route path="/my-health/journal" element={<Journal />} />
+            <Route path="/my-health/journal/:id" element={<NoteEditor />} />
+            <Route path="/my-health/visit" element={<VisitPrep />} />
+            <Route path="/my-health/visit/summary" element={<VisitSummary />} />
+            <Route path="/history" element={<History />} />
+            <Route path="/report" element={<Report />} />
+            <Route path="/reminders" element={<Reminders />} />
+            <Route path="/reminders/new" element={<ReminderNew />} />
+
+            <Route path="/first-aid" element={<FirstAid />} />
+            <Route path="/first-aid/library" element={<OfflineLibrary />} />
+            <Route path="/first-aid/readiness" element={<Readiness />} />
+            <Route path="/first-aid/:id" element={<Guide />} />
+
+            <Route path="/nearby" element={<Nearby />} />
+            <Route path="/nearby/:id" element={<HospitalDetail />} />
+            <Route path="/saved" element={<SavedCare />} />
+
+            <Route path="/teleconsultation" element={<Moved when={{ 'view=appointments': '/appointments' }}><Doctors /></Moved>} />
+            <Route path="/teleconsultation/:id" element={<DoctorDetail />} />
+            <Route path="/teleconsultation/:id/schedule" element={<Schedule />} />
+            <Route path="/teleconsultation/:id/review" element={<Review />} />
+            <Route path="/teleconsultation/:id/confirmed" element={<Confirmed />} />
+            <Route path="/appointments" element={<Appointments />} />
+            <Route path="/appointments/:id" element={<AppointmentDetail />} />
+
+            <Route path="/profile" element={<Profile />} />
+            <Route path="/profile/edit" element={<EditProfile />} />
+            <Route path="/profile/language" element={<LanguagePage />} />
+            <Route path="/login" element={<AuthPage />} />
+            <Route path="/about" element={<About />} />
+            <Route path="/settings" element={<Moved when={{ 'section=profile': '/profile/edit', 'section=data': '/report' }}><Settings /></Moved>} />
+            <Route path="/settings/password" element={<ChangePassword />} />
+            <Route path="/settings/delete-account" element={<DeleteAccount />} />
+            <Route path="/settings/voice-alerts" element={<VoiceAlerts />} />
+            <Route path="/settings/voice-alerts/preview" element={<AlertPreview />} />
+
+            <Route path="/family" element={<Family />} />
+            <Route path="/family/new" element={<FamilyAdd />} />
+            <Route path="/family/:id" element={<FamilyAccess />} />
+            <Route path="/documents" element={<Documents />} />
+            <Route path="/documents/new" element={<DocumentAdd />} />
+            <Route path="/documents/:id" element={<DocumentDetail />} />
+
+            <Route path="/follow-ups" element={<FollowUps />} />
+            <Route path="/follow-ups/clinic" element={<ClinicAccess />} />
+            <Route path="/follow-ups/reminders" element={<FollowReminder />} />
+            <Route path="/follow-ups/:id" element={<FollowUpDetail />} />
+
+            <Route path="/chamber" element={<ChamberToday />} />
+            <Route path="/chamber/patients" element={<ChamberPatients />} />
+            <Route path="/chamber/patients/new" element={<ChamberAddPatient />} />
+            <Route path="/chamber/patients/:id" element={<ChamberPatient />} />
+            <Route path="/chamber/patients/:id/consent" element={<ChamberConsent />} />
+            <Route path="/chamber/schedule" element={<ChamberSchedule />} />
+            <Route path="/chamber/follow-ups" element={<ChamberDue />} />
+            <Route path="/chamber/follow-ups/:id" element={<ChamberEditFollow />} />
+            <Route path="/chamber/requests" element={<ChamberRequests />} />
+            <Route path="/chamber/reports" element={<ChamberReports />} />
+            <Route path="/chamber/settings" element={<ChamberSettings />} />
+            <Route path="/chamber/plans" element={<ChamberPlans />} />
+
+            <Route path="/dashboard" element={<Moved when={{ 'view=history': '/history' }}><Navigate to="/my-health" replace /></Moved>} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </Suspense>
+      </ErrorBoundary>
+    </Shell>
   );
 }
 
@@ -95,50 +182,26 @@ export default function App() {
     try { localStorage.setItem('veda_language', next); } catch { /* ignore */ }
     setLanguageState(next);
   }, []);
-  const location = useLocation();
-
   useEffect(() => { document.documentElement.lang = language; }, [language]);
-  useEffect(() => { window.scrollTo(0, 0); }, [location.pathname]);
 
   return (
-    <MotionConfig reducedMotion="user">
+    <LanguageProvider language={language} setLanguage={setLanguage}>
       <AuthProvider>
         <VoiceProvider>
-          <LanguageSync setLanguage={setLanguage} />
-          <ReminderChecker />
-          <div className={`app-wrapper${location.pathname === '/admin' ? '' : ' veda-ui'}`} id="app-root">
-            <a className="skip-link" href="#main-content">{language === 'bn' ? 'মূল অংশে যান' : 'Skip to content'}</a>
-            <Navbar language={language} setLanguage={setLanguage} />
-            <div className="page-wrapper" id="main-content">
-              <ErrorBoundary language={language} resetKey={location.pathname}>
-                <Suspense fallback={<PageFallback />}>
-                  {/* Keyed by path so each page plays its fade-in on navigation. */}
-                  <div className="route-view" key={location.pathname}>
-                    <Routes>
-                      <Route path="/" element={<Home language={language} />} />
-                      <Route path="/symptom-checker" element={<SymptomChecker language={language} />} />
-                      <Route path="/first-aid" element={<FirstAid language={language} />} />
-                      <Route path="/body-map" element={<BodyMap language={language} />} />
-                      <Route path="/about" element={<About language={language} />} />
-                      <Route path="/teleconsultation" element={<Teleconsultation language={language} />} />
-                      <Route path="/nearby" element={<Nearby language={language} />} />
-                      <Route path="/login" element={<AuthPage language={language} setLanguage={setLanguage} />} />
-                      <Route path="/dashboard" element={<Dashboard language={language} />} />
-                      <Route path="/profile" element={<Profile language={language} setLanguage={setLanguage} />} />
-                      <Route path="/settings" element={<Settings language={language} setLanguage={setLanguage} />} />
-                      <Route path="/admin" element={<AdminPanel />} />
-                      <Route path="*" element={<Navigate to="/" replace />} />
-                    </Routes>
-                  </div>
-                </Suspense>
-              </ErrorBoundary>
-            </div>
-            <BottomNav language={language} />
-          </div>
-          <InstallPrompt language={language} />
-          <VoiceAssistant language={language} />
+          <CareProvider>
+            <ToastProvider>
+              <LanguageSync />
+              <AlertRunner />
+              <CheckSync />
+              <a className="skip-link" href="#main-content">{language === 'bn' ? 'মূল অংশে যান' : 'Skip to content'}</a>
+              <Routes>
+                <Route path="/admin" element={<Suspense fallback={null}><AdminPanel /></Suspense>} />
+                <Route path="*" element={<PhoneApp />} />
+              </Routes>
+            </ToastProvider>
+          </CareProvider>
         </VoiceProvider>
       </AuthProvider>
-    </MotionConfig>
+    </LanguageProvider>
   );
 }

@@ -36,7 +36,7 @@ describe('public content', () => {
   });
 
   test('protocols list antibiotics without doses', async () => {
-    t.db.prepare(`INSERT INTO treatment_protocols
+    await t.db.prepare(`INSERT INTO treatment_protocols
       (photo_num, photo_name, condition_bn, condition_en, age_group, medicines_json)
       VALUES (999, 'test.jpg', 'পরীক্ষা জ্বর', 'Test Fever', 'adult', ?)`).run(JSON.stringify([
       { form: 'Tab.', name: 'Cefotil', strength: '500mg', dosage: '1+0+1', duration: '7 days', instructions: 'after meal' },
@@ -76,6 +76,24 @@ describe('symptom checks', () => {
     const cleared = await t.request('DELETE', '/public/history', { token: u.token });
     assert.equal(cleared.body.deleted, 1);
     assert.equal((await t.request('GET', '/public/history', { token: u.token })).body.history.length, 0);
+  });
+
+  test('saving a check adds it to the history without counting it twice', async () => {
+    const admin = await t.adminToken();
+    const counted = async () => {
+      const [dashboard, analytics] = [await t.request('GET', '/admin/dashboard', { token: admin }), await t.request('GET', '/admin/analytics', { token: admin })];
+      return [
+        dashboard.body.stats.totalChecks,
+        analytics.body.topSymptoms.find((s) => s.symptoms === '["Vertigo"]')?.count || 0,
+        analytics.body.eventCounts.filter((e) => e.event_type === 'symptom_check').reduce((n, e) => n + e.count, 0),
+      ];
+    };
+    const u = await t.registerUser();
+    const [total, vertigo, events] = await counted();
+    await t.request('POST', '/public/symptom-check', { body: { symptoms: ['Vertigo'] } }); // seen
+    await t.request('POST', '/public/symptom-check', { token: u.token, body: { symptoms: ['Vertigo'], saved: true } }); // then saved
+    assert.deepEqual(await counted(), [total + 1, vertigo + 1, events + 1]);
+    assert.equal((await t.request('GET', '/public/history', { token: u.token })).body.history.length, 1);
   });
 
   test('rejects malformed or oversized payloads', async () => {
@@ -130,6 +148,15 @@ describe('consultations', () => {
     assert.equal(mine.body.consultations[0].status, 'pending');
     assert.equal(mine.body.consultations[0].meeting_link, null, 'link is hidden until confirmed');
     assert.equal(mine.body.consultations[0].doctor_name, 'Dr. Test');
+  });
+
+  test('tapping "Book" twice at the same moment makes one booking', async () => {
+    const u = await t.registerUser();
+    const body = { doctor_id: doctorId, scheduled_at: inHours(72) };
+    const answers = await Promise.all([1, 2, 3].map(() => t.request('POST', '/public/consultations', { token: u.token, body })));
+    assert.deepEqual(answers.map((a) => a.status).sort(), [201, 409, 409]);
+    const mine = await t.request('GET', '/public/consultations/my', { token: u.token });
+    assert.equal(mine.body.consultations.length, 1);
   });
 
   test('meeting link appears after an admin confirms; users can cancel their own bookings only', async () => {

@@ -38,13 +38,13 @@ const parseGuide = (g) => ({
 });
 
 // GET /api/public/conditions
-router.get('/conditions', (req, res) => {
-  const rows = db.prepare('SELECT * FROM conditions WHERE is_active = 1 ORDER BY name').all();
+router.get('/conditions', async (req, res) => {
+  const rows = await db.prepare('SELECT * FROM conditions WHERE is_active = 1 ORDER BY name').all();
   res.json({ conditions: rows.map(parseCondition) });
 });
 
 // GET /api/public/protocols?condition=&age_group=
-router.get('/protocols', (req, res) => {
+router.get('/protocols', async (req, res) => {
   const condition = typeof req.query.condition === 'string' ? req.query.condition.trim().slice(0, 100) : '';
   const ageGroup = typeof req.query.age_group === 'string' ? req.query.age_group : '';
 
@@ -61,7 +61,7 @@ router.get('/protocols', (req, res) => {
   }
   sql += ' ORDER BY photo_num ASC';
 
-  const protocols = db.prepare(sql).all(...params).map((p) => ({
+  const protocols = (await db.prepare(sql).all(...params)).map((p) => ({
     ...p,
     medicines: redactAntibioticDoses(parseJson(p.medicines_json, [])),
   }));
@@ -69,21 +69,21 @@ router.get('/protocols', (req, res) => {
 });
 
 // GET /api/public/symptoms
-router.get('/symptoms', (req, res) => {
-  const symptoms = db.prepare('SELECT * FROM symptoms WHERE is_active = 1 ORDER BY label').all()
+router.get('/symptoms', async (req, res) => {
+  const symptoms = (await db.prepare('SELECT * FROM symptoms WHERE is_active = 1 ORDER BY label').all())
     .map((s) => ({ ...s, translations: parseJson(s.translations, null) }));
   res.json({ symptoms });
 });
 
 // GET /api/public/first-aid
-router.get('/first-aid', (req, res) => {
-  const guides = db.prepare('SELECT * FROM first_aid_guides WHERE is_active = 1 ORDER BY title').all();
+router.get('/first-aid', async (req, res) => {
+  const guides = await db.prepare('SELECT * FROM first_aid_guides WHERE is_active = 1 ORDER BY title').all();
   res.json({ guides: guides.map(parseGuide) });
 });
 
 // GET /api/public/doctors
-router.get('/doctors', (req, res) => {
-  const doctors = db.prepare(`
+router.get('/doctors', async (req, res) => {
+  const doctors = await db.prepare(`
     SELECT id, name, specialization, qualification, experience_years, bio,
       consultation_fee, available_days, available_hours, rating, total_consultations
     FROM doctors WHERE is_active = 1
@@ -93,42 +93,46 @@ router.get('/doctors', (req, res) => {
 });
 
 // GET /api/public/subscription-plans
-router.get('/subscription-plans', (req, res) => {
-  const plans = db.prepare('SELECT * FROM subscription_plans WHERE is_active = 1 ORDER BY price').all()
+router.get('/subscription-plans', async (req, res) => {
+  const plans = (await db.prepare('SELECT * FROM subscription_plans WHERE is_active = 1 ORDER BY price').all())
     .map((p) => ({ ...p, features: parseJson(p.features, []) }));
   res.json({ plans });
 });
 
-// POST /api/public/symptom-check — log a check (anonymous or signed in)
-router.post('/symptom-check', writeLimiter, optionalAuthenticate, (req, res) => {
+// POST /api/public/symptom-check — log a check (anonymous or signed in).
+// `saved: true` puts a check the person has already seen into their history; it was counted when they saw it.
+router.post('/symptom-check', writeLimiter, optionalAuthenticate, async (req, res) => {
   const body = req.body || {};
   const symptoms = v.stringList(body.symptoms, 'Symptoms', { maxItems: 100, maxLength: 200, required: true });
   const matched = v.stringList(body.matched_conditions, 'Matched conditions', { maxItems: 20, maxLength: 200 }) || [];
   const followUp = v.jsonBlob(body.follow_up_answers ?? {}, 'Follow-up answers', { maxBytes: 4096 });
-  const sessionId = typeof body.session_id === 'string' ? body.session_id.slice(0, 64) : uuidv4();
+  const saved = body.saved === true;
+  const sessionId = saved ? 'saved' : typeof body.session_id === 'string' ? body.session_id.slice(0, 64) : uuidv4();
 
   const id = uuidv4();
-  db.prepare(`
+  await db.prepare(`
     INSERT INTO symptom_history (id, user_id, session_id, symptoms, matched_conditions, follow_up_answers)
     VALUES (?, ?, ?, ?, ?, ?)
   `).run(id, req.user?.id || null, sessionId, JSON.stringify(symptoms), JSON.stringify(matched), followUp);
 
-  db.prepare('INSERT INTO analytics (event_type, event_data, session_id) VALUES (?, ?, ?)')
-    .run('symptom_check', JSON.stringify({ symptom_count: symptoms.length }), sessionId);
+  if (!saved) {
+    await db.prepare('INSERT INTO analytics (event_type, event_data, session_id) VALUES (?, ?, ?)')
+      .run('symptom_check', JSON.stringify({ symptom_count: symptoms.length }), sessionId);
+  }
 
   res.status(201).json({ message: 'Check logged', id });
 });
 
 // POST /api/public/analytics — lightweight frontend event tracking
 const EVENT_TYPE_RE = /^[a-z0-9_.:-]{1,60}$/i;
-router.post('/analytics', writeLimiter, (req, res) => {
+router.post('/analytics', writeLimiter, async (req, res) => {
   const body = req.body || {};
   if (typeof body.event_type !== 'string' || !EVENT_TYPE_RE.test(body.event_type)) {
     throw v.badRequest('Invalid event type');
   }
   const data = v.jsonBlob(body.event_data, 'Event data', { maxBytes: 2048 });
   const sessionId = typeof body.session_id === 'string' ? body.session_id.slice(0, 64) : null;
-  db.prepare('INSERT INTO analytics (event_type, event_data, session_id) VALUES (?, ?, ?)')
+  await db.prepare('INSERT INTO analytics (event_type, event_data, session_id) VALUES (?, ?, ?)')
     .run(body.event_type, data, sessionId);
   res.status(201).json({ message: 'Event tracked' });
 });
@@ -136,29 +140,29 @@ router.post('/analytics', writeLimiter, (req, res) => {
 // ============= Signed-in routes =============
 
 // POST /api/public/consultations — request a consultation
-router.post('/consultations', authenticate, bookingLimiter, (req, res) => {
+router.post('/consultations', authenticate, bookingLimiter, async (req, res) => {
   const body = req.body || {};
   const doctorId = v.requiredString(body.doctor_id, 'Doctor', { max: 64 });
   const scheduledAt = v.futureDate(body.scheduled_at, 'Date and time');
   const notes = v.optionalString(body.notes, 'Notes', { max: 1000 }) || null;
 
-  const doctor = db.prepare('SELECT id FROM doctors WHERE id = ? AND is_active = 1').get(doctorId);
+  const doctor = await db.prepare('SELECT id FROM doctors WHERE id = ? AND is_active = 1').get(doctorId);
   if (!doctor) throw v.notFound('This doctor is not available');
-
-  const clash = db.prepare(`
-    SELECT 1 FROM consultations
-    WHERE user_id = ? AND doctor_id = ? AND scheduled_at = ? AND status IN ('pending', 'confirmed')
-  `).get(req.user.id, doctorId, scheduledAt);
-  if (clash) throw v.conflict('You already have a booking with this doctor at that time');
 
   const id = uuidv4();
   const meetingLink = `https://meet.jit.si/veda-${uuidv4().replace(/-/g, '')}`;
-  db.prepare(`
+  // One statement, so tapping "Book" twice at the same moment cannot book the same time twice.
+  const { changes } = await db.prepare(`
     INSERT INTO consultations (id, user_id, doctor_id, scheduled_at, notes, meeting_link)
-    VALUES (?, ?, ?, ?, ?, ?)
-  `).run(id, req.user.id, doctorId, scheduledAt, notes, meetingLink);
+    SELECT ?, ?, ?, ?, ?, ?
+    WHERE NOT EXISTS (
+      SELECT 1 FROM consultations
+      WHERE user_id = ? AND doctor_id = ? AND scheduled_at = ? AND status IN ('pending', 'confirmed')
+    )
+  `).run(id, req.user.id, doctorId, scheduledAt, notes, meetingLink, req.user.id, doctorId, scheduledAt);
+  if (!changes) throw v.conflict('You already have a booking with this doctor at that time');
 
-  db.prepare('INSERT INTO analytics (event_type, event_data, user_id) VALUES (?, ?, ?)')
+  await db.prepare('INSERT INTO analytics (event_type, event_data, user_id) VALUES (?, ?, ?)')
     .run('consultation_booked', JSON.stringify({ doctor_id: doctorId }), req.user.id);
 
   // The video link is only shared once the clinic confirms (see /consultations/my).
@@ -166,8 +170,8 @@ router.post('/consultations', authenticate, bookingLimiter, (req, res) => {
 });
 
 // GET /api/public/consultations/my
-router.get('/consultations/my', authenticate, noStore, (req, res) => {
-  const consultations = db.prepare(`
+router.get('/consultations/my', authenticate, noStore, async (req, res) => {
+  const consultations = await db.prepare(`
     SELECT c.id, c.doctor_id, c.status, c.scheduled_at, c.duration_minutes, c.notes, c.prescription,
       CASE WHEN c.status IN ('confirmed', 'in_progress') THEN c.meeting_link END AS meeting_link,
       c.created_at, c.updated_at, d.name AS doctor_name, d.specialization
@@ -180,21 +184,22 @@ router.get('/consultations/my', authenticate, noStore, (req, res) => {
 });
 
 // PUT /api/public/consultations/:id/cancel
-router.put('/consultations/:id/cancel', authenticate, (req, res) => {
-  const row = db.prepare('SELECT status FROM consultations WHERE id = ? AND user_id = ?').get(req.params.id, req.user.id);
+router.put('/consultations/:id/cancel', authenticate, async (req, res) => {
+  const row = await db.prepare('SELECT status FROM consultations WHERE id = ? AND user_id = ?').get(req.params.id, req.user.id);
   if (!row) throw v.notFound('Consultation not found');
   if (!['pending', 'confirmed'].includes(row.status)) {
     throw v.badRequest('Only upcoming consultations can be cancelled');
   }
-  db.prepare(`UPDATE consultations SET status = 'cancelled', updated_at = datetime('now') WHERE id = ?`).run(req.params.id);
+  await db.prepare(`UPDATE consultations SET status = 'cancelled', updated_at = datetime('now') WHERE id = ?`).run(req.params.id);
   res.json({ message: 'Consultation cancelled' });
 });
 
 // GET /api/public/history — the signed-in user's symptom checks
-router.get('/history', authenticate, noStore, (req, res) => {
-  const history = db.prepare(`
+router.get('/history', authenticate, noStore, async (req, res) => {
+  const rows = await db.prepare(`
     SELECT * FROM symptom_history WHERE user_id = ? ORDER BY created_at DESC LIMIT 50
-  `).all(req.user.id).map((h) => ({
+  `).all(req.user.id);
+  const history = rows.map((h) => ({
     ...h,
     symptoms: parseJson(h.symptoms, []),
     matched_conditions: parseJson(h.matched_conditions, []),
@@ -204,9 +209,9 @@ router.get('/history', authenticate, noStore, (req, res) => {
 });
 
 // DELETE /api/public/history — clear the signed-in user's symptom checks
-router.delete('/history', authenticate, (req, res) => {
-  const { changes } = db.prepare('DELETE FROM symptom_history WHERE user_id = ?').run(req.user.id);
-  res.json({ message: 'History cleared', deleted: Number(changes) });
+router.delete('/history', authenticate, async (req, res) => {
+  const { changes } = await db.prepare('DELETE FROM symptom_history WHERE user_id = ?').run(req.user.id);
+  res.json({ message: 'History cleared', deleted: changes });
 });
 
 export default router;

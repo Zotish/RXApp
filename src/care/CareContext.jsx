@@ -1,0 +1,86 @@
+/* =============================================
+   VEDA - Care data provider
+   Keeps careStore's state in React and in localStorage. Each account on this
+   device has its own copy, so signing out never shows one person's notes to
+   the next. What a guest saved moves into the account they sign in to.
+   ============================================= */
+/* eslint-disable react-refresh/only-export-components */
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { useAuth } from '../context/AuthContext';
+import { emptyCare, importMedicineReminders, parseCare, sampleCare } from './careStore.js';
+
+/** Example data (patients, follow-ups, doctors) for development and demos; never on by default in production. */
+export const SAMPLE_DATA = import.meta.env.DEV || import.meta.env.VITE_SAMPLE_DATA === 'true';
+
+const GUEST_KEY = 'veda_care_v1:guest';
+const LEGACY_REMINDERS_KEY = 'veda_reminders';
+// Earlier versions kept a second copy of the account's checks here, readable by whoever used the device next.
+const LEGACY_HISTORY_KEY = 'veda_local_history';
+const keyFor = (user) => (user?.id ? `veda_care_v1:${user.id}` : GUEST_KEY);
+
+const read = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
+const write = (key, value) => { try { localStorage.setItem(key, value); } catch { /* storage full or blocked */ } };
+const drop = (key) => { try { localStorage.removeItem(key); } catch { /* ignore */ } };
+
+const startingCare = () => (SAMPLE_DATA ? sampleCare() : emptyCare());
+
+function open(key) {
+  const own = parseCare(read(key));
+  if (own) return { key, state: own, adoptedGuest: false };
+  const guest = key === GUEST_KEY ? null : parseCare(read(GUEST_KEY));
+  if (guest) return { key, state: guest, adoptedGuest: true };
+  let legacy = null;
+  try { legacy = JSON.parse(read(LEGACY_REMINDERS_KEY)); } catch { /* ignore malformed data */ }
+  return { key, state: importMedicineReminders(startingCare(), legacy), adoptedGuest: false };
+}
+
+/** Forgets everything saved on this device for an account (used when it is deleted). */
+export function forgetCare(userId) {
+  drop(`veda_care_v1:${userId}`);
+}
+
+const CareContext = createContext(null);
+
+export function CareProvider({ children }) {
+  const { user } = useAuth();
+  const key = keyFor(user);
+  const [box, setBox] = useState(() => open(key));
+  // Switching account swaps the whole store before anything renders with the old one.
+  if (box.key !== key) setBox(open(key));
+
+  useEffect(() => {
+    write(box.key, JSON.stringify(box.state));
+    if (box.adoptedGuest) drop(GUEST_KEY);
+    drop(LEGACY_REMINDERS_KEY); // brought in by open(); a later guest must not inherit them
+    drop(LEGACY_HISTORY_KEY);
+  }, [box]);
+
+  // Another tab changed the same data.
+  useEffect(() => {
+    const onStorage = (e) => {
+      if (e.key !== key || !e.newValue) return;
+      const next = parseCare(e.newValue);
+      if (next) setBox((b) => (JSON.stringify(b.state) === e.newValue ? b : { ...b, state: next }));
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [key]);
+
+  /** change(fn, input) runs one of careStore's functions on the current state. */
+  const change = useCallback((fn, ...input) => {
+    setBox((b) => {
+      const state = fn(b.state, ...input);
+      return state === b.state ? b : { ...b, state };
+    });
+  }, []);
+  const reset = useCallback(() => setBox((b) => ({ ...b, state: startingCare() })), []);
+
+  const value = useMemo(() => ({ care: box.state, change, reset }), [box.state, change, reset]);
+  return <CareContext.Provider value={value}>{children}</CareContext.Provider>;
+}
+
+export function useCare() {
+  const ctx = useContext(CareContext);
+  if (!ctx) throw new Error('useCare must be used within CareProvider');
+  return ctx;
+}

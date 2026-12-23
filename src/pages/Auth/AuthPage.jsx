@@ -1,224 +1,124 @@
-import { useState, useEffect, useCallback } from 'react';
+/* Sign in and create account. /login, or /login?mode=register */
+import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useVoice } from '../../context/VoiceContext';
+import { useLang } from '../../i18n/LanguageContext';
 import { safeRedirect } from '../../utils/format';
-import './AuthPage.css';
+import { Button, Field, FormError, PasswordField, Title } from '../../ui/kit';
+import { useToast } from '../../ui/ToastContext';
 
-export default function AuthPage({ language, setLanguage }) {
-  const [searchParams] = useSearchParams();
-  const [mode, setMode] = useState(searchParams.get('mode') === 'register' ? 'register' : 'login');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [voiceStep, setVoiceStep] = useState(null);
-
+export default function AuthPage() {
+  const { t, bn, language } = useLang();
   const { user, login, register } = useAuth();
-  const bn = language === 'bn';
-  const redirectTo = safeRedirect(searchParams.get('redirect'), '/dashboard');
-
+  const { voiceEnabled, speak, listenForResponse, setPageBusy } = useVoice();
+  const showToast = useToast();
   const navigate = useNavigate();
-  const { voiceEnabled, speak, listenForResponse, setPageBusy, voiceLang } = useVoice();
-  // Already signed in: nothing to do here.
-  useEffect(() => {
-    if (user) navigate(redirectTo, { replace: true });
-  }, [user, navigate, redirectTo]);
-  const isBangla = voiceLang.startsWith('bn');
+  const [params] = useSearchParams();
+  const registering = params.get('mode') === 'register';
+  const redirectTo = safeRedirect(params.get('redirect'), '/profile');
 
-  const handleVoiceResult = useCallback((text) => {
-    if (!text || !text.trim()) return;
-    const field = voiceStep;
-    const clean = text.toLowerCase().trim();
-    
-    if (field === 'name') {
-      setName(text.trim());
-      setVoiceStep('email');
-      return;
-    }
-    if (field === 'email') {
-      const normalized = clean
-        .replace(/\s+(at|অ্যাট)\s+/g, '@')
-        .replace(/\s+(dot|ডট)\s+/g, '.')
-        .replace(/\s+/g, '');
-      setEmail(normalized);
-      if (!normalized.includes('@')) {
-        setError(isBangla ? 'ইমেইলটি ঠিকভাবে ধরা যায়নি। লিখে সংশোধন করুন।' : 'The email was not captured correctly. Please edit it.');
-        setVoiceStep(null);
-        setPageBusy(false);
-        return;
-      }
-      setVoiceStep(mode === 'register' ? 'phone' : null);
-      if (mode === 'login') {
-        setPageBusy(false);
-        speak(isBangla ? 'ইমেইল নেওয়া হয়েছে। নিরাপত্তার জন্য পাসওয়ার্ডটি টাইপ করুন।' : 'Email captured. For security, please type your password.');
-      }
-      return;
-    }
-    if (field === 'phone') {
-      setPhone(clean.replace(/[^\d+]/g, ''));
-      setVoiceStep(null);
-      setPageBusy(false);
-      speak(isBangla ? 'ফোন নম্বর নেওয়া হয়েছে। নিরাপত্তার জন্য পাসওয়ার্ডটি টাইপ করুন।' : 'Phone number captured. For security, please type your password.');
-    }
-  }, [voiceStep, mode, isBangla, setPageBusy, speak]);
+  const [form, setForm] = useState({ name: '', email: '', phone: '', password: '' });
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [voiceField, setVoiceField] = useState(null); // the field the voice assistant is asking for
+  const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
 
-  const askForField = useCallback((field) => {
-    if (!voiceEnabled || !field) return;
-    const prompts = isBangla
-      ? { name: 'আপনার পুরো নাম বলুন।', email: 'আপনার ইমেইল বলুন। যেমন, নাম অ্যাট জিমেইল ডট কম।', phone: 'আপনার ফোন নম্বর বলুন।' }
-      : { name: 'Please say your full name.', email: 'Please say your email address, including at and dot.', phone: 'Please say your phone number.' };
-    listenForResponse(prompts[field], handleVoiceResult);
-  }, [voiceEnabled, isBangla, listenForResponse, handleVoiceResult]);
+  // Signed in (just now, or already): continue to where they were going.
+  useEffect(() => { if (user) navigate(redirectTo, { replace: true }); }, [user, navigate, redirectTo]);
+
+  /* ---------- voice: fills in name, email and phone; never the password ---------- */
+  const finishVoice = useCallback((message) => {
+    setVoiceField(null);
+    setPageBusy(false);
+    speak(message);
+  }, [setPageBusy, speak]);
+
+  const onVoice = useCallback((text) => {
+    const said = text?.trim();
+    if (!said) return;
+    const typePassword = bn ? 'নিরাপত্তার জন্য পাসওয়ার্ডটি টাইপ করুন।' : 'For security, please type your password.';
+    if (voiceField === 'name') {
+      setForm((f) => ({ ...f, name: said }));
+      setVoiceField('email');
+    } else if (voiceField === 'email') {
+      const email = said.toLowerCase().replace(/\s+(at|অ্যাট)\s+/g, '@').replace(/\s+(dot|ডট)\s+/g, '.').replace(/\s+/g, '');
+      setForm((f) => ({ ...f, email }));
+      if (!email.includes('@')) {
+        setError(t('The email was not heard correctly. Please edit it.'));
+        setVoiceField(null);
+        setPageBusy(false);
+      } else if (registering) setVoiceField('phone');
+      else finishVoice(typePassword);
+    } else if (voiceField === 'phone') {
+      setForm((f) => ({ ...f, phone: said.replace(/[^\d+]/g, '') }));
+      finishVoice(typePassword);
+    }
+  }, [voiceField, registering, bn, t, setPageBusy, finishVoice]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      if (!voiceEnabled) {
-        setVoiceStep(null);
-        setPageBusy(false);
-        return;
-      }
-      setPageBusy(true);
-      setVoiceStep(mode === 'register' ? 'name' : 'email');
+      setPageBusy(voiceEnabled);
+      setVoiceField(voiceEnabled ? (registering ? 'name' : 'email') : null);
     }, 0);
     return () => clearTimeout(timer);
-  }, [voiceEnabled, mode, setPageBusy]);
+  }, [voiceEnabled, registering, setPageBusy]);
 
   useEffect(() => {
-    if (!voiceStep) return;
-    const timer = setTimeout(() => askForField(voiceStep), 250);
+    if (!voiceField) return undefined;
+    const prompts = bn
+      ? { name: 'আপনার পুরো নাম বলুন।', email: 'আপনার ইমেইল বলুন। যেমন, নাম অ্যাট জিমেইল ডট কম।', phone: 'আপনার ফোন নম্বর বলুন।' }
+      : { name: 'Please say your full name.', email: 'Please say your email address, including at and dot.', phone: 'Please say your phone number.' };
+    const timer = setTimeout(() => listenForResponse(prompts[voiceField], onVoice), 250);
     return () => clearTimeout(timer);
-  }, [voiceStep, askForField]);
+  }, [voiceField, bn, listenForResponse, onVoice]);
 
-  useEffect(() => {
-    return () => setPageBusy(false);
-  }, [setPageBusy]);
+  useEffect(() => () => setPageBusy(false), [setPageBusy]);
 
-  const switchMode = (next) => {
-    setMode(next);
-    setError('');
-  };
-
-  const handleSubmit = async (e) => {
+  /* ---------- submit ---------- */
+  const submit = async (e) => {
     e.preventDefault();
     setError('');
-    if (mode === 'register' && password.length < 8) {
-      setError(bn ? 'পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে।' : 'Password must be at least 8 characters.');
-      return;
-    }
-    setLoading(true);
+    if (registering && form.password.length < 8) { setError(t('The password must be at least 8 characters.')); return; }
+    setBusy(true);
     try {
-      if (mode === 'login') {
-        await login(email.trim(), password);
+      if (registering) {
+        await register({ email: form.email.trim(), password: form.password, name: form.name.trim(), phone: form.phone.trim(), language });
       } else {
-        await register({ email: email.trim(), password, name: name.trim(), phone: phone.trim(), language });
-        if (setLanguage) setLanguage(language);
+        await login(form.email.trim(), form.password);
       }
-      navigate(redirectTo, { replace: true });
+      showToast(registering ? t('Account created') : t('Signed in'));
     } catch (err) {
       setError(err.message);
-    } finally {
-      setLoading(false);
+      setBusy(false);
     }
   };
 
-  const isLogin = mode === 'login';
+  const otherMode = () => {
+    const next = new URLSearchParams(params);
+    if (registering) next.delete('mode');
+    else next.set('mode', 'register');
+    return `/login?${next}`;
+  };
 
   return (
-    <main className="auth-page" id="auth-page">
-      <div className="auth-card anim-pop">
-        <h1 className="auth-title">
-          {isLogin ? (bn ? 'লগ ইন করুন' : 'Sign in to Veda') : (bn ? 'অ্যাকাউন্ট তৈরি করুন' : 'Create your account')}
-        </h1>
-
-        {error && <div className="notice notice-error auth-error" role="alert"><p>{error}</p></div>}
-
-        <form onSubmit={handleSubmit} noValidate={false}>
-          {!isLogin && (
-            <div className="field">
-              <label htmlFor="auth-name">{bn ? 'পূর্ণ নাম' : 'Full name'}</label>
-              <input
-                id="auth-name"
-                type="text"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                autoComplete="name"
-                maxLength={80}
-                required
-              />
-            </div>
-          )}
-
-          <div className="field">
-            <label htmlFor="auth-email">{bn ? 'ইমেইল' : 'Email'}</label>
-            <input
-              id="auth-email"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              autoComplete="email"
-              inputMode="email"
-              placeholder="you@example.com"
-              required
-            />
-          </div>
-
-          {!isLogin && (
-            <div className="field">
-              <label htmlFor="auth-phone">{bn ? 'মোবাইল নম্বর (ঐচ্ছিক)' : 'Mobile number (optional)'}</label>
-              <input
-                id="auth-phone"
-                type="tel"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                autoComplete="tel"
-                inputMode="tel"
-                placeholder="+880 1XXX XXXXXX"
-              />
-            </div>
-          )}
-
-          <div className="field">
-            <label htmlFor="auth-password">{bn ? 'পাসওয়ার্ড' : 'Password'}</label>
-            <div className="password-input">
-              <input
-                id="auth-password"
-                type={showPassword ? 'text' : 'password'}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                autoComplete={isLogin ? 'current-password' : 'new-password'}
-                minLength={isLogin ? undefined : 8}
-                required
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword((v) => !v)}
-                aria-label={showPassword ? (bn ? 'পাসওয়ার্ড লুকান' : 'Hide password') : (bn ? 'পাসওয়ার্ড দেখুন' : 'Show password')}
-              >
-                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-              </button>
-            </div>
-            {!isLogin && <span className="field-hint">{bn ? 'কমপক্ষে ৮ অক্ষর' : 'At least 8 characters'}</span>}
-          </div>
-
-          <button type="submit" className="btn btn-primary btn-block auth-submit" disabled={loading} id="auth-submit-btn">
-            {loading
-              ? (bn ? 'অপেক্ষা করুন…' : 'Please wait…')
-              : isLogin ? (bn ? 'লগ ইন' : 'Sign in') : (bn ? 'অ্যাকাউন্ট তৈরি করুন' : 'Create account')}
-          </button>
-        </form>
-
-        <p className="auth-switch">
-          {isLogin ? (bn ? 'অ্যাকাউন্ট নেই?' : 'New to Veda?') : (bn ? 'অ্যাকাউন্ট আছে?' : 'Already have an account?')}{' '}
-          <button type="button" onClick={() => switchMode(isLogin ? 'register' : 'login')}>
-            {isLogin ? (bn ? 'নিবন্ধন করুন' : 'Create an account') : (bn ? 'লগ ইন করুন' : 'Sign in')}
-          </button>
-        </p>
-      </div>
-    </main>
+    <form onSubmit={submit} key={registering ? 'register' : 'login'}>
+      <Title>{registering ? t('Create account') : t('Sign in')}</Title>
+      {registering && <Field label={t('Name')} value={form.name} autoComplete="name" maxLength={80} required onChange={set('name')} />}
+      <Field label={t('Email')} type="email" inputMode="email" value={form.email} autoComplete="email" placeholder="you@example.com" required onChange={set('email')} />
+      {registering && (
+        <Field label={t('Mobile number (optional)')} type="tel" inputMode="tel" value={form.phone} autoComplete="tel" placeholder="+880 1XXX XXXXXX" onChange={set('phone')} />
+      )}
+      <PasswordField
+        label={t('Password')} value={form.password} required minLength={registering ? 8 : undefined}
+        autoComplete={registering ? 'new-password' : 'current-password'} onChange={set('password')}
+        hint={registering ? t('At least 8 characters') : undefined}
+      />
+      <FormError>{error}</FormError>
+      <div className="sp12" />
+      <Button type="submit" disabled={busy}>{busy ? t('Please wait…') : registering ? t('Create account') : t('Sign in')}</Button>
+      <div className="sp12" />
+      <Button variant="secondary" to={otherMode()} replace>{registering ? t('I already have an account') : t('Create account')}</Button>
+    </form>
   );
 }

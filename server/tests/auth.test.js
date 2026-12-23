@@ -40,8 +40,8 @@ describe('health & hardening', () => {
     assert.equal(bad.headers.get('access-control-allow-origin'), null);
   });
 
-  test('fresh database has every user column the API selects', () => {
-    const columns = t.db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
+  test('fresh database has every user column the API selects', async () => {
+    const columns = (await t.db.prepare('PRAGMA table_info(users)').all()).map((c) => c.name);
     for (const col of ['age_group', 'avatar', 'token_version']) assert.ok(columns.includes(col), col);
   });
 });
@@ -205,8 +205,18 @@ describe('account deletion', () => {
     const ok = await t.request('DELETE', '/auth/account', { token: u.token, body: { password: u.password } });
     assert.equal(ok.status, 200);
     assert.equal((await t.request('GET', '/auth/me', { token: u.token })).status, 401);
-    const rows = t.db.prepare('SELECT COUNT(*) AS n FROM symptom_history WHERE user_id = ?').get(u.user.id).n;
-    assert.equal(rows, 0);
+    const { n } = await t.db.prepare('SELECT COUNT(*) AS n FROM symptom_history WHERE user_id = ?').get(u.user.id);
+    assert.equal(n, 0);
+  });
+
+  test('statements that belong together are saved together or not at all', async () => {
+    const u = await t.registerUser();
+    await assert.rejects(t.db.batch([
+      ["UPDATE users SET name = 'Changed' WHERE id = ?", u.user.id],
+      ['INSERT INTO users (id, email) VALUES (?, ?)', u.user.id, 'same-id@test.local'],
+    ]), /UNIQUE/);
+    const { name } = await t.db.prepare('SELECT name FROM users WHERE id = ?').get(u.user.id);
+    assert.equal(name, u.user.name);
   });
 });
 

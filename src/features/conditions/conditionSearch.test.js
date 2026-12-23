@@ -17,6 +17,14 @@ test('finds fever by English and Bangla name', () => {
   assert.ok(bn.some((c) => c.name.toLowerCase() === 'fever'));
 });
 
+test('Bangla is found however its letters were typed', () => {
+  const composed = 'ডায়রিয়া'.replaceAll('\u09af\u09bc', '\u09df');
+  const split = composed.replaceAll('\u09df', '\u09af\u09bc');
+  assert.notEqual(composed, split);
+  assert.ok(searchConditions(composed).length > 0);
+  assert.deepEqual(searchConditions(composed).map((c) => c.id), searchConditions(split).map((c) => c.id));
+});
+
 test('search is case-insensitive and respects the limit', () => {
   assert.deepEqual(searchConditions('FEVER').map((c) => c.id), searchConditions('fever').map((c) => c.id));
   assert.ok(searchConditions('a', { limit: 3 }).length <= 3);

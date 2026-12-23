@@ -1,146 +1,55 @@
-import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { ChevronRight, Search } from 'lucide-react';
-import { symptomsByRegion, conditionDatabase, getLocalized } from '../../data/medicalData';
+/* Search by body area: pick an area on the left figure's list, then see its conditions. */
+import { useEffect, useState } from 'react';
 import { useVoice } from '../../context/VoiceContext';
-import './BodyMap.css';
+import { BODY_AREAS, areaFromVoice, bodyArea } from '../../features/conditions/bodyAreas.js';
+import { useLang } from '../../i18n/LanguageContext';
+import { Button, Choice, Title } from '../../ui/kit';
 
-const REGIONS = [
-  { id: 'head', en: 'Head & face', bn: 'মাথা ও মুখ' },
-  { id: 'neck', en: 'Neck & throat', bn: 'গলা ও ঘাড়' },
-  { id: 'chest', en: 'Chest & heart', bn: 'বুক' },
-  { id: 'stomach', en: 'Stomach', bn: 'পেট' },
-  { id: 'back', en: 'Back & spine', bn: 'পিঠ ও কোমর' },
-  { id: 'arm', en: 'Arms & hands', bn: 'হাত ও বাহু' },
-  { id: 'leg', en: 'Legs & feet', bn: 'পা ও হাঁটু' },
-];
+const REST = '#e5ece6';
+const CHOSEN = '#b7d7c5';
 
-const toId = (symptom) => symptom.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
-
-function conditionsFor(symptoms) {
-  const ids = symptoms.map(toId);
-  return conditionDatabase.filter((condition) =>
-    (!condition.family || condition.familyPrimary) &&
-    (condition.matchSymptoms || []).some((s) => ids.includes(s)),
-  ).slice(0, 6);
+function Figure({ area }) {
+  const fill = (...ids) => (ids.includes(area) || area === 'skin' ? CHOSEN : REST);
+  return (
+    <svg viewBox="0 0 150 260" fill="none" aria-hidden="true">
+      <circle cx="75" cy="34" r="21" fill={fill('head')} />
+      <path d="M55 65 42 72 18 136q-3 10 5 13 7 3 11-6l15-36 2 47-7 86q-1 9 8 9h9q7 0 8-8l6-63 6 63q1 8 8 8h9q9 0 8-9l-7-86 2-47 15 36q4 9 11 6 8-3 5-13l-24-64-13-7z" fill={fill()} stroke="#b9cbbb" strokeWidth="1.5" />
+      {area === 'neck' && <path d="M66 54h18v11H66z" fill={CHOSEN} />}
+      <path d="M54 72h42v40H54z" fill={fill('chest', 'back')} />
+      <path d="M52 113h46v41H52z" fill={fill('stomach', 'back')} />
+      <path d="M49 154h52l-7 87h-9l-10-63-10 63h-9z" fill={fill('limbs')} />
+    </svg>
+  );
 }
 
-export default function BodyMap({ language = 'en' }) {
-  const bn = language === 'bn';
-  const navigate = useNavigate();
-  const [selectedRegion, setSelectedRegion] = useState('head');
+export default function BodyMap() {
+  const { t } = useLang();
   const { voiceEnabled, speak } = useVoice();
-
-  const region = REGIONS.find((r) => r.id === selectedRegion) || REGIONS[0];
-  const regionName = (r) => (bn ? r.bn : r.en);
-  const symptoms = symptomsByRegion[selectedRegion === 'leg' ? 'legs' : selectedRegion] || [];
-  const conditions = conditionsFor(symptoms);
+  const [area, setArea] = useState('head');
 
   const choose = (id) => {
-    setSelectedRegion(id);
-    const r = REGIONS.find((x) => x.id === id);
-    if (voiceEnabled && r) speak(bn ? `${r.bn} নির্বাচন করা হয়েছে` : `${r.en} selected`);
+    setArea(id);
+    if (voiceEnabled) speak(t('{area} selected', { area: t(bodyArea(id).label) }));
   };
 
-  // Voice: "head", "পেট", etc. select an area.
+  // Voice: "head", "stomach", "back".
   useEffect(() => {
-    const handleBodyArea = (e) => {
-      const { area } = e.detail;
-      if (area && REGIONS.some((r) => r.id === area)) setSelectedRegion(area);
-    };
-    const handlePageCommand = (e) => {
-      const { lower } = e.detail;
-      if (!lower) return;
-      if (lower.includes('মাথা') || lower.includes('head')) setSelectedRegion('head');
-      else if (lower.includes('বুক') || lower.includes('chest')) setSelectedRegion('chest');
-      else if (lower.includes('পেট') || lower.includes('stomach')) setSelectedRegion('stomach');
-      else if (lower.includes('হাত') || lower.includes('arm')) setSelectedRegion('arm');
-      else if (lower.includes('পা') || lower.includes('leg')) setSelectedRegion('leg');
-      else if (lower.includes('পিঠ') || lower.includes('back')) setSelectedRegion('back');
-      else if (lower.includes('গলা') || lower.includes('neck')) setSelectedRegion('neck');
-    };
-    window.addEventListener('voice-body-area', handleBodyArea);
-    window.addEventListener('voice-page-command', handlePageCommand);
-    return () => {
-      window.removeEventListener('voice-body-area', handleBodyArea);
-      window.removeEventListener('voice-page-command', handlePageCommand);
-    };
+    const onArea = (e) => { const match = areaFromVoice(e.detail?.area); if (match) setArea(match.id); };
+    window.addEventListener('voice-body-area', onArea);
+    return () => window.removeEventListener('voice-body-area', onArea);
   }, []);
 
   return (
-    <main className="bodymap-page" id="bodymap-page">
-      <div className="bodymap-container">
-        <header className="page-head">
-          <h1>{bn ? 'কোথায় সমস্যা হচ্ছে?' : 'Where does it hurt?'}</h1>
-        </header>
-
-        <div className="bodymap-layout">
-          <nav className="bodymap-areas" aria-label={bn ? 'শরীরের অংশ' : 'Body areas'}>
-            {REGIONS.map((r) => (
-              <button
-                key={r.id}
-                type="button"
-                className={`bodymap-area${selectedRegion === r.id ? ' active' : ''}`}
-                aria-pressed={selectedRegion === r.id}
-                onClick={() => choose(r.id)}
-              >
-                {regionName(r)}
-              </button>
-            ))}
-          </nav>
-
-          <section className="bodymap-panel" aria-live="polite">
-            {/* Keyed by area so the content animates in each time the area changes. */}
-            <div className="stagger" key={region.id}>
-            <h2>{regionName(region)}</h2>
-
-            <h3 className="bodymap-subtitle">{bn ? 'সাধারণ অবস্থা' : 'Common conditions'}</h3>
-            {conditions.length > 0 ? (
-              <ul className="bodymap-conditions">
-                {conditions.map((condition) => (
-                  <li key={condition.id}>
-                    <button
-                      type="button"
-                      className="bodymap-condition"
-                      onClick={() => navigate(`/symptom-checker?id=${encodeURIComponent(condition.id)}`)}
-                    >
-                      <span className="bodymap-condition-name">{getLocalized(condition, 'name', language) || condition.name}</span>
-                      <ChevronRight size={18} aria-hidden="true" />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="bodymap-empty">
-                {bn ? 'কিছু পাওয়া যায়নি' : 'Nothing listed yet'}
-              </p>
-            )}
-
-            {symptoms.length > 0 && (
-              <>
-                <h3 className="bodymap-subtitle">{bn ? 'এই অংশের লক্ষণ' : 'Symptoms in this area'}</h3>
-                <div className="bodymap-symptoms">
-                  {symptoms.map((symptom) => (
-                    <button
-                      key={symptom}
-                      type="button"
-                      className="bodymap-symptom"
-                      onClick={() => navigate(`/symptom-checker?q=${encodeURIComponent(symptom)}`)}
-                    >
-                      {symptom}
-                    </button>
-                  ))}
-                </div>
-              </>
-            )}
-
-            <button type="button" className="btn btn-secondary bodymap-search" onClick={() => navigate('/symptom-checker')}>
-              <Search size={16} aria-hidden="true" /> {bn ? 'সব অবস্থা খুঁজুন' : 'Search all conditions'}
-            </button>
-            </div>
-          </section>
+    <>
+      <Title>{t('Choose an area')}</Title>
+      <div className="body-layout">
+        <Figure area={area} />
+        <div role="group" aria-label={t('Body areas')}>
+          {BODY_AREAS.map((a) => <Choice key={a.id} label={t(a.label)} active={a.id === area} onClick={() => choose(a.id)} />)}
         </div>
       </div>
-    </main>
+      <div className="sp24" />
+      <Button to={`/symptom-checker?area=${area}`}>{t('Continue')}</Button>
+    </>
   );
 }

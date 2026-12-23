@@ -4,12 +4,13 @@ A bilingual (English / বাংলা) health companion: look up a condition, c
 medicines and advice — plus first aid, nearby hospitals and online doctor appointments. Installable as a PWA.
 
 - **Frontend:** React 19 + Vite, React Router, PWA (vite-plugin-pwa)
-- **API:** Express 5 on Node's built-in SQLite (`node:sqlite`), JWT auth
+- **API:** Express 5, JWT auth
+- **Database:** a SQLite file on your computer, a [Turso](https://turso.tech) database online (same SQL, `@libsql/client`)
 - **Hosting:** Vercel (static frontend + `/api` serverless function)
 
 ## Getting started
 
-Requires **Node 22.13+** (for `node:sqlite`).
+Requires **Node 22.13+**.
 
 ```bash
 npm install
@@ -19,7 +20,7 @@ npm run dev                 # app on http://localhost:5173
 ```
 
 The first API start creates the admin account from `ADMIN_EMAIL` / `ADMIN_PASSWORD`.
-Sign in with it and open **Admin** from the account menu to add doctors and manage appointments.
+Sign in with it and open **Profile → Admin** to add doctors and manage appointments.
 
 ## Scripts
 
@@ -27,11 +28,33 @@ Sign in with it and open **Admin** from the account menu to add doctors and mana
 | --- | --- |
 | `npm run dev` | Vite dev server |
 | `npm run server` / `npm start` | API server (watch mode / plain) |
-| `npm test` | API integration tests + frontend logic tests (`node --test`) |
+| `npm test` | API integration tests + frontend logic tests (`node --test`), then the API tests again as they run online |
+| `npm run test:turso` | Only the API tests as they run online |
 | `npm run lint` | ESLint |
 | `npm run build` | Production build to `dist/` |
 
-Tests run the real API against a throwaway SQLite file, so they never touch `server/veda.db`.
+Tests run the real API against a throwaway SQLite file, so they never touch `server/veda.db` or your Turso database.
+The online run uses a stand-in for Turso (`server/tests/turso.js`), so it needs no account.
+
+## The app at a glance
+
+The interface is a phone screen everywhere: full width on phones, a centred phone-size card on larger screens.
+
+| Folder | What is in it |
+| --- | --- |
+| `src/ui/` | The phone frame, icons, shared pieces and `veda.css`. `screens.js` lists every screen with its tab and back arrow. |
+| `src/pages/` | One file per area (Home, Health, FirstAid, Nearby, Doctors, Family, Documents, FollowUps, Chamber, Profile, Settings…). |
+| `src/features/` | Logic shared by pages: conditions, hospitals, booking, voice commands. |
+| `src/care/` | What a person keeps **on the device**: notes, documents, reminders, family profiles, saved places, follow-ups, chamber. |
+| `src/i18n/bangla.js` | The Bangla text for every phrase. Write `t('English')` on a screen and add its Bangla here; a test lists any that are missing. |
+
+Where data lives:
+
+- **In the account (API):** profile, appointments with real doctors, and checks saved while signed in.
+- **On the device only:** everything in `src/care/`, separately for each account. The chamber workspace, clinic link and
+  follow-ups are a working preview on one device; they are not connected to a real clinic yet.
+- **Sample data** (sample patients, follow-ups and doctors) appears in development and when `VITE_SAMPLE_DATA=true`.
+  A production build starts empty.
 
 ## Environment variables
 
@@ -39,11 +62,13 @@ Tests run the real API against a throwaway SQLite file, so they never touch `ser
 | --- | --- | --- |
 | `JWT_SECRET` | **Yes in production** | Random string, 32+ characters. The API refuses to start in production without it. |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | **Yes in production** | Admin account created on first start (no default admin in production). |
-| `DATABASE_PATH` | Recommended | Where the SQLite file lives. Point it at a persistent disk. |
+| `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` | **Yes on Vercel** | The online database. Vercel adds both when you connect Turso to the project. Leave them empty on your computer. |
+| `DATABASE_PATH` | No | Where the SQLite file lives when Turso is not used. Default `server/veda.db`. |
 | `ALLOWED_ORIGINS` | Only for cross-domain setups | Comma-separated browser origins allowed to call the API. Not needed when the app and API share a domain (the Vercel setup). |
 | `JWT_EXPIRES_IN` | No | Session length, default `7d`. |
 | `TRANSLATION_ENABLED` | No | `false` skips machine translation when admins add content. |
 | `VITE_API_BASE` | No (frontend) | API base URL if the API is on another domain. Defaults to `/api`. |
+| `VITE_SAMPLE_DATA` | No (frontend) | `true` fills a production build with sample patients, follow-ups and doctors, for demos only. |
 
 Generate a secret with:
 
@@ -51,26 +76,32 @@ Generate a secret with:
 node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 ```
 
-## Deploying
+## Deploying (Vercel + Turso)
 
-### Important: data storage on Vercel
-Vercel functions have no persistent disk. The API copies the bundled database into `/tmp`, which is **wiped on
-every cold start** — new accounts, history and appointments will disappear. For real users, either:
+Vercel serves the app and runs the API; Turso keeps the data. `vercel.json` already holds the build settings.
 
-1. run the API on a host with a persistent volume (Render, Railway, Fly.io, a VPS) and set `DATABASE_PATH`
-   to a file on that volume, then point the frontend at it with `VITE_API_BASE`; or
-2. move the data layer to a hosted database (e.g. Turso/libSQL, which is SQLite-compatible, or Postgres).
+1. In Vercel choose **New Project**, import this repository, add `JWT_SECRET`, `ADMIN_EMAIL` and `ADMIN_PASSWORD`
+   under Environment Variables, and press **Deploy**.
+2. Add [Turso Cloud](https://vercel.com/marketplace/tursocloud) from the Vercel Marketplace, create a database in
+   Mumbai (`aws-ap-south-1`, next to the API) and connect it to the project.
+3. Open **Deployments → … → Redeploy**. New variables only reach new deployments.
+4. Open `/api/health` on the live address. It should say `"status":"ok","database":"ok"`; when a setting is missing it
+   says which one.
+5. Sign in as the admin and add doctors under **Profile → Admin**.
 
-### Checklist
-- Set `JWT_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` in the hosting provider's environment settings.
-- Use HTTPS (Vercel does this automatically).
-- Rate limiting is in-memory per instance; put a shared store or an edge rate limiter in front if abuse appears.
+The first request creates the tables and the admin account, so the online database starts empty and nothing is copied
+from `server/veda.db`. Every push to `main` goes live.
+
+On a host with its own disk, leave the Turso variables empty and point `DATABASE_PATH` at a file on that disk instead.
+
+Rate limiting is in-memory per instance; put a shared store or an edge rate limiter in front if abuse appears.
 
 ## Security notes
 - Passwords are hashed with bcrypt; sessions are signed JWTs. Changing a password signs out other devices.
 - Roles are read from the database on every request, so role changes take effect immediately.
 - Login/registration are rate limited; inputs are validated server-side; errors never leak internals.
-- Users can delete their account and symptom history from **Settings**.
+- Users can delete their account and saved checks from **Privacy & settings**. Checks are saved only when the person taps
+  **Save to history**; otherwise they are counted without saying who looked.
 
 ## Medical content
 Condition protocols come from a doctor's clinic notebook (`src/data/medicalData.js`). The app always shows a

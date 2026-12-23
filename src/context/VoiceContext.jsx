@@ -1,8 +1,14 @@
 /* eslint-disable react-refresh/only-export-components, react-hooks/refs */
 import { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
+import { agesAvailableFor } from '../data/medicalData.js';
+import { ageLabel, conditionById, conditionName, norm } from '../features/conditions/conditionSearch.js';
+import { ageIn, conditionIn, conditionNamed, screenForCommand } from '../features/voice/commands.js';
 
 const VoiceContext = createContext(null);
+
+/** These screens have their own conversation below; every other screen is just opened. */
+const SCREENS_WITH_DIALOG = new Set(['/', '/symptom-checker', '/first-aid', '/nearby', '/teleconsultation', '/body-map']);
 
 // ============================================================
 // DIALOG STATE MACHINE — The brain of interactive voice
@@ -14,10 +20,7 @@ const DIALOG_STATES = {
   ASKING_NAME: 'asking_name',
   ASKING_AGE: 'asking_age',
   ASKING_SYMPTOM: 'asking_symptom',
-  ASKING_SYMPTOM_CONFIRM: 'asking_symptom_confirm',
   ASKING_BODY_AREA: 'asking_body_area',
-  ASKING_SEVERITY: 'asking_severity',
-  ASKING_DURATION: 'asking_duration',
   SHOWING_RESULTS: 'showing_results',
   ASKING_FIRST_AID: 'asking_first_aid',
   SHOWING_FIRST_AID: 'showing_first_aid',
@@ -32,6 +35,12 @@ const DIALOG_STATES = {
   CONFIRM_LOGOUT: 'confirm_logout',
   CONFIRM_ACTION: 'confirm_action',
   ERROR_RETRY: 'error_retry',
+};
+
+/** Words that answer the question being asked although they also name a screen. */
+const ANSWERS = {
+  [DIALOG_STATES.SHOWING_RESULTS]: ['reminder', 'রিমাইন্ডার'],
+  [DIALOG_STATES.CONFIRM_ACTION]: ['appointment', 'অ্যাপয়েন্টমেন্ট'],
 };
 
 export function VoiceProvider({ children }) {
@@ -280,6 +289,9 @@ export function VoiceProvider({ children }) {
         return;
       case 'goto_home':
         resetDialog();
+        // Back at the main menu, so the next thing said is still answered.
+        updateIsDialogActive(true);
+        setDialogState(DIALOG_STATES.MAIN_MENU);
         navigate('/');
         speak(t('হোম পেজে যাচ্ছি।', 'Going to home page.', 'होम पेज पर जा रहा हूं।'));
         return;
@@ -352,6 +364,17 @@ export function VoiceProvider({ children }) {
       detail: { text, lower, path: location.pathname }
     }));
 
+    // An age, while a condition is open.
+    const condition = conditionOnScreen();
+    if (condition && answerAge(condition, lower)) return;
+
+    // Naming another screen always opens it ("doctor" during first aid).
+    const screen = screenForCommand(lower);
+    if (screen && screen !== location.pathname && !matchAny(lower, ANSWERS[dialogState] || [])) {
+      handleMainMenuResponse(lower, text);
+      return;
+    }
+
     switch (dialogState) {
       case DIALOG_STATES.MAIN_MENU:
         handleMainMenuResponse(lower, text);
@@ -362,17 +385,8 @@ export function VoiceProvider({ children }) {
       case DIALOG_STATES.ASKING_AGE:
         handleAgeResponse(lower);
         break;
-      case DIALOG_STATES.ASKING_SYMPTOM_CONFIRM:
-        handleSymptomConfirmResponse(lower);
-        break;
       case DIALOG_STATES.ASKING_BODY_AREA:
         handleBodyAreaResponse(text, lower);
-        break;
-      case DIALOG_STATES.ASKING_SEVERITY:
-        handleSeverityResponse(lower);
-        break;
-      case DIALOG_STATES.ASKING_DURATION:
-        handleDurationResponse(text);
         break;
       case DIALOG_STATES.SHOWING_RESULTS:
         handleShowingResultsResponse(lower);
@@ -473,19 +487,22 @@ export function VoiceProvider({ children }) {
       return;
     }
 
+    // Screens without a conversation of their own: today, family, documents, reminders…
+    const screen = screenForCommand(lower);
+    if (screen && !SCREENS_WITH_DIALOG.has(screen)) {
+      navigate(screen);
+      speak(t('পেজটি খোলা হয়েছে।', 'Opened.'));
+      return;
+    }
+
+    // A condition by name ("fever"): open it and ask the age.
+    const condition = conditionNamed(lower);
+    if (condition) { openCondition(condition); return; }
+
     // Symptom Checker
     if (matchAny(lower, isBangla
-      ? ['লক্ষণ', 'সিম্পটম', 'পরীক্ষা', 'চেক', 'চেকার', 'রোগ', 'অসুখ', 'সমস্যা', 'জ্বর', 'কাশি', 'ব্যথা']
-      : ['symptom', 'check', 'pain', 'sick', 'illness', 'diagnose', 'fever', 'cough'])) {
-      if (!isLoggedIn()) {
-        navigate('/login?redirect=%2Fsymptom-checker');
-        speak(t(
-          'লক্ষণ পরীক্ষা করতে প্রথমে লগইন করুন। লগইন পৃষ্ঠা খোলা হয়েছে।',
-          'Please log in before checking symptoms. The login page is open.',
-          'लक्षण जांचने से पहले लॉग इन करें। लॉगिन पेज खुल गया है।'
-        ));
-        return;
-      }
+      ? ['লক্ষণ', 'উপসর্গ', 'সিম্পটম', 'পরীক্ষা', 'চেকার']
+      : ['symptom', 'diagnose'])) {
       navigate('/symptom-checker');
       startSymptomDialog();
       return;
@@ -527,21 +544,10 @@ export function VoiceProvider({ children }) {
       return;
     }
 
-    // Dashboard (Check Login State)
-    if (matchAny(lower, isBangla
-      ? ['ড্যাশবোর্ড', 'ড্যাসবোর্ড', 'প্রোফাইল', 'ইতিহাস', 'রিমাইন্ডার']
-      : ['dashboard', 'profile', 'my account'])) {
-      if (!isLoggedIn()) {
-        navigate('/login');
-        speak(t(
-          'আপনার অ্যাকাউন্টে লগইন করা নেই। ড্যাশবোর্ড ও প্রোফাইল দেখতে দয়া করে প্রথমে লগইন করুন।',
-          'You are not logged in. Please log in first to view dashboard.',
-          'आप लॉग इन नहीं हैं। कृपया डैशबोर्ड देखने के लिए पहले लॉग इन करें।'
-        ));
-        return;
-      }
-      navigate('/dashboard');
-      speak(t('ড্যাশবোর্ডে নিয়ে গেছি।', 'Taking you to dashboard.', 'ড্যাশবোর্ডে নিয়ে গেছি।'));
+    // Dashboard
+    if (matchAny(lower, isBangla ? ['ড্যাশবোর্ড', 'ড্যাসবোর্ড'] : ['dashboard', 'my account'])) {
+      navigate('/my-health');
+      speak(t('আপনার স্বাস্থ্য পেজ খোলা হয়েছে।', 'Your health page is open.'));
       return;
     }
 
@@ -554,20 +560,8 @@ export function VoiceProvider({ children }) {
       return;
     }
 
-    // Smart Fallback: Navigate to Symptom Checker automatically if speech heard
-    if (originalText && originalText.trim().length > 1) {
-      if (!isLoggedIn()) {
-        speak(t(
-          'কমান্ডটি বুঝতে পারিনি। লক্ষণ পরীক্ষা করতে চাইলে প্রথমে লগইন করুন।',
-          "I didn't understand that command. Log in first if you want to check symptoms.",
-          'कमांड समझ नहीं आया। लक्षण जांचने के लिए पहले लॉग इन करें।'
-        ));
-        return;
-      }
-      navigate('/symptom-checker');
-      handleSymptomResponse(originalText, lower);
-      return;
-    }
+    // Anything else: a condition in the sentence ("I have fever and cough"), or a search for it.
+    if (originalText && originalText.trim().length > 1) { handleSymptomResponse(originalText, lower); return; }
 
     // Didn't understand — retry
     speak(t(
@@ -580,7 +574,72 @@ export function VoiceProvider({ children }) {
   };
 
   // ─── SYMPTOM CHECKER DIALOG ───
+  // The same three steps as on screen: pick a condition, choose the age, read the guidance.
+  const langCode = isBangla ? 'bn' : 'en';
+
+  /** The condition whose age step or guidance is on screen. */
+  const conditionOnScreen = () => (location.pathname === '/symptom-checker'
+    ? conditionById(new URLSearchParams(location.search).get('id')) : null);
+
+  const openCondition = (condition) => {
+    navigate(`/symptom-checker?id=${encodeURIComponent(condition.id)}`);
+    askAge(condition);
+  };
+
+  const askAge = (condition) => {
+    setDialogState(DIALOG_STATES.ASKING_AGE);
+    updateIsDialogActive(true);
+    const name = conditionName(condition, langCode);
+    const promptText = t(
+      `${name}। রোগীর বয়স বলুন, যেমন: ৫ বছর, বা প্রাপ্তবয়স্ক।`,
+      `${name}. Say the patient's age, for example 5 years, or adult.`,
+    );
+    setLastPrompt(promptText);
+    speakAndListen(promptText);
+  };
+
+  const showGuidance = (condition, age) => {
+    setDialogState(DIALOG_STATES.SHOWING_RESULTS);
+    updateIsDialogActive(true);
+    const about = `${conditionName(condition, langCode)}, ${ageLabel(age, langCode)}`;
+    const promptText = t(
+      `${about}। পরামর্শ ও ওষুধের তালিকা স্ক্রিনে দেখুন। রিমাইন্ডার দিতে "রিমাইন্ডার দাও" বলুন।`,
+      `${about}. The guidance and medicines are on the screen. Say "set reminder" for a medicine reminder.`,
+    );
+    setLastPrompt(promptText);
+    speakAndListen(promptText);
+  };
+
+  /** Opens the guidance for the age said. False when no age was said. */
+  const answerAge = (condition, lower) => {
+    const age = ageIn(lower);
+    if (!age) return false;
+    const ages = agesAvailableFor(condition);
+    if (ages.includes(age)) {
+      navigate(`/symptom-checker?id=${encodeURIComponent(condition.id)}&age=${age}`);
+      showGuidance(condition, age);
+    } else if (age === 'which-child') {
+      speak(t('শিশুর বয়স কত বছর?', 'How old is the child, in years?'));
+    } else if (age === 'newborn') {
+      speak(t(
+        '৭ মাসের কম বয়সী শিশুর জন্য এখানে কোনো তথ্য নেই। শিশুকে ডাক্তার দেখান।',
+        'There is no guidance here for babies under 7 months. Please take the baby to a doctor.',
+      ));
+    } else {
+      const labels = ages.map((id) => ageLabel(id, langCode)).join(', ');
+      speak(t(`এই বয়সের জন্য তথ্য নেই। যেসব বয়সের তথ্য আছে: ${labels}।`, `There is no guidance for that age. Available: ${labels}.`));
+    }
+    return true;
+  };
+
   const startSymptomDialog = () => {
+    const condition = conditionOnScreen();
+    if (condition) {
+      const age = new URLSearchParams(location.search).get('age');
+      if (age) showGuidance(condition, age);
+      else askAge(condition);
+      return;
+    }
     setDialogState(DIALOG_STATES.ASKING_SYMPTOM);
     updateIsDialogActive(true);
     const promptText = t(
@@ -593,124 +652,34 @@ export function VoiceProvider({ children }) {
   };
 
   const handleSymptomResponse = (text, lower) => {
-    const extractedSymptoms = extractSymptoms(lower);
-    window.dispatchEvent(new CustomEvent('voice-symptom-search', { detail: { query: text } }));
-
-    if (extractedSymptoms.length === 0) {
-      mergeDialogData({ symptoms: [text], rawText: text });
-      speak(t(
-        `"${text}" খোঁজা হচ্ছে। রোগীর বয়স বলুন: শিশু, কিশোর, বা প্রাপ্তবয়স্ক।`,
-        `Searching for "${text}". Say patient age: child, teen, or adult.`,
-        `"${text}" खोज रहा हूं। मरीज की उम्र बताइए: बच्चा, किशोर, या वयस्क।`
-      )).then(() => {
-        setDialogState(DIALOG_STATES.ASKING_AGE);
-      });
-      return;
-    }
-
-    mergeDialogData({ symptoms: extractedSymptoms, rawText: text });
-    setDialogState(DIALOG_STATES.ASKING_SYMPTOM_CONFIRM);
-
-    const symptomList = extractedSymptoms.join(', ');
-    const promptText = t(
-      `আপনার লক্ষণ: ${symptomList}। এটা কি সঠিক? হ্যাঁ বা না বলুন।`,
-      `Your symptoms: ${symptomList}. Is that correct? Say yes or no.`,
-      `आपके लक्षण: ${symptomList}। क्या यह सही है? हां या ना कहें।`
-    );
-    setLastPrompt(promptText);
-    speakAndListen(promptText);
-
-    window.dispatchEvent(new CustomEvent('voice-symptoms-selected', { detail: { symptoms: extractedSymptoms } }));
+    const condition = conditionIn(lower);
+    if (condition) { openCondition(condition); return; }
+    navigate(`/symptom-checker?q=${encodeURIComponent(text.trim())}`);
+    setDialogState(DIALOG_STATES.ASKING_SYMPTOM);
+    updateIsDialogActive(true);
+    speak(t(
+      `"${text}" খোঁজা হচ্ছে। তালিকা থেকে বেছে নিন, অথবা রোগের নাম আবার বলুন।`,
+      `Searching for "${text}". Pick one from the list, or say the name again.`,
+    ));
   };
 
+  // An age was handled before this; anything else may be another condition.
   const handleAgeResponse = (lower) => {
-    let ageGroup = null;
-    if (matchAny(lower, ['নবজাতক', 'infant', 'baby'])) ageGroup = 'infant';
-    else if (matchAny(lower, ['ছোট বাচ্চা', 'young child', 'child_s'])) ageGroup = 'child_s';
-    else if (matchAny(lower, ['কিশোর', 'teen', 'teenager'])) ageGroup = 'teen';
-    else if (matchAny(lower, ['প্রাপ্তবয়স্ক', 'adult', 'grown', 'বয়স্ক', 'senior', 'elder'])) ageGroup = 'adult';
-    else if (matchAny(lower, ['শিশু', 'বাচ্চা', 'child', 'kid'])) ageGroup = 'child';
-
-    if (!ageGroup) {
-      speak(t(
-        'বয়স বুঝতে পারিনি। বলুন: নবজাতক, শিশু, কিশোর, বা প্রাপ্তবয়স্ক।',
-        "I couldn't identify the age group. Say: infant, child, teen, or adult.",
-        'उम्र समझ नहीं आई। कहें: शिशु, बच्चा, किशोर, या वयस्क।'
-      ));
-      return;
-    }
-
-    mergeDialogData({ ageGroup });
-    window.dispatchEvent(new CustomEvent('voice-age-selected', { detail: { ageGroup } }));
-    setDialogState(DIALOG_STATES.ASKING_SEVERITY);
-    const promptText = t(
-      'সমস্যা কতটা মারাত্মক? হালকা, মাঝারি, না গুরুতর?',
-      'How severe is the problem? Mild, moderate, or severe?',
-      'समस्या कितनी गंभीर है? हल्की, मध्यम, या गंभीर?'
-    );
-    setLastPrompt(promptText);
-    speakAndListen(promptText);
-  };
-
-  const handleSymptomConfirmResponse = (lower) => {
-    if (isYes(lower)) {
-      setDialogState(DIALOG_STATES.ASKING_SEVERITY);
-      const promptText = t(
-        'সমস্যা কতটা মারাত্মক? হালকা, মাঝারি, না গুরুতর?',
-        'How severe is your condition? Mild, moderate, or severe?',
-        'समस्या कितनी गंभीर है? हल्की, मध्यम, या गंभीर?'
-      );
-      setLastPrompt(promptText);
-      speakAndListen(promptText);
-    } else {
-      speak(t(
-        'ঠিক আছে। আবার আপনার লক্ষণ বা রোগের নাম বলুন।',
-        'Okay. Please tell me your symptoms or disease name again.',
-        'ठीक है। कृपया फिर से लक्षण बताइए।'
-      )).then(() => {
-        setDialogState(DIALOG_STATES.ASKING_SYMPTOM);
-      });
-    }
-  };
-
-  const handleSeverityResponse = (lower) => {
-    let severity = 'moderate';
-    if (matchAny(lower, isBangla ? ['হালকা', 'সামান্য', 'একটু'] : ['mild', 'slight', 'minor'])) severity = 'mild';
-    else if (matchAny(lower, isBangla ? ['গুরুতর', 'অনেক', 'তীব্র', 'মারাত্মক'] : ['severe', 'serious', 'bad'])) severity = 'severe';
-
-    mergeDialogData({ severity });
-    setDialogState(DIALOG_STATES.ASKING_DURATION);
-    const promptText = t(
-      'কতদিন ধরে এই সমস্যা? বলুন: একদিন, তিনদিন, বা এক সপ্তাহ।',
-      'How long have you had this? Say: one day, three days, or one week.',
-      'यह समस्या कितने दिनों से है? बताएं: एक दिन, तीन दिन, या एक हफ्ता।'
-    );
-    setLastPrompt(promptText);
-    speakAndListen(promptText);
-  };
-
-  const handleDurationResponse = (text) => {
-    const duration = extractDuration(text);
-    const finalData = mergeDialogData({ duration });
-
-    window.dispatchEvent(new CustomEvent('voice-symptom-complete', { detail: finalData }));
-
-    const symps = (finalData.symptoms || []).join(', ');
-    setDialogState(DIALOG_STATES.SHOWING_RESULTS);
-    const resultText = t(
-      `লক্ষণ: ${symps}। বিস্তারিত টিপস ও ওষুধের তালিকা স্ক্রিনে দেখুন। রিমাইন্ডার সেট করতে "রিমাইন্ডার দাও" বলুন।`,
-      `Symptoms: ${symps}. Check screen for tips & medicines. Say "set reminder" to schedule alarms.`,
-      `लक्षण: ${symps}। सलाह और दवाओं की सूची स्क्रीन पर देखें।`
-    );
-    setLastPrompt(resultText);
-    speakAndListen(resultText);
+    const other = conditionIn(lower);
+    if (other) { openCondition(other); return; }
+    speak(t(
+      'বয়স বুঝতে পারিনি। বছর হিসেবে বলুন, যেমন: ৫ বছর।',
+      "I couldn't identify the age. Say it in years, for example: 5 years.",
+    ));
   };
 
   const handleShowingResultsResponse = (lower) => {
+    const other = conditionIn(lower);
     if (matchAny(lower, ['রিমাইন্ডার', 'reminder', 'ওষুধ', 'alarm'])) {
       window.dispatchEvent(new CustomEvent('voice-set-reminder'));
-      speak(t('রিমাইন্ডার ফর্ম খোলা হয়েছে। সময় বেছে নিয়ে সেভ করুন।', 'The reminder form is open. Choose the times and save it.', 'रिमाइंडर फ़ॉर्म खुल गया है। समय चुनकर सेव करें।')).then(resetDialog);
-    } else if (isYes(lower)) enterMainMenu();
+      speak(t('রিমাইন্ডার ফর্ম খোলা হয়েছে। সময় বেছে নিয়ে সেভ করুন।', 'The reminder form is open. Choose the times and save it.', 'रिमाइंडर फ़ॉर्म खुल गया है। समय चुनकर सेव करें।'));
+    } else if (other) openCondition(other);
+    else if (isYes(lower)) enterMainMenu();
     else {
       speak(t('ঠিক আছে, আমি শুনছি।', 'Okay, I am listening.', 'ঠিক আছে।'));
     }
@@ -802,6 +771,7 @@ export function VoiceProvider({ children }) {
       if (matchAny(lower, keywords)) { found = aid; break; }
     }
 
+    if (matchAny(lower, ['999', '৯৯৯', 'call', 'কল', 'ambulance', 'অ্যাম্বুলেন্স'])) { askToCall(); return; } // the page opened the button
     if (found) {
       mergeDialogData({ firstAidType: found });
       setDialogState(DIALOG_STATES.SHOWING_FIRST_AID);
@@ -834,8 +804,11 @@ export function VoiceProvider({ children }) {
     }
   };
 
+  // A web page cannot place the call itself: the page opens the button, the person taps it.
+  const askToCall = () => speak(t('স্ক্রিনে "৯৯৯-এ কল করুন" বাটনে চাপুন।', 'Tap "Call 999" on the screen.'));
+
   const handleShowingFirstAidResponse = (lower) => {
-    if (matchAny(lower, ['পরের', 'next', 'পড়ো', 'read', 'শোনাও'])) {
+    if (matchAny(lower, ['পরের', 'পরবর্তী', 'next', 'পড়ো', 'read', 'শোনাও'])) {
       window.dispatchEvent(new CustomEvent('voice-first-aid-step', { detail: { action: 'next' } }));
     } else if (matchAny(lower, ['আগের', 'prev', 'previous', 'পিছনে'])) {
       window.dispatchEvent(new CustomEvent('voice-first-aid-step', { detail: { action: 'prev' } }));
@@ -909,6 +882,7 @@ export function VoiceProvider({ children }) {
   };
 
   const handleConsultResponse = (lower) => {
+    if (matchAny(lower, ['বুক', 'book'])) { handleConfirmActionResponse(lower); return; }
     setDialogState(DIALOG_STATES.ASKING_DOCTOR_PREFERENCE);
     window.dispatchEvent(new CustomEvent('voice-doctor-filter', { detail: { preference: lower } }));
     speakAndListen(t(
@@ -923,19 +897,9 @@ export function VoiceProvider({ children }) {
   };
 
   const handleConfirmActionResponse = (lower) => {
-    if (!isLoggedIn()) {
-      navigate('/login');
-      speak(t(
-        'ডাক্তার অ্যাপয়েন্টমেন্ট বুক করতে আপনার অ্যাকাউন্টে লগইন থাকা প্রয়োজন। লগইন পৃষ্ঠায় নিয়ে যাচ্ছি।',
-        'Login required to book doctor appointment. Taking you to login page.',
-        'अपॉइंटमेंट बुक करने के लिए लॉगिन आवश्यक है।'
-      ));
-      return;
-    }
-
     if (matchAny(lower, ['বুক', 'book', 'অ্যাপয়েন্টমেন্ট', 'appointment', 'হ্যাঁ', 'yes'])) {
       window.dispatchEvent(new CustomEvent('voice-book-appointment'));
-      speak(t('বুকিং ফর্ম খোলা হয়েছে। তারিখ ও সময় বেছে নিয়ে নিশ্চিত করুন।', 'The booking form is open. Choose a date and time, then confirm.', 'बुकिंग फ़ॉर्म खुल गया है। तारीख और समय चुनकर पुष्टि करें।')).then(resetDialog);
+      speak(t('সময় বাছাইয়ের পেজ খোলা হয়েছে। তারিখ ও সময় বেছে নিয়ে নিশ্চিত করুন।', 'Choose a date and time, then confirm.')).then(resetDialog);
     } else {
       speak(t('ঠিক আছে।', 'Okay.', 'ঠিক আছে।'));
       enterMainMenu();
@@ -1018,9 +982,8 @@ export function VoiceProvider({ children }) {
       return;
     }
 
-    if (isDialogActiveRef.current) {
-      handleDialogResponse(text, [text]);
-    }
+    // With no conversation going, only a clear command counts.
+    if (isDialogActiveRef.current || screenForCommand(text) || conditionNamed(text)) handleDialogResponse(text);
   };
 
   onErrorHandlerRef.current = (event) => {
@@ -1043,63 +1006,13 @@ export function VoiceProvider({ children }) {
   startListeningRef.current = startListeningInternal;
 
   // ─── Utility Helpers ───
-  const matchAny = (text, keywords) => keywords.some(kw => text.includes(kw.toLowerCase()));
+  const matchAny = (text, keywords) => keywords.some((kw) => norm(text).includes(norm(kw)));
 
   const isYes = (text) => {
     const yesWords = isBangla
       ? ['হ্যাঁ', 'হ্যা', 'হা', 'জি', 'হুম', 'আচ্ছা', 'ঠিক', 'হবে', 'করব', 'করো', 'করবো', 'yes', 'yep', 'yeah', 'ok', 'ঠিক আছে']
       : ['yes', 'yep', 'yeah', 'ok', 'okay', 'sure', 'correct', 'right', 'go ahead', 'confirm'];
     return matchAny(text.toLowerCase(), yesWords);
-  };
-
-  const extractSymptoms = (text) => {
-    const symptomKeywords = {
-      fever: ['জ্বর', 'fever', 'তাপমাত্রা', 'temperature', 'গরম শরীর', 'बुखार'],
-      headache: ['মাথা ব্যথা', 'মাথাব্যথা', 'headache', 'মাথা', 'head pain', 'सिरदर्द'],
-      cough: ['কাশি', 'cough', 'সর্দি', 'cold', 'खांसी'],
-      stomach_pain: ['পেট ব্যথা', 'পেটে ব্যথা', 'stomach pain', 'পেট', 'stomach', 'belly', 'पेट दर्द'],
-      nausea: ['বমি', 'nausea', 'বমি বমি ভাব', 'vomit', 'उल्टी'],
-      diarrhea: ['ডায়রিয়া', 'diarrhea', 'পাতলা পায়খানা', 'loose motion', 'दस्त'],
-      chest_pain: ['বুক ব্যথা', 'chest pain', 'বুকে ব্যথা', 'छाती दर्द'],
-      fatigue: ['ক্লান্তি', 'fatigue', 'দুর্বলতা', 'weakness', 'tired', 'थकान'],
-      sore_throat: ['গলা ব্যথা', 'sore throat', 'গলা', 'गला दर्द'],
-      body_ache: ['শরীর ব্যথা', 'body pain', 'গা ব্যথা', 'body ache'],
-      dizziness: ['মাথা ঘোরা', 'dizziness', 'चक्कर'],
-      rash: ['র্যাশ', 'rash', 'চামড়া', 'skin', 'खुजली'],
-      breathing_difficulty: ['শ্বাসকষ্ট', 'breathing', 'শ্বাস', 'breathless', 'सांस'],
-      dengue: ['ডেঙ্গু', 'dengue'],
-      heartburn: ['গ্যাস', 'গ্যাস্ট্রিক', 'gastric', 'gastritis', 'GERD', 'বুকজ্বালা'],
-      yellow_eyes: ['জন্ডিস', 'jaundice'],
-      burning_urine: ['প্রস্রাবে ইনফেকশন', 'UTI', 'urine infection'],
-      insomnia: ['অনিদ্রা', 'ঘুম কম', 'insomnia'],
-      anxiety: ['উদ্বেগ', 'বিষণ্ণতা', 'anxiety', 'depression'],
-      low_back_pain: ['কোমরে ব্যথা', 'low back'],
-      knee_pain: ['হাঁটু ব্যথা', 'knee pain'],
-      chickenpox_rash: ['বসন্ত', 'chickenpox'],
-      bedwetting: ['বিছানায় প্রস্রাব', 'bedwetting'],
-      boil: ['ফোড়া', 'abscess', 'boil'],
-      swelling: ['oedema', 'edema', 'ফুলে'],
-      mouth_sore: ['মুখে ঘা', 'জিহ্বায় ঘা', 'mouth ulcer'],
-      constipation: ['কোষ্ঠকাঠিন্য', 'কষা পায়খানা', 'constipation'],
-      vomiting: ['vomiting'],
-      cold: ['সর্দিজ্বর', 'common cold'],
-    };
-
-    const found = [];
-    for (const [key, keywords] of Object.entries(symptomKeywords)) {
-      if (matchAny(text, keywords)) found.push(key);
-    }
-    return found;
-  };
-
-  const extractDuration = (text) => {
-    if (!text) return null;
-    const lower = text.toLowerCase();
-    const match = lower.match(/(\d+)\s*(দিন|day|days|সপ্তাহ|week|weeks|মাস|month|months)/i);
-    if (match) return match[0];
-    if (lower.includes('আজ') || lower.includes('today')) return '1 day';
-    if (lower.includes('কাল') || lower.includes('yesterday')) return '2 days';
-    return text.substring(0, 30);
   };
 
   // ─── Public API ───

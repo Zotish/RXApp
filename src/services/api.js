@@ -40,8 +40,8 @@ function timeoutSignal(ms) {
   return controller.signal;
 }
 
-async function apiFetch(endpoint, { method = 'GET', body, signal } = {}) {
-  const token = tokenStore.get();
+async function apiFetch(endpoint, { method = 'GET', body, signal, anonymous = false } = {}) {
+  const token = anonymous ? null : tokenStore.get();
   const headers = { Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -97,7 +97,10 @@ export const publicAPI = {
   getDoctors: () => apiFetch('/public/doctors'),
   getSubscriptionPlans: () => apiFetch('/public/subscription-plans'),
 
-  logSymptomCheck: (data) => apiFetch('/public/symptom-check', { method: 'POST', body: data }),
+  /** Counts a check for the statistics, without saying who made it. */
+  countCheck: (data) => apiFetch('/public/symptom-check', { method: 'POST', body: data, anonymous: true }).catch(() => {}),
+  /** Adds a check to the signed-in person's history. */
+  saveCheck: (data) => apiFetch('/public/symptom-check', { method: 'POST', body: { ...data, saved: true } }),
   trackEvent: (event_type, event_data) =>
     apiFetch('/public/analytics', { method: 'POST', body: { event_type, event_data } }).catch(() => {}),
 

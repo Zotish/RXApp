@@ -4,7 +4,7 @@
 import { Router } from 'express';
 import { v4 as uuidv4 } from 'uuid';
 import bcrypt from 'bcryptjs';
-import db, { findUserIdByEmail, parseJson, transaction } from '../db.js';
+import db, { findUserIdByEmail, parseJson } from '../db.js';
 import { authenticate, requireAdmin } from '../middleware/auth.js';
 import { noStore } from '../middleware/security.js';
 import { translateObject } from '../utils/translator.js';
@@ -16,27 +16,27 @@ const router = Router();
 router.use(authenticate, requireAdmin, noStore);
 
 /** Run a partial UPDATE with only the fields that were supplied. Throws 404 if no row matched. */
-function updateRow(table, id, fields, { touch = false, label = 'Record' } = {}) {
+async function updateRow(table, id, fields, { touch = false, label = 'Record' } = {}) {
   const entries = Object.entries(fields).filter(([, value]) => value !== undefined);
   if (entries.length === 0) {
-    if (!db.prepare(`SELECT 1 FROM ${table} WHERE id = ?`).get(id)) throw v.notFound(`${label} not found`);
+    if (!(await db.prepare(`SELECT 1 FROM ${table} WHERE id = ?`).get(id))) throw v.notFound(`${label} not found`);
     return;
   }
   const assignments = entries.map(([key]) => `${key} = ?`);
   if (touch) assignments.push("updated_at = datetime('now')");
-  const { changes } = db.prepare(`UPDATE ${table} SET ${assignments.join(', ')} WHERE id = ?`)
+  const { changes } = await db.prepare(`UPDATE ${table} SET ${assignments.join(', ')} WHERE id = ?`)
     .run(...entries.map(([, value]) => value), id);
-  if (Number(changes) === 0) throw v.notFound(`${label} not found`);
+  if (changes === 0) throw v.notFound(`${label} not found`);
 }
 
-function deactivate(table, id, label) {
-  const { changes } = db.prepare(`UPDATE ${table} SET is_active = 0 WHERE id = ?`).run(id);
-  if (Number(changes) === 0) throw v.notFound(`${label} not found`);
+async function deactivate(table, id, label) {
+  const { changes } = await db.prepare(`UPDATE ${table} SET is_active = 0 WHERE id = ?`).run(id);
+  if (changes === 0) throw v.notFound(`${label} not found`);
 }
 
-function insertOrConflict(run, message) {
+async function insertOrConflict(run, message) {
   try {
-    return run();
+    await run();
   } catch (err) {
     if (String(err.message).includes('UNIQUE') || String(err.message).includes('PRIMARY KEY')) {
       throw v.conflict(message);
@@ -51,32 +51,33 @@ const jsonList = (value, field, opts) => {
 };
 
 // ============= DASHBOARD =============
-router.get('/dashboard', (req, res) => {
-  const count = (sql) => db.prepare(sql).get().count;
-  res.json({
-    stats: {
-      totalUsers: count('SELECT COUNT(*) AS count FROM users'),
-      totalConditions: count('SELECT COUNT(*) AS count FROM conditions WHERE is_active = 1'),
-      totalSymptoms: count('SELECT COUNT(*) AS count FROM symptoms WHERE is_active = 1'),
-      totalMedicines: count('SELECT COUNT(*) AS count FROM medicines WHERE is_active = 1'),
-      totalDoctors: count('SELECT COUNT(*) AS count FROM doctors WHERE is_active = 1'),
-      totalConsultations: count('SELECT COUNT(*) AS count FROM consultations'),
-      pendingConsultations: count("SELECT COUNT(*) AS count FROM consultations WHERE status = 'pending'"),
-      totalChecks: count('SELECT COUNT(*) AS count FROM symptom_history'),
-    },
-    recentEvents: db.prepare(`
+router.get('/dashboard', async (req, res) => {
+  const [stats, recentEvents, recentUsers, subscriptionStats] = await Promise.all([
+    db.prepare(`
+      SELECT
+        (SELECT COUNT(*) FROM users) AS totalUsers,
+        (SELECT COUNT(*) FROM conditions WHERE is_active = 1) AS totalConditions,
+        (SELECT COUNT(*) FROM symptoms WHERE is_active = 1) AS totalSymptoms,
+        (SELECT COUNT(*) FROM medicines WHERE is_active = 1) AS totalMedicines,
+        (SELECT COUNT(*) FROM doctors WHERE is_active = 1) AS totalDoctors,
+        (SELECT COUNT(*) FROM consultations) AS totalConsultations,
+        (SELECT COUNT(*) FROM consultations WHERE status = 'pending') AS pendingConsultations,
+        (SELECT COUNT(*) FROM symptom_history WHERE session_id IS NOT 'saved') AS totalChecks
+    `).get(),
+    db.prepare(`
       SELECT event_type, COUNT(*) AS count FROM analytics
       WHERE created_at > datetime('now', '-7 days')
       GROUP BY event_type ORDER BY count DESC
     `).all(),
-    recentUsers: db.prepare(`
+    db.prepare(`
       SELECT id, name, email, role, subscription_plan, created_at
       FROM users ORDER BY created_at DESC LIMIT 10
     `).all(),
-    subscriptionStats: db.prepare(`
+    db.prepare(`
       SELECT subscription_plan, COUNT(*) AS count FROM users GROUP BY subscription_plan
     `).all(),
-  });
+  ]);
+  res.json({ stats, recentEvents, recentUsers, subscriptionStats });
 });
 
 // ============= CONDITIONS =============
@@ -89,8 +90,8 @@ const parseCondition = (c) => ({
   translations: parseJson(c.translations, null),
 });
 
-router.get('/conditions', (req, res) => {
-  const rows = db.prepare('SELECT * FROM conditions ORDER BY created_at DESC').all();
+router.get('/conditions', async (req, res) => {
+  const rows = await db.prepare('SELECT * FROM conditions ORDER BY created_at DESC').all();
   res.json({ conditions: rows.map(parseCondition) });
 });
 
@@ -99,7 +100,7 @@ router.post('/conditions', async (req, res) => {
   const name = v.requiredString(b.name, 'Name', { max: 120 });
   const id = b.id ? v.slugify(b.id) : v.slugify(name);
   if (!id) throw v.badRequest('Name must contain letters or numbers');
-  if (db.prepare('SELECT 1 FROM conditions WHERE id = ?').get(id)) {
+  if (await db.prepare('SELECT 1 FROM conditions WHERE id = ?').get(id)) {
     throw v.conflict('A condition with this name already exists');
   }
 
@@ -117,7 +118,7 @@ router.post('/conditions', async (req, res) => {
     prevention_tips: prevention.join('|'),
   });
 
-  insertOrConflict(() => db.prepare(`
+  await insertOrConflict(() => db.prepare(`
     INSERT INTO conditions (id, name, name_bn, severity, category, description, description_bn,
       primary_care, when_to_see_doctor, prevention_tips, match_symptoms, min_match, translations)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -136,9 +137,9 @@ router.post('/conditions', async (req, res) => {
   res.status(201).json({ message: 'Condition created', id });
 });
 
-router.put('/conditions/:id', (req, res) => {
+router.put('/conditions/:id', async (req, res) => {
   const b = req.body || {};
-  updateRow('conditions', req.params.id, {
+  await updateRow('conditions', req.params.id, {
     name: b.name === undefined ? undefined : v.requiredString(b.name, 'Name', { max: 120 }),
     name_bn: v.optionalString(b.name_bn, 'Name (BN)', { max: 120 }),
     name_hi: v.optionalString(b.name_hi, 'Name (HI)', { max: 120 }),
@@ -157,14 +158,14 @@ router.put('/conditions/:id', (req, res) => {
   res.json({ message: 'Condition updated' });
 });
 
-router.delete('/conditions/:id', (req, res) => {
-  deactivate('conditions', req.params.id, 'Condition');
+router.delete('/conditions/:id', async (req, res) => {
+  await deactivate('conditions', req.params.id, 'Condition');
   res.json({ message: 'Condition deactivated' });
 });
 
 // ============= SYMPTOMS =============
-router.get('/symptoms', (req, res) => {
-  const symptoms = db.prepare('SELECT * FROM symptoms ORDER BY created_at DESC').all()
+router.get('/symptoms', async (req, res) => {
+  const symptoms = (await db.prepare('SELECT * FROM symptoms ORDER BY created_at DESC').all())
     .map((s) => ({ ...s, translations: parseJson(s.translations, null) }));
   res.json({ symptoms });
 });
@@ -174,10 +175,10 @@ router.post('/symptoms', async (req, res) => {
   const label = v.requiredString(b.label, 'Label', { max: 120 });
   const id = b.id ? v.slugify(b.id) : v.slugify(label);
   if (!id) throw v.badRequest('Label must contain letters or numbers');
-  if (db.prepare('SELECT 1 FROM symptoms WHERE id = ?').get(id)) throw v.conflict('A symptom with this ID already exists');
+  if (await db.prepare('SELECT 1 FROM symptoms WHERE id = ?').get(id)) throw v.conflict('A symptom with this ID already exists');
 
   const translations = await translateObject({ label });
-  insertOrConflict(() => db.prepare(`
+  await insertOrConflict(() => db.prepare(`
     INSERT INTO symptoms (id, label, label_bn, category, icon, body_region, is_emergency, translations)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
@@ -193,9 +194,9 @@ router.post('/symptoms', async (req, res) => {
   res.status(201).json({ message: 'Symptom created', id });
 });
 
-router.put('/symptoms/:id', (req, res) => {
+router.put('/symptoms/:id', async (req, res) => {
   const b = req.body || {};
-  updateRow('symptoms', req.params.id, {
+  await updateRow('symptoms', req.params.id, {
     label: b.label === undefined ? undefined : v.requiredString(b.label, 'Label', { max: 120 }),
     label_bn: v.optionalString(b.label_bn, 'Label (BN)', { max: 120 }),
     label_hi: v.optionalString(b.label_hi, 'Label (HI)', { max: 120 }),
@@ -208,14 +209,14 @@ router.put('/symptoms/:id', (req, res) => {
   res.json({ message: 'Symptom updated' });
 });
 
-router.delete('/symptoms/:id', (req, res) => {
-  deactivate('symptoms', req.params.id, 'Symptom');
+router.delete('/symptoms/:id', async (req, res) => {
+  await deactivate('symptoms', req.params.id, 'Symptom');
   res.json({ message: 'Symptom deactivated' });
 });
 
 // ============= MEDICINES =============
-router.get('/medicines', (req, res) => {
-  const medicines = db.prepare('SELECT * FROM medicines ORDER BY created_at DESC').all()
+router.get('/medicines', async (req, res) => {
+  const medicines = (await db.prepare('SELECT * FROM medicines ORDER BY created_at DESC').all())
     .map((m) => ({ ...m, translations: parseJson(m.translations, null) }));
   res.json({ medicines });
 });
@@ -237,7 +238,7 @@ router.post('/medicines', async (req, res) => {
   const id = uuidv4();
 
   const translations = await translateObject({ name, ...text });
-  db.prepare(`
+  await db.prepare(`
     INSERT INTO medicines (id, name, generic_name, category, dosage_adults, dosage_children,
       side_effects, contraindications, description, translations, is_otc)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -249,9 +250,9 @@ router.post('/medicines', async (req, res) => {
   res.status(201).json({ message: 'Medicine created', id });
 });
 
-router.put('/medicines/:id', (req, res) => {
+router.put('/medicines/:id', async (req, res) => {
   const b = req.body || {};
-  updateRow('medicines', req.params.id, {
+  await updateRow('medicines', req.params.id, {
     name: b.name === undefined ? undefined : v.requiredString(b.name, 'Name', { max: 120 }),
     ...medicineText(b),
     description_bn: v.optionalString(b.description_bn, 'Description (BN)', { max: 4000 }),
@@ -262,14 +263,14 @@ router.put('/medicines/:id', (req, res) => {
   res.json({ message: 'Medicine updated' });
 });
 
-router.delete('/medicines/:id', (req, res) => {
-  deactivate('medicines', req.params.id, 'Medicine');
+router.delete('/medicines/:id', async (req, res) => {
+  await deactivate('medicines', req.params.id, 'Medicine');
   res.json({ message: 'Medicine deactivated' });
 });
 
 // ============= DOCTORS =============
-router.get('/doctors', (req, res) => {
-  const doctors = db.prepare(`
+router.get('/doctors', async (req, res) => {
+  const doctors = await db.prepare(`
     SELECT d.*, u.email FROM doctors d
     LEFT JOIN users u ON d.user_id = u.id
     ORDER BY d.created_at DESC
@@ -294,33 +295,31 @@ router.post('/doctors', async (req, res) => {
   const password = v.password(b.password);
   const profile = doctorProfile(b);
 
-  if (findUserIdByEmail(email)) {
+  if (await findUserIdByEmail(email)) {
     throw v.conflict('An account with this email already exists');
   }
   const hashed = await bcrypt.hash(password, 10);
   const userId = uuidv4();
   const doctorId = uuidv4();
 
-  transaction(() => {
-    db.prepare(`INSERT INTO users (id, email, password, name, role) VALUES (?, ?, ?, ?, 'doctor')`)
-      .run(userId, email, hashed, name);
-    db.prepare(`
-      INSERT INTO doctors (id, user_id, name, specialization, qualification, experience_years, bio,
-        consultation_fee, available_days, available_hours)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(
+  await insertOrConflict(() => db.batch([
+    [`INSERT INTO users (id, email, password, name, role) VALUES (?, ?, ?, ?, 'doctor')`, userId, email, hashed, name],
+    [
+      `INSERT INTO doctors (id, user_id, name, specialization, qualification, experience_years, bio,
+         consultation_fee, available_days, available_hours)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       doctorId, userId, name, profile.specialization ?? null, profile.qualification ?? null,
       profile.experience_years ?? null, profile.bio ?? null, profile.consultation_fee ?? 0,
       profile.available_days ?? null, profile.available_hours ?? null,
-    );
-  });
+    ],
+  ]), 'An account with this email already exists');
 
   res.status(201).json({ message: 'Doctor created', id: doctorId });
 });
 
-router.put('/doctors/:id', (req, res) => {
+router.put('/doctors/:id', async (req, res) => {
   const b = req.body || {};
-  updateRow('doctors', req.params.id, {
+  await updateRow('doctors', req.params.id, {
     name: b.name === undefined ? undefined : v.requiredString(b.name, 'Name', { max: 120 }),
     ...doctorProfile(b),
     is_active: v.optionalBoolean(b.is_active, 'Active'),
@@ -329,41 +328,41 @@ router.put('/doctors/:id', (req, res) => {
 });
 
 // ============= USERS =============
-router.get('/users', (req, res) => {
-  const users = db.prepare(`
+router.get('/users', async (req, res) => {
+  const users = await db.prepare(`
     SELECT id, email, name, phone, role, language, subscription_plan, subscription_expiry, created_at
     FROM users ORDER BY created_at DESC
   `).all();
   res.json({ users });
 });
 
-function assertNotLastAdmin(userId, nextRole) {
+async function assertNotLastAdmin(userId, nextRole) {
   if (nextRole === 'admin') return;
-  const current = db.prepare('SELECT role FROM users WHERE id = ?').get(userId);
+  const current = await db.prepare('SELECT role FROM users WHERE id = ?').get(userId);
   if (!current) throw v.notFound('User not found');
   if (current.role === 'admin') {
-    const admins = db.prepare("SELECT COUNT(*) AS n FROM users WHERE role = 'admin'").get().n;
-    if (admins <= 1) throw v.badRequest('At least one admin account is required');
+    const { n } = await db.prepare("SELECT COUNT(*) AS n FROM users WHERE role = 'admin'").get();
+    if (n <= 1) throw v.badRequest('At least one admin account is required');
   }
 }
 
-router.put('/users/:id/role', (req, res) => {
+router.put('/users/:id/role', async (req, res) => {
   const role = v.oneOf(req.body?.role, v.ROLES, 'Role');
-  assertNotLastAdmin(req.params.id, role);
-  updateRow('users', req.params.id, { role }, { touch: true, label: 'User' });
+  await assertNotLastAdmin(req.params.id, role);
+  await updateRow('users', req.params.id, { role }, { touch: true, label: 'User' });
   res.json({ message: 'User role updated' });
 });
 
-router.put('/users/:id/plan', (req, res) => {
+router.put('/users/:id/plan', async (req, res) => {
   const plan = v.oneOf(req.body?.plan, v.PLANS, 'Plan');
   const expiry = plan === 'free' ? null : new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
-  updateRow('users', req.params.id, { subscription_plan: plan, subscription_expiry: expiry }, { touch: true, label: 'User' });
+  await updateRow('users', req.params.id, { subscription_plan: plan, subscription_expiry: expiry }, { touch: true, label: 'User' });
   res.json({ message: 'User plan updated' });
 });
 
 // ============= CONSULTATIONS =============
-router.get('/consultations', (req, res) => {
-  const consultations = db.prepare(`
+router.get('/consultations', async (req, res) => {
+  const consultations = await db.prepare(`
     SELECT c.*, u.name AS user_name, u.email AS user_email, d.name AS doctor_name, d.specialization
     FROM consultations c
     LEFT JOIN users u ON c.user_id = u.id
@@ -373,7 +372,7 @@ router.get('/consultations', (req, res) => {
   res.json({ consultations });
 });
 
-router.put('/consultations/:id/status', (req, res) => {
+router.put('/consultations/:id/status', async (req, res) => {
   const b = req.body || {};
   const status = v.oneOf(b.status, v.CONSULTATION_STATUSES, 'Status');
   let meetingLink;
@@ -381,41 +380,41 @@ router.put('/consultations/:id/status', (req, res) => {
     meetingLink = v.optionalString(b.meeting_link, 'Meeting link', { max: 500 });
     if (!/^https:\/\//i.test(meetingLink)) throw v.badRequest('Meeting link must start with https://');
   }
-  updateRow('consultations', req.params.id, { status, meeting_link: meetingLink }, { touch: true, label: 'Consultation' });
+  await updateRow('consultations', req.params.id, { status, meeting_link: meetingLink }, { touch: true, label: 'Consultation' });
   res.json({ message: 'Consultation updated' });
 });
 
 // ============= ANALYTICS =============
-router.get('/analytics', (req, res) => {
+router.get('/analytics', async (req, res) => {
   const days = Math.min(365, Math.max(1, Number.parseInt(req.query.days, 10) || 30));
   const since = `-${days} days`;
 
-  res.json({
-    days,
-    eventCounts: db.prepare(`
+  const [eventCounts, topSymptoms, dailyUsers] = await Promise.all([
+    db.prepare(`
       SELECT event_type, COUNT(*) AS count, DATE(created_at) AS date
       FROM analytics WHERE created_at > datetime('now', ?)
       GROUP BY event_type, DATE(created_at) ORDER BY date DESC
     `).all(since),
-    topSymptoms: db.prepare(`
+    db.prepare(`
       SELECT symptoms, COUNT(*) AS count FROM symptom_history
-      WHERE created_at > datetime('now', ?)
+      WHERE created_at > datetime('now', ?) AND session_id IS NOT 'saved'
       GROUP BY symptoms ORDER BY count DESC LIMIT 20
     `).all(since),
-    dailyUsers: db.prepare(`
+    db.prepare(`
       SELECT DATE(created_at) AS date, COUNT(*) AS count FROM users
       WHERE created_at > datetime('now', ?)
       GROUP BY DATE(created_at) ORDER BY date
     `).all(since),
-  });
+  ]);
+  res.json({ days, eventCounts, topSymptoms, dailyUsers });
 });
 
 // ============= FIRST AID =============
 const URGENCIES = ['low', 'moderate', 'high', 'critical'];
 const urgencyInput = (value) => (typeof value === 'string' && value.trim() ? value.trim().toLowerCase() : undefined);
 
-router.get('/first-aid', (req, res) => {
-  const guides = db.prepare('SELECT * FROM first_aid_guides ORDER BY created_at DESC').all().map((g) => ({
+router.get('/first-aid', async (req, res) => {
+  const guides = (await db.prepare('SELECT * FROM first_aid_guides ORDER BY created_at DESC').all()).map((g) => ({
     ...g,
     steps: parseJson(g.steps, []),
     steps_bn: parseJson(g.steps_bn, []),
@@ -430,13 +429,13 @@ router.post('/first-aid', async (req, res) => {
   const title = v.requiredString(b.title, 'Title', { max: 120 });
   const id = v.slugify(title);
   if (!id) throw v.badRequest('Title must contain letters or numbers');
-  if (db.prepare('SELECT 1 FROM first_aid_guides WHERE id = ?').get(id)) {
+  if (await db.prepare('SELECT 1 FROM first_aid_guides WHERE id = ?').get(id)) {
     throw v.conflict('A guide with this title already exists');
   }
   const steps = v.stringList(b.steps, 'Steps', { maxItems: 40, maxLength: 600 }) || [];
   const translations = await translateObject({ title, steps: steps.join('|') });
 
-  insertOrConflict(() => db.prepare(`
+  await insertOrConflict(() => db.prepare(`
     INSERT INTO first_aid_guides (id, title, title_bn, icon, urgency, steps, translations)
     VALUES (?, ?, ?, ?, ?, ?, ?)
   `).run(
@@ -450,9 +449,9 @@ router.post('/first-aid', async (req, res) => {
   res.status(201).json({ message: 'First aid guide created', id });
 });
 
-router.put('/first-aid/:id', (req, res) => {
+router.put('/first-aid/:id', async (req, res) => {
   const b = req.body || {};
-  updateRow('first_aid_guides', req.params.id, {
+  await updateRow('first_aid_guides', req.params.id, {
     title: b.title === undefined ? undefined : v.requiredString(b.title, 'Title', { max: 120 }),
     title_bn: v.optionalString(b.title_bn, 'Title (BN)', { max: 120 }),
     title_hi: v.optionalString(b.title_hi, 'Title (HI)', { max: 120 }),

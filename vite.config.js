@@ -23,7 +23,7 @@ export default defineConfig({
         name: 'Veda – The Ultimate Care',
         short_name: 'Veda',
         description: 'A clear bilingual health companion for symptom guidance, first aid, nearby care and teleconsultation.',
-        theme_color: '#175C4B',
+        theme_color: '#FFFFFF',
         background_color: '#FFFFFF',
         display: 'standalone',
         orientation: 'portrait-primary',
@@ -105,6 +105,8 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2,ico}'],
         cleanupOutdatedCaches: true,
+        // Opening an API address in the browser shows the API's answer, not the app.
+        navigateFallbackDenylist: [/^\/api\//],
         runtimeCaching: [
           {
             urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,

@@ -34,6 +34,7 @@ before(async () => {
 
   process.env.NODE_ENV = 'test';
   process.env.DATABASE_PATH = file;
+  process.env.TURSO_DATABASE_URL = '';
   process.env.JWT_SECRET = 'test-secret-that-is-long-enough-for-hs256-signing';
   process.env.TRANSLATION_ENABLED = 'false';
   // Empty (not deleted) so dotenv cannot fill them in from a developer's .env file.
@@ -42,7 +43,9 @@ before(async () => {
   delete process.env.VERCEL;
 
   const { default: app } = await import('../app.js');
-  ({ default: db } = await import('../db.js'));
+  const database = await import('../db.js');
+  db = database.default;
+  await database.ready();
   server = await new Promise((resolve) => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); });
   base = `http://127.0.0.1:${server.address().port}/api`;
 });
@@ -57,13 +60,14 @@ const post = (url, body) => fetch(base + url, {
   method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
 }).then(async (r) => ({ status: r.status, body: await r.json() }));
 
-test('new columns are added to an old users table', () => {
-  const cols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
+test('new columns are added to an old users table', async () => {
+  const cols = (await db.prepare('PRAGMA table_info(users)').all()).map((c) => c.name);
   for (const c of ['avatar', 'age_group', 'token_version']) assert.ok(cols.includes(c), c);
 });
 
-test('one case clash does not stop other emails from being normalised', () => {
-  assert.equal(db.prepare("SELECT email FROM users WHERE id = 'u3'").get().email, 'alice@y.com');
+test('one case clash does not stop other emails from being normalised', async () => {
+  const { email } = await db.prepare("SELECT email FROM users WHERE id = 'u3'").get();
+  assert.equal(email, 'alice@y.com');
 });
 
 test('users with capitalised emails can still sign in, and cannot be duplicated', async () => {
@@ -78,6 +82,7 @@ test('users with capitalised emails can still sign in, and cannot be duplicated'
   assert.equal(dupe.status, 409);
 });
 
-test('no admin is created without ADMIN_EMAIL / ADMIN_PASSWORD', () => {
-  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM users WHERE role = 'admin'").get().n, 0);
+test('no admin is created without ADMIN_EMAIL / ADMIN_PASSWORD', async () => {
+  const { n } = await db.prepare("SELECT COUNT(*) AS n FROM users WHERE role = 'admin'").get();
+  assert.equal(n, 0);
 });

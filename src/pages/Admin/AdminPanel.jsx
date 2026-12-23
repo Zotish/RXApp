@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { LayoutDashboard, Stethoscope, Pill, UserCog, Activity, ShieldPlus, Users, Calendar, Plus, X, Edit, Trash2, FileText } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { adminAPI } from '../../services/api';
@@ -137,6 +137,10 @@ export default function AdminPanel() {
 
   return (
     <div className="admin-page" id="admin-page">
+      <header className="admin-top">
+        <Link className="admin-brand" to="/">Veda</Link>
+        <Link className="btn btn-secondary" to="/profile">Back to app</Link>
+      </header>
       <aside className="admin-sidebar">
         <div className="admin-sidebar-title">Admin Panel</div>
         {SECTIONS.map(s => (

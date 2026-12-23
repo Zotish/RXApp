@@ -1,0 +1,93 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Circle, CircleMarker, MapContainer, Marker, TileLayer, useMap, useMapEvents } from 'react-leaflet';
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
+import { useLang } from '../../i18n/LanguageContext';
+import { groupPins } from './hospitals.js';
+
+const CIRCLE = { color: '#729f86', weight: 1.4, fillColor: '#5e997c', fillOpacity: 0.1 };
+const YOU = { color: '#fff', weight: 2, fillColor: '#175c4b', fillOpacity: 1 };
+const PIN_GAP = 27; // pixels; closer pins share one
+const CLOSEST_ZOOM = 17; // from here on every place has its own pin
+// Leaflet builds markers from HTML text, so the first-aid icon is written out here.
+const ICON = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="14" rx="2"/><path d="M8 7V4h8v3M12 11v6m-3-3h6"/></svg>';
+const pin = (inside) => L.divIcon({
+  className: '',
+  html: `<span class="map-pin">${inside}</span>`,
+  iconSize: [28, 28],
+  iconAnchor: [14, 30], // the tip of the drop
+});
+const PIN = pin(ICON);
+
+/** One pin per place; places that would overlap share a pin with their number, which zooms in. */
+function Pins({ places, onPick }) {
+  const map = useMap();
+  const { t, num } = useLang();
+  const [zoom, setZoom] = useState(() => map.getZoom());
+  useMapEvents({ zoomend: () => setZoom(map.getZoom()) });
+  const groups = useMemo(
+    () => groupPins(places, (h) => map.project([h.lat, h.lon], zoom), zoom >= CLOSEST_ZOOM ? 0 : PIN_GAP),
+    [map, places, zoom],
+  );
+  return groups.map((group) => {
+    const [first] = group;
+    if (group.length === 1) {
+      return (
+        <Marker
+          key={first.id} position={[first.lat, first.lon]} icon={PIN} title={first.name} alt={first.name}
+          eventHandlers={onPick ? { click: () => onPick(first) } : undefined}
+        />
+      );
+    }
+    const label = t('{n} places', { n: group.length });
+    const zoomIn = () => map.fitBounds(group.map((h) => [h.lat, h.lon]), { padding: [36, 36], maxZoom: CLOSEST_ZOOM });
+    return (
+      <Marker
+        key={`${first.id}+${group.length}`} position={[first.lat, first.lon]} icon={pin(`<b>${num(group.length)}</b>`)}
+        title={label} alt={label} eventHandlers={{ click: zoomIn }}
+      />
+    );
+  });
+}
+
+/** Shows the whole search circle, or centres on a place. */
+function View({ center, radiusKm, zoom }) {
+  const map = useMap();
+  const [lat, lon] = center;
+  useEffect(() => {
+    if (radiusKm) map.fitBounds(L.latLng(lat, lon).toBounds(radiusKm * 2000), { padding: [6, 6], animate: false });
+    else map.setView([lat, lon], zoom, { animate: false });
+  }, [map, lat, lon, radiusKm, zoom]);
+  return null;
+}
+
+function Zoom() {
+  const map = useMap();
+  const { t } = useLang();
+  // Buttons inside the map must not also drag or double-click it.
+  const guard = (el) => { if (el) L.DomEvent.disableClickPropagation(el); };
+  return (
+    <div className="mapzoom" ref={guard}>
+      <button type="button" aria-label={t('Zoom in')} onClick={() => map.zoomIn()}>+</button>
+      <button type="button" aria-label={t('Zoom out')} onClick={() => map.zoomOut()}>−</button>
+    </div>
+  );
+}
+
+export default function HospitalMap({ center, radiusKm = null, zoom = 13, places, you, onPick, small = false }) {
+  const { t } = useLang();
+  return (
+    <div className={`map${small ? ' small' : ''}`} role="region" aria-label={t('Hospital map')}>
+      <MapContainer center={center} zoom={zoom} zoomControl={false} attributionControl={false} scrollWheelZoom={false}>
+        <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+        {/* Before View: it must already be listening when View sets the first zoom. */}
+        <Pins places={places} onPick={onPick} />
+        <View center={center} radiusKm={radiusKm} zoom={zoom} />
+        {radiusKm && <Circle center={center} radius={radiusKm * 1000} pathOptions={CIRCLE} interactive={false} />}
+        {you && <CircleMarker center={you} radius={6} pathOptions={YOU} interactive={false} />}
+        <Zoom />
+      </MapContainer>
+      <a className="maplabel" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a>
+    </div>
+  );
+}

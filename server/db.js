@@ -1,40 +1,54 @@
 /* =============================================
-   VEDA - SQLite database (node:sqlite)
+   VEDA - Database
+   Online it is a Turso database (TURSO_DATABASE_URL, TURSO_AUTH_TOKEN);
+   on your own computer it is a SQLite file. Both take the same SQL.
    ============================================= */
 import fs from 'fs';
 import path from 'path';
-import { DatabaseSync } from 'node:sqlite';
+import { pathToFileURL } from 'url';
 import bcrypt from 'bcryptjs';
 import config from './config.js';
 
-function prepareDatabaseFile() {
-  const target = config.databasePath;
-  fs.mkdirSync(path.dirname(target), { recursive: true });
+const QUERY_TIMEOUT_MS = 10_000;
 
-  // On serverless cold starts, start from the bundled seed database when available.
-  if (
-    config.isServerless &&
-    !fs.existsSync(target) &&
-    target !== config.seedDatabasePath &&
-    fs.existsSync(config.seedDatabasePath)
-  ) {
-    try {
-      fs.copyFileSync(config.seedDatabasePath, target);
-    } catch (err) {
-      console.warn('[veda] Could not copy seed database:', err.message);
-    }
+async function openClient() {
+  const { url, authToken, file } = config.database;
+  if (url) {
+    // This client only needs fetch. The one below also loads a native module, which only files need.
+    const { createClient } = await import('@libsql/client/web');
+    const fetchInTime = (request) => fetch(request, { signal: AbortSignal.timeout(QUERY_TIMEOUT_MS) });
+    return createClient({ url, authToken, fetch: fetchInTime });
   }
-  return target;
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const { createClient } = await import('@libsql/client');
+  return createClient({ url: pathToFileURL(file).href, timeout: 5000 });
 }
 
-const db = new DatabaseSync(prepareDatabaseFile());
+const client = await openClient();
 
-try { db.exec('PRAGMA journal_mode = WAL;'); } catch { /* not supported on every filesystem */ }
-db.exec('PRAGMA foreign_keys = ON;');
-db.exec('PRAGMA busy_timeout = 5000;');
+const db = {
+  /** `await db.prepare(sql).get(...values)` gives one row or undefined, `all` every row, `run` { changes }. */
+  prepare(sql) {
+    const execute = (args) => client.execute({ sql, args });
+    return {
+      get: async (...args) => (await execute(args)).rows[0],
+      all: async (...args) => (await execute(args)).rows,
+      run: async (...args) => ({ changes: (await execute(args)).rowsAffected }),
+    };
+  },
+
+  /** Runs `[sql, ...values]` statements as one step: either all of them are saved or none. */
+  async batch(statements) {
+    await client.batch(statements.map(([sql, ...args]) => ({ sql, args })), 'write');
+  },
+
+  close() {
+    client.close();
+  },
+};
 
 // --- Schema ---
-db.exec(`
+const SCHEMA = `
   CREATE TABLE IF NOT EXISTS users (
     id TEXT PRIMARY KEY,
     email TEXT UNIQUE,
@@ -225,42 +239,38 @@ db.exec(`
     instructions TEXT,
     is_sos INTEGER DEFAULT 0
   );
-`);
 
-// --- Migrations for databases created by older versions ---
-// These must run AFTER the CREATE TABLE statements, otherwise a fresh database
-// ends up without the columns (and every auth query fails).
-function columnExists(table, column) {
-  return db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === column);
-}
-
-const userColumns = [
-  ['age_group', 'TEXT'],
-  ['avatar', 'TEXT'],
-  ['token_version', 'INTEGER DEFAULT 0'],
-];
-for (const [column, type] of userColumns) {
-  if (!columnExists('users', column)) db.exec(`ALTER TABLE users ADD COLUMN ${column} ${type}`);
-}
-
-db.exec(`
   CREATE INDEX IF NOT EXISTS idx_symptom_history_user ON symptom_history(user_id, created_at);
   CREATE INDEX IF NOT EXISTS idx_consultations_user ON consultations(user_id, created_at);
   CREATE INDEX IF NOT EXISTS idx_consultations_doctor ON consultations(doctor_id, scheduled_at);
   CREATE INDEX IF NOT EXISTS idx_analytics_created ON analytics(created_at);
   CREATE INDEX IF NOT EXISTS idx_protocols_age ON treatment_protocols(age_group);
-`);
+  -- Sign-in looks people up by this, so it never has to read the whole table.
+  CREATE INDEX IF NOT EXISTS idx_users_email ON users(lower(email));
+`;
+
+// --- Databases created by older versions ---
+const ADDED_USER_COLUMNS = [
+  ['age_group', 'TEXT'],
+  ['avatar', 'TEXT'],
+  ['token_version', 'INTEGER DEFAULT 0'],
+];
+async function addMissingColumns() {
+  const present = (await db.prepare("SELECT name FROM pragma_table_info('users')").all()).map((c) => c.name);
+  for (const [column, type] of ADDED_USER_COLUMNS) {
+    if (!present.includes(column)) await db.prepare(`ALTER TABLE users ADD COLUMN ${column} ${type}`).run();
+  }
+}
 
 // Emails used to be stored as typed. Normalise them one row at a time so a clash between two
 // accounts that differ only by case leaves just those rows untouched (lookups are case-insensitive anyway).
-{
-  const mixedCase = db.prepare(
+async function normaliseEmails() {
+  const mixedCase = await db.prepare(
     'SELECT id, email FROM users WHERE email IS NOT NULL AND email != lower(trim(email))',
   ).all();
-  const normalise = db.prepare('UPDATE users SET email = ? WHERE id = ?');
   for (const row of mixedCase) {
     try {
-      normalise.run(row.email.trim().toLowerCase(), row.id);
+      await db.prepare('UPDATE users SET email = ? WHERE id = ?').run(row.email.trim().toLowerCase(), row.id);
     } catch {
       console.warn(`[veda] Left email for user ${row.id} as-is: another account uses the same address in different case.`);
     }
@@ -268,16 +278,16 @@ db.exec(`
 }
 
 /** Case-insensitive user lookup by email (older rows may still contain capitals). */
-export function findUserIdByEmail(email, excludeId = null) {
+export async function findUserIdByEmail(email, excludeId = null) {
   const normalized = String(email || '').trim().toLowerCase();
   const row = excludeId
-    ? db.prepare('SELECT id FROM users WHERE lower(email) = ? AND id != ? LIMIT 1').get(normalized, excludeId)
-    : db.prepare('SELECT id FROM users WHERE lower(email) = ? ORDER BY email = ? DESC LIMIT 1').get(normalized, normalized);
+    ? await db.prepare('SELECT id FROM users WHERE lower(email) = ? AND id != ? LIMIT 1').get(normalized, excludeId)
+    : await db.prepare('SELECT id FROM users WHERE lower(email) = ? ORDER BY email = ? DESC LIMIT 1').get(normalized, normalized);
   return row ? row.id : null;
 }
 
 // --- Seed data ---
-function seedAdmin() {
+async function seedAdmin() {
   const { email, password } = config.admin;
   if (!email || !password) {
     if (!config.isTest) {
@@ -285,44 +295,43 @@ function seedAdmin() {
     }
     return;
   }
-  if (findUserIdByEmail(email)) return;
+  if (await findUserIdByEmail(email)) return;
 
-  const adminId = db.prepare("SELECT id FROM users WHERE id = 'admin-001'").get() ? `admin-${Date.now()}` : 'admin-001';
-  db.prepare(`
+  const taken = await db.prepare("SELECT id FROM users WHERE id = 'admin-001'").get();
+  // Two servers can start at the same moment; the second one finds the account already there.
+  const { changes } = await db.prepare(`
     INSERT INTO users (id, email, password, name, role)
-    VALUES (?, ?, ?, ?, 'admin')
-  `).run(adminId, email, bcrypt.hashSync(password, 10), 'Veda Admin');
-  if (!config.isTest) console.log('[veda] Admin account created:', email);
+    VALUES (?, ?, ?, ?, 'admin') ON CONFLICT DO NOTHING
+  `).run(taken ? `admin-${Date.now()}` : 'admin-001', email, await bcrypt.hash(password, 10), 'Veda Admin');
+  if (changes && !config.isTest) console.log('[veda] Admin account created.');
 }
 
-function seedPlans() {
+async function seedPlans() {
   const plans = [
     { id: 'free', name: 'Free', price: 0, duration_days: 36500, features: ['planFeat_symptomChecker', 'planFeat_firstAid', 'planFeat_bodyMap', 'planFeat_3langs'] },
     { id: 'basic', name: 'Basic', price: 4.99, duration_days: 30, features: ['planFeat_everythingFree', 'planFeat_5consults', 'planFeat_medicineDB', 'planFeat_allLangs', 'planFeat_history'] },
     { id: 'premium', name: 'Premium', price: 14.99, duration_days: 30, features: ['planFeat_everythingBasic', 'planFeat_unlimited', 'planFeat_priority', 'planFeat_family', 'planFeat_offline', 'planFeat_aiReports'] },
   ];
-  const upsert = db.prepare(`
+  await db.batch(plans.map((p) => [`
     INSERT INTO subscription_plans (id, name, price, duration_days, features)
     VALUES (?, ?, ?, ?, ?)
-    ON CONFLICT(id) DO UPDATE SET features = excluded.features
-  `);
-  for (const p of plans) upsert.run(p.id, p.name, p.price, p.duration_days, JSON.stringify(p.features));
+    ON CONFLICT(id) DO UPDATE SET features = excluded.features WHERE features IS NOT excluded.features
+  `, p.id, p.name, p.price, p.duration_days, JSON.stringify(p.features)]));
 }
 
-seedAdmin();
-seedPlans();
+async function setUp() {
+  if (config.database.file) await client.execute('PRAGMA journal_mode = WAL');
+  await client.executeMultiple(SCHEMA);
+  await addMissingColumns();
+  await normaliseEmails();
+  await Promise.all([seedAdmin(), seedPlans()]);
+}
 
-/** Run `fn` inside a transaction; rolls back on any thrown error. */
-export function transaction(fn) {
-  db.exec('BEGIN');
-  try {
-    const result = fn();
-    db.exec('COMMIT');
-    return result;
-  } catch (err) {
-    db.exec('ROLLBACK');
-    throw err;
-  }
+let setup = null;
+/** Creates missing tables and the admin account, once per process. After a failure the next call tries again. */
+export function ready() {
+  setup ??= setUp().catch((err) => { setup = null; throw err; });
+  return setup;
 }
 
 /** Parse a JSON column without letting one corrupt row take down a whole response. */

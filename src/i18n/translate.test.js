@@ -1,0 +1,70 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  DUE_FILTERS, FAMILY_ROLES, FOLLOW_LEADS, FOLLOW_STATUSES, PLANS, READINESS_ITEMS, RECORD_KINDS, sampleCare,
+} from '../care/careStore.js';
+import { ALERT_KINDS } from '../care/voiceAlerts.js';
+import { BODY_AREAS } from '../features/conditions/bodyAreas.js';
+import { CHAMBER_TABS, PATIENT_TABS } from '../ui/screens.js';
+import bangla from './bangla.js';
+import { formatDay, formatTime, translate } from './translate.js';
+
+const SRC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const FOLDERS = ['ui', 'care', 'pages', 'features', 'components', 'i18n'];
+const NOT_THESE = /CareTools|AgeSelect|Admin|translations|\.test\./; // unused, English-only, or their own texts
+
+const files = FOLDERS.flatMap((dir) => readdirSync(path.join(SRC, dir), { recursive: true, encoding: 'utf8' })
+  .filter((f) => /\.jsx?$/.test(f) && !NOT_THESE.test(f)).map((f) => path.join(SRC, dir, f)));
+
+/** Every phrase written as t('…'), including both sides of t(x ? '…' : '…'). */
+function phrasesIn(source) {
+  const text = String.raw`'((?:[^'\\]|\\.)*)'`;
+  const direct = [...source.matchAll(new RegExp(String.raw`\bt\(\s*${text}`, 'g'))].map((m) => m[1]);
+  const either = [...source.matchAll(new RegExp(String.raw`\bt\([^()']*\?\s*${text}\s*:\s*${text}`, 'g'))].flatMap((m) => [m[1], m[2]]);
+  return [...direct, ...either].map((p) => p.replaceAll("\\'", "'"));
+}
+
+test('every phrase on a screen has a Bangla version', () => {
+  const used = new Set(files.flatMap((f) => phrasesIn(readFileSync(f, 'utf8'))));
+  assert.ok(used.size > 400, `found ${used.size} phrases`);
+  assert.deepEqual([...used].filter((p) => bangla[p] === undefined).sort(), []);
+});
+
+test('lists shown through t(…) have Bangla versions too', () => {
+  const sample = sampleCare('2026-12-14');
+  const lists = [
+    ...RECORD_KINDS, ...FAMILY_ROLES, ...FOLLOW_LEADS, ...FOLLOW_STATUSES, ...DUE_FILTERS, ...READINESS_ITEMS,
+    ...PLANS.flatMap((p) => [p.id, p.desc]), ...ALERT_KINDS.map((k) => k.label), ...BODY_AREAS.map((a) => a.label),
+    ...[...PATIENT_TABS, ...CHAMBER_TABS].map((x) => x.label),
+    ...sample.people.flatMap((p) => [p.name, p.role]), ...sample.reminders.map((r) => r.name),
+    ...sample.notes.flatMap((n) => [n.title, n.date]), ...sample.records.map((r) => r.name), ...sample.follows.map((f) => f.note),
+    ...sample.savedDoctors.map((d) => d.specialization), sample.clinic.role, sample.visitQuestion,
+    'Pending', 'Confirmed', 'In progress', 'Completed', 'Cancelled', 'Declined', 'Critical', 'Moderate',
+    'Morning', 'Afternoon', 'Night', 'Emergency', 'Phone', 'Ambulance', 'Helpline', 'Requests', 'Due / overdue', 'Family medicine',
+  ];
+  assert.deepEqual([...new Set(lists)].filter((p) => bangla[p] === undefined), []);
+});
+
+test('Bangla phrases keep the same {values}', () => {
+  const slots = (s) => (s.match(/\{\w+\}/g) || []).sort().join();
+  for (const [en, bn] of Object.entries(bangla)) assert.equal(slots(bn), slots(en), en);
+});
+
+test('values are filled in, with Bangla digits in Bangla', () => {
+  assert.equal(translate('{n} pending tasks', 'en', { n: 2 }), '2 pending tasks');
+  assert.equal(translate('{n} pending tasks', 'bn', { n: 2 }), '২টি কাজ বাকি');
+  assert.equal(translate('Not in the list', 'bn'), 'Not in the list');
+  assert.equal(translate('{missing}', 'en', { n: 1 }), '{missing}');
+});
+
+test('dates and times read naturally in both languages', () => {
+  assert.equal(formatDay('2026-12-16'), '16 Dec 2026');
+  assert.match(formatDay('2026-12-16', 'bn'), /১৬/);
+  assert.equal(formatDay('Sample entry', 'bn'), 'নমুনা');
+  assert.equal(formatTime('14:00'), '2:00 PM');
+  assert.match(formatTime('14:00', 'bn'), /২:০০/);
+  assert.equal(formatTime('soon'), 'soon');
+});

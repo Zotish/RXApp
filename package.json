@@ -13,10 +13,12 @@
     "dev:all": "node server/index.js & vite",
     "build": "vite build",
     "lint": "eslint .",
-    "test": "node --test \"server/tests/*.test.js\" \"src/**/*.test.js\"",
+    "test": "node --test \"server/tests/*.test.js\" \"src/**/*.test.js\" && npm run test:turso",
+    "test:turso": "VEDA_TEST_TURSO=1 node --test \"server/tests/{admin,auth,public}.test.js\"",
     "preview": "vite preview"
   },
   "dependencies": {
+    "@libsql/client": "^0.18.0",
     "bcryptjs": "^3.0.3",
     "cors": "^2.8.6",
     "dotenv": "^17.4.2",

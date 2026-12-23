@@ -100,8 +100,6 @@ export function AuthProvider({ children }) {
   const deleteAccount = useCallback(async (password) => {
     await authAPI.deleteAccount(password);
     clearSession();
-    storage.remove('veda_local_history');
-    storage.remove('veda_reminders');
   }, [clearSession]);
 
   const setAgeGroup = useCallback(async (group) => {

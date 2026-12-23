@@ -1,15 +1,15 @@
 /* =============================================
-   VEDA - Condition search & check recording
+   VEDA - Condition search
    Pure helpers shared by the home page and the symptom checker.
    ============================================= */
 import { conditionDatabase, getLocalized } from '../../data/medicalData.js';
 
 export const AGE_GROUPS = [
-  { id: 'infant', en: '7 mo – 2 yrs', bn: '৭ মাস – ২ বছর' },
-  { id: 'child_s', en: '3 – 8 yrs', bn: '৩ – ৮ বছর' },
-  { id: 'child', en: '9 – 13 yrs', bn: '৯ – ১৩ বছর' },
-  { id: 'teen', en: '14 – 17 yrs', bn: '১৪ – ১৭ বছর' },
-  { id: 'adult', en: 'Adult (18+)', bn: 'প্রাপ্তবয়স্ক (১৮+)' },
+  { id: 'infant', en: '7 months – 2 years', bn: '৭ মাস – ২ বছর' },
+  { id: 'child_s', en: '3–8 years', bn: '৩–৮ বছর' },
+  { id: 'child', en: '9–13 years', bn: '৯–১৩ বছর' },
+  { id: 'teen', en: '14–17 years', bn: '১৪–১৭ বছর' },
+  { id: 'adult', en: '18+ years', bn: '১৮+ বছর' },
 ];
 
 export const ageLabel = (id, language) => {
@@ -17,10 +17,11 @@ export const ageLabel = (id, language) => {
   return group ? group[language === 'bn' ? 'bn' : 'en'] : '';
 };
 
-const norm = (s) => String(s || '').toLowerCase().trim();
+/** Bangla letters such as ড় and য় can be typed as one character or two; NFC makes both the same. */
+export const norm = (s) => String(s || '').normalize('NFC').toLowerCase().trim();
 
 /** Only the "primary" entry of each condition family is searchable; ages resolve later. */
-const searchable = (database) => database.filter((c) => !c.family || c.familyPrimary);
+export const searchable = (database = conditionDatabase) => database.filter((c) => !c.family || c.familyPrimary);
 
 /**
  * Ranked search over condition names (English + Bangla) and their aliases.
@@ -60,27 +61,14 @@ export function findExactCondition(query, database = conditionDatabase) {
 export const conditionName = (condition, language) =>
   getLocalized(condition, 'name', language) || condition?.name || '';
 
-/** Save a completed check to the API (best effort) and to this device. */
-export function recordCheck(resolved, ageId, language, logToServer) {
-  const name = conditionName(resolved, language);
-  const entry = {
-    symptoms: [name],
-    matched_conditions: [name],
-    follow_up_answers: { age_group: ageId, condition_id: resolved.id },
-  };
-  if (typeof logToServer === 'function') {
-    Promise.resolve(logToServer(entry)).catch(() => { /* offline is fine */ });
-  }
-  try {
-    const prev = JSON.parse(localStorage.getItem('veda_local_history') || '[]');
-    prev.unshift({
-      id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      condition_id: resolved.id,
-      condition_name: name,
-      matched_conditions: [name],
-      follow_up_answers: { age_group: ageId },
-      created_at: new Date().toISOString(),
-    });
-    localStorage.setItem('veda_local_history', JSON.stringify(prev.slice(0, 50)));
-  } catch { /* storage unavailable */ }
+/** Links may point at one age's entry; the family's main entry covers every age. */
+export function conditionById(id, database = conditionDatabase) {
+  const match = database.find((c) => c.id === id);
+  if (!match?.family) return match || null;
+  return database.find((c) => c.family === match.family && c.familyPrimary) || match;
 }
+
+/** What the API stores for a check. */
+export const checkEntry = ({ condition, name, age }) => ({
+  symptoms: [name], matched_conditions: [name], follow_up_answers: { age_group: age, condition_id: condition },
+});

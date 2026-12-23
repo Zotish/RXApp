@@ -5,7 +5,7 @@ import express from 'express';
 import cors from 'cors';
 
 import config from './config.js';
-import db from './db.js';
+import db, { ready } from './db.js';
 import authRoutes from './routes/auth.js';
 import adminRoutes from './routes/admin.js';
 import publicRoutes from './routes/public.js';
@@ -22,17 +22,13 @@ app.use(cors(corsOptions));
 // Profile photos are compressed client-side to ~30–60 KB; 512 KB leaves headroom.
 app.use(express.json({ limit: '512kb' }));
 
-// Routes are mounted with and without the /api prefix because Vercel rewrites
-// /api/(.*) to the function and some runtimes strip the prefix.
-app.use(['/api/auth', '/auth'], authRoutes);
-app.use(['/api/admin', '/admin'], adminRoutes);
-app.use(['/api/public', '/public'], publicRoutes);
-
-app.get(['/api/health', '/health'], (req, res) => {
+app.get(['/api/health', '/health'], async (req, res) => {
   let database = 'ok';
   try {
-    db.prepare('SELECT 1').get();
-  } catch {
+    await ready();
+    await db.prepare('SELECT 1').get();
+  } catch (err) {
+    console.error('[veda] Database check failed:', err);
     database = 'error';
   }
   res.status(database === 'ok' ? 200 : 503).json({
@@ -41,6 +37,18 @@ app.get(['/api/health', '/health'], (req, res) => {
     timestamp: new Date().toISOString(),
   });
 });
+
+// The first request creates any missing tables, so a new Turso database needs no setup by hand.
+app.use(async (req, res, next) => {
+  await ready();
+  next();
+});
+
+// Routes are mounted with and without the /api prefix because Vercel rewrites
+// /api/(.*) to the function and some runtimes strip the prefix.
+app.use(['/api/auth', '/auth'], authRoutes);
+app.use(['/api/admin', '/admin'], adminRoutes);
+app.use(['/api/public', '/public'], publicRoutes);
 
 // Unknown API route
 app.use((req, res) => {

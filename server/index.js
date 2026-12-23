@@ -2,12 +2,13 @@
    VEDA - API server entry point
    ============================================= */
 import app, { config } from './app.js';
-import db from './db.js';
+import db, { ready } from './db.js';
 
 // On Vercel the app is exported as a serverless handler (see api/index.js).
 if (!config.isServerless) {
+  await ready();
   const server = app.listen(config.port, () => {
-    console.log(`[veda] API listening on http://localhost:${config.port} (db: ${config.databasePath})`);
+    console.log(`[veda] API listening on http://localhost:${config.port} (db: ${config.database.file || 'Turso'})`);
   });
 
   const shutdown = (signal) => {

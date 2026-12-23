@@ -1,14 +1,21 @@
-/* Shared test harness: boots the API against a throwaway SQLite file. */
+/* Shared test harness: boots the API against a throwaway SQLite file,
+   or against a stand-in for Turso when VEDA_TEST_TURSO=1. */
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { startTurso } from './turso.js';
 
 export const ADMIN = { email: 'admin@test.local', password: 'AdminPass#2026' };
 
 export async function startServer() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'veda-test-'));
+  const file = path.join(dir, 'test.db');
+  const turso = process.env.VEDA_TEST_TURSO === '1' ? await startTurso(file) : null;
   process.env.NODE_ENV = 'test';
-  process.env.DATABASE_PATH = path.join(dir, 'test.db');
+  process.env.DATABASE_PATH = file;
+  // Always set, so dotenv cannot point the tests at the real database named in a developer's .env file.
+  process.env.TURSO_DATABASE_URL = turso?.url ?? '';
+  process.env.TURSO_AUTH_TOKEN = turso?.token ?? '';
   process.env.JWT_SECRET = 'test-secret-that-is-long-enough-for-hs256-signing';
   process.env.ADMIN_EMAIL = ADMIN.email;
   process.env.ADMIN_PASSWORD = ADMIN.password;
@@ -62,8 +69,9 @@ export async function startServer() {
   async function stop() {
     await new Promise((resolve) => server.close(resolve));
     try { db.close(); } catch { /* ignore */ }
+    await turso?.stop();
     fs.rmSync(dir, { recursive: true, force: true });
   }
 
-  return { request, registerUser, adminToken, stop, db, base };
+  return { request, registerUser, adminToken, stop, db, base, turso };
 }

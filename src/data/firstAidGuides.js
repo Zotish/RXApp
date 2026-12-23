@@ -45,7 +45,7 @@ const GUIDES = [
   },
   {
     id: 'bleeding',
-    title: 'Heavy Bleeding',
+    title: 'Heavy bleeding',
     urgency: 'critical',
     steps: [
       'Right away, press firmly on the wound with a clean cloth or your hand.',
@@ -97,7 +97,7 @@ const GUIDES = [
   },
   {
     id: 'electric_shock',
-    title: 'Electric Shock',
+    title: 'Electric shock',
     urgency: 'critical',
     steps: [
       'Do not touch the person until the power is off.',
@@ -121,7 +121,7 @@ const GUIDES = [
   },
   {
     id: 'snake_bite',
-    title: 'Snake Bite',
+    title: 'Snake bite',
     urgency: 'critical',
     steps: [
       'Keep the person calm and still — walking or running spreads the venom faster.',
@@ -145,7 +145,7 @@ const GUIDES = [
   },
   {
     id: 'heatstroke',
-    title: 'Heat Stroke',
+    title: 'Heat stroke',
     urgency: 'critical',
     steps: [
       'Call 999 — heat stroke is an emergency.',
@@ -169,7 +169,7 @@ const GUIDES = [
   },
   {
     id: 'seizure',
-    title: 'Seizure (Fits)',
+    title: 'Seizure (fits)',
     urgency: 'critical',
     steps: [
       'Stay calm. Move hard or sharp objects away and put something soft under the head.',
@@ -217,7 +217,7 @@ const GUIDES = [
   },
   {
     id: 'fracture',
-    title: 'Broken Bone',
+    title: 'Broken bone',
     urgency: 'moderate',
     steps: [
       'Keep the injured part still and do not try to straighten it.',

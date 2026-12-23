@@ -1,185 +1,166 @@
-import { useState, useEffect } from 'react';
-import {
-  ArrowLeft, Phone, Search, Wind, Droplet, Flame, Zap, Bone, ThermometerSun, PersonStanding, HeartPulse, Waves, Brain,
-} from 'lucide-react';
-import { getLocalized } from '../../data/medicalData';
-import { firstAidGuides } from '../../data/firstAidGuides';
-import { t } from '../../i18n/translations';
+/* First aid: the guide list, one guide step by step, saved guides, and a readiness checklist. */
+import { useEffect, useMemo, useState } from 'react';
+import { Navigate, useNavigate, useParams } from 'react-router-dom';
+import { useCare } from '../../care/CareContext';
+import { READINESS_ITEMS, toggleGuide, toggleReadiness } from '../../care/careStore.js';
 import { useVoice } from '../../context/VoiceContext';
-import './FirstAid.css';
+import { firstAidGuides } from '../../data/firstAidGuides.js';
+import { splitStep } from '../../data/guideSteps.js';
+import { getLocalized } from '../../data/medicalData';
+import { useLang } from '../../i18n/LanguageContext';
+import EmergencySheet from '../../ui/EmergencySheet';
+import { Button, CheckRow, Empty, IconButton, Row, SearchBar, Title } from '../../ui/kit';
+import { useToast } from '../../ui/ToastContext';
 
-const ICONS = {
-  choking: Wind,
-  bleeding: Droplet,
-  burns: Flame,
-  burn: Flame,
-  electric_shock: Zap,
-  fracture: Bone,
-  heatstroke: ThermometerSun,
-  fainting: PersonStanding,
-  drowning: Waves,
-  seizure: Brain,
-};
+const FIRST_SHOWN = 6;
+const isEmergencyWord = (said) => ['999', '৯৯৯', 'জরুরী', 'জরুরি'].some((w) => said.includes(w));
 
-function GuideIcon({ id, size = 22 }) {
-  const Icon = ICONS[id] || HeartPulse;
-  return <Icon size={size} aria-hidden="true" />;
-}
+export function FirstAid() {
+  const { t, language } = useLang();
+  const navigate = useNavigate();
+  const [query, setQuery] = useState('');
+  const [showAll, setShowAll] = useState(false);
+  const [calling, setCalling] = useState(false);
 
-export default function FirstAid({ language = 'en' }) {
-  const [selectedAction, setSelectedAction] = useState(null);
-  const [guideQuery, setGuideQuery] = useState('');
-  const [voiceStepIndex, setVoiceStepIndex] = useState(-1);
-  const bn = language === 'bn';
-  const L = (key) => t(key, language);
-  const g = (action, field) => getLocalized(action, field, language);
-  const urgencyLabel = (urgency) => L(`urgency_${urgency}`) || urgency;
-  const { setPageBusy, speak } = useVoice();
-  const visibleGuides = firstAidGuides.filter((action) => {
-    const q = guideQuery.trim().toLowerCase();
-    return !q || `${action.title} ${g(action, 'title') || ''}`.toLowerCase().includes(q);
-  });
+  const titleOf = (g) => getLocalized(g, 'title', language);
+  const typed = query.trim().toLowerCase();
+  const matches = firstAidGuides.filter((g) => !typed || `${g.title} ${g.translations.bn.title}`.toLowerCase().includes(typed));
+  const visible = showAll || typed ? matches : matches.slice(0, FIRST_SHOWN);
 
-  const open = (action) => {
-    setSelectedAction(action);
-    setVoiceStepIndex(-1);
-    window.scrollTo(0, 0);
-  };
-  const close = () => {
-    setSelectedAction(null);
-    setVoiceStepIndex(-1);
-  };
-
-  // Voice: pick a guide, step through it, or call 999.
+  // Voice: "burns", "choking", "call 999".
   useEffect(() => {
-    const handleFirstAidSelect = (e) => {
-      const { type } = e.detail;
-      if (!type) return;
-      const match = firstAidGuides.find((a) => a.id === type);
-      if (match) {
-        setSelectedAction(match);
-        setVoiceStepIndex(-1);
-        setPageBusy(false);
-      }
-    };
-
-    const handleFirstAidStep = (e) => {
-      const { action } = e.detail;
-      if (action === 'emergency') {
-        window.location.href = 'tel:999';
-      } else if ((action === 'next' || action === 'prev') && selectedAction) {
-        const steps = getLocalized(selectedAction, 'steps', language) || selectedAction.steps || [];
-        setVoiceStepIndex((previous) => {
-          const next = action === 'next'
-            ? Math.min(previous + 1, steps.length - 1)
-            : Math.max(previous - 1, 0);
-          const step = steps[next];
-          if (step) {
-            speak(language === 'bn' ? `ধাপ ${next + 1}: ${step}` : `Step ${next + 1}: ${step}`);
-            requestAnimationFrame(() => document.getElementById(`firstaid-step-${next}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
-          }
-          return next;
-        });
-      }
-    };
-
-    const handlePageCommand = (e) => {
-      const { lower } = e.detail;
-      if (!lower) return;
-      if (lower.includes('ফিরে') || lower.includes('back') || lower.includes('বন্ধ')) {
-        setSelectedAction(null);
-        setVoiceStepIndex(-1);
-      } else if (lower.includes('৯৯৯') || lower.includes('999') || lower.includes('জরুরী')) {
-        window.location.href = 'tel:999';
-      } else {
-        const match = firstAidGuides.find((a) => {
-          const title = (getLocalized(a, 'title', language) || a.title).toLowerCase();
-          return title.includes(lower) || lower.includes(title.substring(0, 4));
-        });
-        if (match) setSelectedAction(match);
-      }
-    };
-
-    window.addEventListener('voice-first-aid-select', handleFirstAidSelect);
-    window.addEventListener('voice-first-aid-step', handleFirstAidStep);
-    window.addEventListener('voice-page-command', handlePageCommand);
+    const onSelect = (e) => { if (firstAidGuides.some((g) => g.id === e.detail?.type)) navigate(`/first-aid/${e.detail.type}`); };
+    const onCommand = (e) => { if (isEmergencyWord(e.detail?.lower || '')) setCalling(true); };
+    window.addEventListener('voice-first-aid-select', onSelect);
+    window.addEventListener('voice-page-command', onCommand);
     return () => {
-      window.removeEventListener('voice-first-aid-select', handleFirstAidSelect);
-      window.removeEventListener('voice-first-aid-step', handleFirstAidStep);
-      window.removeEventListener('voice-page-command', handlePageCommand);
-      setPageBusy(false);
+      window.removeEventListener('voice-first-aid-select', onSelect);
+      window.removeEventListener('voice-page-command', onCommand);
     };
-  }, [language, selectedAction, setPageBusy, speak]);
-
-  const callButton = (
-    <a
-      href="tel:999"
-      className="firstaid-call-icon"
-      aria-label={bn ? '৯৯৯-এ কল করুন' : 'Call 999'}
-      title={bn ? '৯৯৯-এ কল করুন' : 'Call 999'}
-    >
-      <Phone size={19} aria-hidden="true" />
-    </a>
-  );
-
-  if (selectedAction) {
-    const steps = g(selectedAction, 'steps') || selectedAction.steps || [];
-    return (
-      <main className="firstaid-page" id="first-aid-page">
-        <div className="firstaid-container">
-          <button type="button" className="btn btn-ghost btn-sm firstaid-back" onClick={close} id="firstaid-back-btn">
-            <ArrowLeft size={16} aria-hidden="true" /> {bn ? 'সব নির্দেশনা' : 'All guides'}
-          </button>
-
-          <header className="firstaid-detail-head">
-            <span className="firstaid-icon firstaid-icon-lg"><GuideIcon id={selectedAction.id} size={26} /></span>
-            <div>
-              <h1>{g(selectedAction, 'title') || selectedAction.title}</h1>
-              <span className={`firstaid-urgency urgency-${selectedAction.urgency}`}>{urgencyLabel(selectedAction.urgency)}</span>
-            </div>
-          </header>
-
-          <ol className="firstaid-steps stagger" id="firstaid-steps">
-            {steps.map((step, i) => (
-              <li key={i} id={`firstaid-step-${i}`} className={voiceStepIndex === i ? 'active' : undefined}>
-                <span className="firstaid-step-num" aria-hidden="true">{bn ? (i + 1).toLocaleString('bn-BD') : i + 1}</span>
-                <span>{step}</span>
-              </li>
-            ))}
-          </ol>
-
-          <div className="firstaid-detail-call">{callButton}</div>
-        </div>
-      </main>
-    );
-  }
+  }, [navigate]);
 
   return (
-    <main className="firstaid-page" id="first-aid-page">
-      <div className="firstaid-container">
-        {/* Same layout as Check symptoms: small label on the left, the main action on the right. */}
-        <h1 className="sr-only">{bn ? 'প্রাথমিক চিকিৎসা' : 'First aid'}</h1>
-        <div className="list-head firstaid-bar">
-          <label className="veda-guide-search">
-            <Search size={19} aria-hidden="true" />
-            <span className="sr-only">{bn ? 'নির্দেশনা খুঁজুন' : 'Search guides'}</span>
-            <input type="search" value={guideQuery} onChange={(e) => setGuideQuery(e.target.value)} placeholder={bn ? 'নির্দেশনা খুঁজুন' : 'Search guides'} />
-          </label>
-          {callButton}
-        </div>
-
-        {!visibleGuides.length && <p className="empty-state" role="status">{bn ? 'কোনো নির্দেশনা পাওয়া যায়নি' : 'No guides found'}</p>}
-        <ul className="firstaid-list stagger" id="firstaid-grid">
-          {visibleGuides.map((action) => (
-            <li key={action.id}>
-              <button type="button" className="firstaid-row lift" onClick={() => open(action)} id={`firstaid-${action.id}`}>
-                <span className="firstaid-row-title">{g(action, 'title') || action.title}</span>
-                <span className={`firstaid-urgency urgency-${action.urgency}`}>{urgencyLabel(action.urgency)}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
+    <>
+      <h1 className="sr-only">{t('First aid')}</h1>
+      <div className="searchrow">
+        <SearchBar label={t('Search guides')} value={query} onChange={setQuery} />
+        <IconButton name="phone" className="green" label={t('Emergency call')} onClick={() => setCalling(true)} />
       </div>
-    </main>
+      <div className="list">
+        {visible.map((g) => <Row key={g.id} label={titleOf(g)} to={`/first-aid/${g.id}`} />)}
+        {!visible.length && <Empty>{t('No matching guide')}</Empty>}
+      </div>
+      {!showAll && !typed && <Button variant="plainlink" onClick={() => setShowAll(true)}>{t('View all')}</Button>}
+      <div className="list">
+        <Row lead="download" label={t('Offline library')} to="/first-aid/library" />
+        <Row lead="clipboard" label={t('First-aid readiness')} to="/first-aid/readiness" />
+      </div>
+      {calling && <EmergencySheet onClose={() => setCalling(false)} />}
+    </>
+  );
+}
+
+function GuideSteps({ guide }) {
+  const { t, bn, num, language } = useLang();
+  const { care, change } = useCare();
+  const { speak } = useVoice();
+  const showToast = useToast();
+  const navigate = useNavigate();
+  const [step, setStep] = useState(0);
+  const [calling, setCalling] = useState(false);
+
+  const steps = useMemo(() => getLocalized(guide, 'steps', language), [guide, language]);
+  const { headline, detail } = splitStep(steps[step]);
+  const last = step === steps.length - 1;
+  const saved = care.savedGuides.includes(guide.id);
+
+  const toggleSaved = () => {
+    change(toggleGuide, guide.id);
+    showToast(saved ? t('Guide removed') : t('Guide saved'));
+  };
+
+  // Voice: "next", "previous" reads the step aloud; "999" opens the call sheet.
+  useEffect(() => {
+    const onStep = (e) => {
+      const action = e.detail?.action;
+      if (action === 'emergency') { setCalling(true); return; }
+      const next = action === 'next' ? Math.min(step + 1, steps.length - 1) : Math.max(step - 1, 0);
+      setStep(next);
+      speak(bn ? `ধাপ ${num(next + 1)}: ${steps[next]}` : `Step ${next + 1}: ${steps[next]}`);
+    };
+    const onCommand = (e) => { if (isEmergencyWord(e.detail?.lower || '')) setCalling(true); };
+    window.addEventListener('voice-first-aid-step', onStep);
+    window.addEventListener('voice-page-command', onCommand);
+    return () => {
+      window.removeEventListener('voice-first-aid-step', onStep);
+      window.removeEventListener('voice-page-command', onCommand);
+    };
+  }, [step, steps, bn, num, speak]);
+
+  return (
+    <>
+      <div className="inlinebar">
+        <Title>{getLocalized(guide, 'title', language)}</Title>
+        <IconButton name="phone" className="green" label={t('Emergency call')} onClick={() => setCalling(true)} />
+      </div>
+      <div className="inlinebar mini">
+        <span>{t('Step {n} of {total}', { n: step + 1, total: steps.length })} · {t(guide.urgency === 'critical' ? 'Critical' : 'Moderate')}</span>
+        <IconButton name="bookmark" className="green" label={saved ? t('Remove saved guide') : t('Save guide')} aria-pressed={saved} onClick={toggleSaved} />
+      </div>
+      <div aria-live="polite">
+        <h2 className="stepname">{headline}</h2>
+        {detail && <p className="stepbody">{detail}</p>}
+      </div>
+      <div className="stepnav">
+        <Button variant="secondary" disabled={step === 0} onClick={() => setStep((s) => s - 1)}>{t('Previous')}</Button>
+        <Button onClick={() => (last ? navigate('/first-aid') : setStep((s) => s + 1))}>{last ? t('Done') : t('Next')}</Button>
+      </div>
+      {calling && <EmergencySheet onClose={() => setCalling(false)} />}
+    </>
+  );
+}
+
+export function Guide() {
+  const { id } = useParams();
+  const guide = firstAidGuides.find((g) => g.id === id);
+  if (!guide) return <Navigate to="/first-aid" replace />;
+  return <GuideSteps key={guide.id} guide={guide} />;
+}
+
+export function OfflineLibrary() {
+  const { t, language } = useLang();
+  const { care } = useCare();
+  const saved = firstAidGuides.filter((g) => care.savedGuides.includes(g.id));
+  return (
+    <>
+      <Title>{t('Offline library')}</Title>
+      <p className="mutedline">{t('Your saved guides')}</p>
+      <div className="list">
+        {saved.map((g) => <Row key={g.id} lead="bookmark" label={getLocalized(g, 'title', language)} to={`/first-aid/${g.id}`} />)}
+        {!saved.length && <Empty>{t('No saved guides')}</Empty>}
+      </div>
+      <Button to="/first-aid">{t('Browse guides')}</Button>
+      <p className="mutedline">{t('All first-aid guides open without internet once Veda has loaded. The hospital map needs a connection.')}</p>
+    </>
+  );
+}
+
+export function Readiness() {
+  const { t } = useLang();
+  const { care, change } = useCare();
+  return (
+    <>
+      <Title>{t('First-aid readiness')}</Title>
+      <div className="inlinebar">
+        <strong>{t('Preparation checklist')}</strong>
+        <span className="mini">{t('{done}/{total}', { done: care.readiness.filter(Boolean).length, total: READINESS_ITEMS.length })}</span>
+      </div>
+      <div className="list">
+        {READINESS_ITEMS.map((item, i) => (
+          <CheckRow key={item} label={t(item)} checked={care.readiness[i]} onClick={() => change(toggleReadiness, i)} />
+        ))}
+      </div>
+      <Button to="/first-aid">{t('Done')}</Button>
+    </>
   );
 }

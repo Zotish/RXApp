@@ -22,7 +22,7 @@ const findTokenUser = db.prepare('SELECT id, email, role, token_version FROM use
  * The role is read from the database (not the token) so role changes and
  * password resets take effect immediately.
  */
-function resolveUser(req) {
+async function resolveUser(req) {
   const header = req.headers.authorization || '';
   if (!header.startsWith('Bearer ')) return { status: 'missing' };
 
@@ -33,13 +33,13 @@ function resolveUser(req) {
     return { status: 'invalid' };
   }
 
-  const user = findTokenUser.get(payload.id);
+  const user = await findTokenUser.get(payload.id);
   if (!user || (user.token_version || 0) !== (payload.tv || 0)) return { status: 'invalid' };
   return { status: 'ok', user: { id: user.id, email: user.email, role: user.role } };
 }
 
-export function authenticate(req, res, next) {
-  const result = resolveUser(req);
+export async function authenticate(req, res, next) {
+  const result = await resolveUser(req);
   if (result.status === 'missing') return res.status(401).json({ error: 'Please sign in to continue.' });
   if (result.status === 'invalid') return res.status(401).json({ error: 'Your session has expired. Please sign in again.' });
   req.user = result.user;
@@ -47,8 +47,8 @@ export function authenticate(req, res, next) {
 }
 
 // Reads the token if present, but never rejects the request.
-export function optionalAuthenticate(req, res, next) {
-  const result = resolveUser(req);
+export async function optionalAuthenticate(req, res, next) {
+  const result = await resolveUser(req);
   if (result.status === 'ok') req.user = result.user;
   next();
 }
