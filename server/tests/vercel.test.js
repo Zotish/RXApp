@@ -55,10 +55,14 @@ async function visit(env, requests) {
 }
 const health = { url: '/api/health' };
 
-test('a missing setting is named in the answer, without any values', async () => {
-  const [noDatabase] = await visit({ ...settings, TURSO_DATABASE_URL: '' }, [health]);
+const signIn = { url: '/api/auth/login', body: ADMIN };
+
+test('the health address names a missing setting without any values; visitors get a plain message', async () => {
+  const [noDatabase, visitor] = await visit({ ...settings, TURSO_DATABASE_URL: '' }, [health, signIn]);
   assert.equal(noDatabase.status, 503);
   assert.match(noDatabase.body.error, /TURSO_DATABASE_URL/);
+  assert.equal(visitor.status, 503);
+  assert.match(visitor.body.error, /not ready yet/);
 
   const [weakSecret] = await visit({ ...settings, JWT_SECRET: 'too-short' }, [health]);
   assert.equal(weakSecret.status, 503);
@@ -67,7 +71,6 @@ test('a missing setting is named in the answer, without any values', async () =>
 });
 
 test('a new, empty Turso database is set up by the first visit and kept after that', async () => {
-  const signIn = { url: '/api/auth/login', body: ADMIN };
   for (const start of ['first', 'second']) {
     const [status, admin] = await visit(settings, [health, signIn]);
     assert.equal(status.status, 200, start);
@@ -81,7 +84,7 @@ test('two servers starting together create one admin', async () => {
   const other = await startTurso(path.join(dir, 'together.db'));
   try {
     const env = { ...settings, TURSO_DATABASE_URL: other.url, TURSO_AUTH_TOKEN: other.token };
-    const starts = await Promise.all([1, 2, 3].map(() => visit(env, [health, { url: '/api/auth/login', body: ADMIN }])));
+    const starts = await Promise.all([1, 2, 3].map(() => visit(env, [health, signIn])));
     for (const [status, admin] of starts) {
       assert.equal(status.status, 200);
       assert.equal(admin.status, 200);
@@ -93,7 +96,7 @@ test('two servers starting together create one admin', async () => {
 });
 
 test('a wrong Turso token is reported as a database problem and never shown', async () => {
-  const [status, login] = await visit({ ...settings, TURSO_AUTH_TOKEN: 'wrong-token' }, [health, { url: '/api/auth/login', body: ADMIN }]);
+  const [status, login] = await visit({ ...settings, TURSO_AUTH_TOKEN: 'wrong-token' }, [health, signIn]);
   assert.equal(status.status, 503);
   assert.equal(status.body.database, 'error');
   assert.equal(login.status, 500);

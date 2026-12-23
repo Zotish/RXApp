@@ -84,7 +84,8 @@ Vercel serves the app and runs the API; Turso keeps the data. `vercel.json` alre
    under Environment Variables, and press **Deploy**.
 2. Add [Turso Cloud](https://vercel.com/marketplace/tursocloud) from the Vercel Marketplace, create a database in
    Mumbai (`aws-ap-south-1`, next to the API) and connect it to the project.
-3. Open **Deployments → … → Redeploy**. New variables only reach new deployments.
+3. Open **Deployments → … → Redeploy** and press **Redeploy** again in the dialog. New variables only reach new
+   deployments, so a push to `main` does the same.
 4. Open `/api/health` on the live address. It should say `"status":"ok","database":"ok"`; when a setting is missing it
    says which one.
 5. Sign in as the admin and add doctors under **Profile → Admin**.
