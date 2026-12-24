@@ -6,7 +6,7 @@ import { publicAPI } from '../../services/api';
 import { shapeClinicContent } from './clinicShape.js';
 
 const KEY = 'veda_clinic_content';
-const EMPTY = { conditions: [], warnings: {}, guides: [] };
+const EMPTY = { conditions: [], warnings: {}, doctors: {}, guides: [] };
 const OWN_NAMES = conditionDatabase.map((c) => c.name);
 
 const read = () => {
@@ -25,5 +25,5 @@ export async function refreshClinicContent() {
   } catch { /* offline, or the server is busy: the copy on the device stays */ }
 }
 
-/** { conditions, warnings, guides } */
+/** { conditions, warnings, doctors, guides } */
 export const useClinicContent = () => useSyncExternalStore(subscribe, () => state);

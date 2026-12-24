@@ -147,6 +147,39 @@ describe('doctors', () => {
   });
 });
 
+describe('doctor to see', () => {
+  test('a condition keeps a kind of doctor for adults and for children, from the list only', async () => {
+    const bad = await t.request('POST', '/admin/conditions', { token: admin, body: { name: 'Ear ache', doctor_type: 'ear-doctor' } });
+    assert.equal(bad.status, 400, 'a kind that is not in the list');
+
+    const made = await t.request('POST', '/admin/conditions', { token: admin, body: { name: 'Ear ache', doctor_type: 'ent', doctor_type_child: 'child' } });
+    assert.equal(made.status, 201);
+    const shown = async () => (await t.request('GET', '/public/conditions')).body.conditions.find((c) => c.id === made.body.id);
+    assert.deepEqual([(await shown()).doctor_type, (await shown()).doctor_type_child], ['ent', 'child']);
+
+    // Left out: unchanged. Empty: none chosen. Anything else must be in the list.
+    await t.request('PUT', `/admin/conditions/${made.body.id}`, { token: admin, body: { name: 'Ear ache' } });
+    assert.equal((await shown()).doctor_type, 'ent');
+    await t.request('PUT', `/admin/conditions/${made.body.id}`, { token: admin, body: { doctor_type: '', doctor_type_child: 'skin' } });
+    assert.deepEqual([(await shown()).doctor_type, (await shown()).doctor_type_child], [null, 'skin']);
+    assert.equal((await t.request('PUT', `/admin/conditions/${made.body.id}`, { token: admin, body: { doctor_type_child: 'Skin' } })).status, 400);
+  });
+
+  test("a doctor's kind is kept and sent with the public list", async () => {
+    const made = await t.request('POST', '/admin/doctors', {
+      token: admin, body: { name: 'Dr. Kind', email: 'kind@doc.test', password: 'DoctorPass#1', specialization: 'MBBS, FCPS', doctor_type: 'medicine' },
+    });
+    assert.equal(made.status, 201);
+    const listed = async () => (await t.request('GET', '/public/doctors')).body.doctors.find((d) => d.id === made.body.id);
+    assert.equal((await listed()).doctor_type, 'medicine');
+    assert.equal((await t.request('PUT', `/admin/doctors/${made.body.id}`, { token: admin, body: { doctor_type: 'wizard' } })).status, 400);
+    await t.request('PUT', `/admin/doctors/${made.body.id}`, { token: admin, body: { doctor_type: 'child' } });
+    assert.equal((await listed()).doctor_type, 'child');
+    await t.request('PUT', `/admin/doctors/${made.body.id}`, { token: admin, body: { doctor_type: '' } });
+    assert.equal((await listed()).doctor_type, null);
+  });
+});
+
 describe('consultation status', () => {
   test('status is validated and meeting links must be https', async () => {
     const created = await t.request('POST', '/admin/doctors', {

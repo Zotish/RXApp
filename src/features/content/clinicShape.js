@@ -1,9 +1,16 @@
 /* What the clinic adds in the admin panel, turned into the shapes the screens already use (no React, no network).
    Bangla is only ever what the clinic typed: where they left it empty, the English lines are shown. */
 
+import { isDoctorType } from '../doctors/doctorTypes.js';
+
 export const CLINIC_PREFIX = 'clinic-';
 const key = (name) => String(name || '').normalize('NFC').toLowerCase().trim();
 const or = (lines, fallback) => (lines?.length ? lines : fallback || []);
+/** The kinds of doctor the clinic chose for a condition: one for adults, one for children under 14; null where none. */
+const chosenDoctors = (c) => ({
+  adult: isDoctorType(c.doctor_type) ? c.doctor_type : null,
+  child: isDoctorType(c.doctor_type_child) ? c.doctor_type_child : null,
+});
 
 /** A condition from the admin panel: guidance and warning signs, no medicines and no ages. */
 export const clinicCondition = (c) => ({
@@ -14,6 +21,7 @@ export const clinicCondition = (c) => ({
   matchSymptoms: c.match_symptoms || [],
   advice: c.primary_care || [],
   seekCare: c.when_to_see_doctor || [],
+  doctors: chosenDoctors(c),
   translations: {
     bn: {
       name: c.name_bn || c.name,
@@ -35,8 +43,8 @@ export const clinicGuide = (g) => ({
 });
 
 /**
- * Sorts what the clinic added. An entry named exactly like one of Veda's own conditions only lends
- * its warning signs to that condition (`warnings`); every other entry is a condition of its own.
+ * Sorts what the clinic added. An entry named exactly like one of Veda's own conditions only lends that condition
+ * its warning signs (`warnings`) and its choice of doctor (`doctors`); every other entry is a condition of its own.
  */
 export function shapeClinicContent({ conditions = [], guides = [] } = {}, ownNames = []) {
   const own = new Set(ownNames.map(key));
@@ -46,9 +54,15 @@ export function shapeClinicContent({ conditions = [], guides = [] } = {}, ownNam
     warnings: Object.fromEntries(shaped
       .filter((c) => own.has(key(c.name)) && c.seekCare.length)
       .map((c) => [key(c.name), { en: c.seekCare, bn: c.translations.bn.seekCare }])),
+    doctors: Object.fromEntries(shaped
+      .filter((c) => own.has(key(c.name)) && (c.doctors.adult || c.doctors.child))
+      .map((c) => [key(c.name), c.doctors])),
     guides: guides.filter((g) => g?.id && g?.title && g.steps?.length).map(clinicGuide),
   };
 }
 
 /** The clinic's warning signs for one of Veda's own conditions, in the person's language. */
 export const seekCareFor = (content, name, language) => content?.warnings?.[key(name)]?.[language === 'bn' ? 'bn' : 'en'] || [];
+
+/** The kinds of doctor the clinic chose for one of Veda's own conditions: { adult, child }, or null. */
+export const chosenDoctorsFor = (content, name) => content?.doctors?.[key(name)] || null;

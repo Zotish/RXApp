@@ -11,6 +11,7 @@ import { alertDoctor, alertPatient } from '../utils/alerts.js';
 import { translateObject } from '../utils/translator.js';
 import * as v from '../utils/validate.js';
 // Shared with the web app, so the admin panel, the booking screen and the API agree on a doctor's times.
+import { DOCTOR_TYPE_IDS } from '../../src/features/doctors/doctorTypes.js';
 import { parseDays, parseHours } from '../../src/features/doctors/schedule.js';
 
 const router = Router();
@@ -100,6 +101,13 @@ router.get('/conditions', async (req, res) => {
   res.json({ conditions: rows.map(parseCondition) });
 });
 
+/** A kind of doctor from the app's list. Left out: not changed. Empty: none chosen. */
+function doctorKind(value, field) {
+  if (value === undefined) return undefined;
+  if (value === null || (typeof value === 'string' && value.trim() === '')) return null;
+  return v.oneOf(value, DOCTOR_TYPE_IDS, field);
+}
+
 router.post('/conditions', async (req, res) => {
   const b = req.body || {};
   const name = v.requiredString(b.name, 'Name', { max: 120 });
@@ -129,8 +137,8 @@ router.post('/conditions', async (req, res) => {
   await insertOrConflict(() => db.prepare(`
     INSERT INTO conditions (id, name, name_bn, severity, category, description, description_bn,
       primary_care, when_to_see_doctor, prevention_tips, match_symptoms, min_match, translations,
-      primary_care_bn, when_to_see_doctor_bn)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      primary_care_bn, when_to_see_doctor_bn, doctor_type, doctor_type_child)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     id, name,
     v.optionalString(b.name_bn, 'Name (BN)', { max: 120 }) || null,
@@ -141,6 +149,8 @@ router.post('/conditions', async (req, res) => {
     JSON.stringify(primaryCare), JSON.stringify(whenToSee), JSON.stringify(prevention), JSON.stringify(matchSymptoms),
     v.optionalNumber(b.min_match, 'Min matches', { min: 1, max: 20, integer: true }) ?? 2,
     JSON.stringify(translations), JSON.stringify(primaryCareBn), JSON.stringify(whenToSeeBn),
+    doctorKind(b.doctor_type, 'Doctor to see (adults)') ?? null,
+    doctorKind(b.doctor_type_child, 'Doctor to see (children)') ?? null,
   ), 'A condition with this name already exists');
 
   res.status(201).json({ message: 'Condition created', id });
@@ -164,6 +174,8 @@ router.put('/conditions/:id', async (req, res) => {
     prevention_tips: jsonList(b.prevention_tips, 'Prevention tips'),
     match_symptoms: jsonList(b.match_symptoms, 'Matching symptoms', { maxItems: 100, maxLength: 120 }),
     min_match: v.optionalNumber(b.min_match, 'Min matches', { min: 1, max: 20, integer: true }),
+    doctor_type: doctorKind(b.doctor_type, 'Doctor to see (adults)'),
+    doctor_type_child: doctorKind(b.doctor_type_child, 'Doctor to see (children)'),
     is_active: v.optionalBoolean(b.is_active, 'Active'),
   }, { touch: true, label: 'Condition' });
   res.json({ message: 'Condition updated' });
@@ -315,6 +327,7 @@ const doctorProfile = (b) => ({
   consultation_fee: v.optionalNumber(b.consultation_fee, 'Fee', { min: 0, max: 100000 }),
   available_days: availableDays(b.available_days),
   available_hours: availableHours(b.available_hours),
+  doctor_type: doctorKind(b.doctor_type, 'Kind of doctor'),
 });
 
 router.post('/doctors', async (req, res) => {
@@ -335,11 +348,11 @@ router.post('/doctors', async (req, res) => {
     [`INSERT INTO users (id, email, password, name, role) VALUES (?, ?, ?, ?, 'doctor')`, userId, email, hashed, name],
     [
       `INSERT INTO doctors (id, user_id, name, specialization, qualification, experience_years, bio,
-         consultation_fee, available_days, available_hours)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         consultation_fee, available_days, available_hours, doctor_type)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       doctorId, userId, name, profile.specialization ?? null, profile.qualification ?? null,
       profile.experience_years ?? null, profile.bio ?? null, profile.consultation_fee ?? 0,
-      profile.available_days ?? null, profile.available_hours ?? null,
+      profile.available_days ?? null, profile.available_hours ?? null, profile.doctor_type ?? null,
     ],
   ]), 'An account with this email already exists');
 

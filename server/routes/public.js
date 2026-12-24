@@ -90,7 +90,7 @@ router.get('/first-aid', async (req, res) => {
 router.get('/doctors', async (req, res) => {
   const doctors = await db.prepare(`
     SELECT id, name, specialization, qualification, experience_years, bio,
-      consultation_fee, available_days, available_hours, rating, total_consultations
+      consultation_fee, available_days, available_hours, doctor_type, rating, total_consultations
     FROM doctors WHERE is_active = 1
     ORDER BY rating DESC, name ASC
   `).all();

@@ -173,7 +173,7 @@ export function SearchBar({ label, value, onChange, onSubmit }) {
 export function FilterButton({ label, name, onClick }) {
   return (
     <button type="button" className="filter" aria-label={`${name}: ${label}`} aria-haspopup="dialog" onClick={onClick}>
-      {label}<Icon name="down" size={15} />
+      <span>{label}</span><Icon name="down" size={15} />
     </button>
   );
 }

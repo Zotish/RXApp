@@ -8,9 +8,11 @@ import { publicAPI } from '../../services/api';
 import Icon from '../../ui/Icon';
 import { Button, Info, Row, Section, Title } from '../../ui/kit';
 import { useToast } from '../../ui/ToastContext';
-import { seekCareFor } from '../content/clinicShape.js';
+import { chosenDoctorsFor, seekCareFor } from '../content/clinicShape.js';
 import { useClinicContent } from '../content/useClinicContent.js';
 import { ageLabel, checkEntry, conditionName } from './conditionSearch.js';
+import { doctorKinds } from './doctorFor.js';
+import DoctorToSee from './DoctorToSee';
 import MedicineReminderSheet from './MedicineReminderSheet';
 import { splitMedicines } from './prescriptionOnly.js';
 
@@ -24,7 +26,10 @@ export default function Guidance({ condition, age }) {
   const saved = isCheckSaved(care, output.id, age);
   const [reminderOpen, setReminderOpen] = useState(false);
   // Warning signs the clinic typed for this condition in the admin panel. Veda's own data has none.
-  const seekCare = seekCareFor(useClinicContent(), output.name, language);
+  const clinic = useClinicContent();
+  const seekCare = seekCareFor(clinic, output.name, language);
+  // Veda's own suggestion, unless the clinic's doctor chose another kind for this condition.
+  const doctors = doctorKinds({ family: output.family, age, chosen: chosenDoctorsFor(clinic, output.name) });
 
   // Counted without saying who looked; it joins a person's history only when they save it.
   useEffect(() => { publicAPI.countCheck(checkEntry({ condition: output.id, name: output.name, age })); }, [output, age]);
@@ -87,8 +92,7 @@ export default function Guidance({ condition, age }) {
         {seekCare.length > 0 && <ul className="plainlist">{seekCare.map((line) => <li key={line}>{line}</li>)}</ul>}
         <p>{t('This is general guidance, not a prescription. Check with a registered doctor before taking any medicine.')}</p>
       </Section>
-      <div className="sp18" />
-      <Button to="/teleconsultation">{t('Find a doctor')}</Button>
+      <DoctorToSee kinds={doctors} />
       <div className="sp12" />
       <Button variant="secondary" icon="bookmark" aria-pressed={saved} onClick={save}>{saved ? t('Saved to history') : t('Save to history')}</Button>
       <div className="list"><Row lead="pin" label={t('Nearby hospitals')} to="/nearby" /></div>

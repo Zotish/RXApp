@@ -114,6 +114,13 @@
   font-weight: 800;
 }
 
+/* A second table on the same page, under the first. */
+.admin-subtitle {
+  margin: 34px 0 8px;
+  font-size: 1.05rem;
+  font-weight: 650;
+}
+
 /* --- Stats Grid --- */
 .stats-grid {
   display: grid;

@@ -2,7 +2,10 @@ import { useState, useEffect, useCallback } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { LayoutDashboard, Stethoscope, UserCog, ShieldPlus, Users, Calendar, Plus, X, Edit, Eye, EyeOff, FileText, KeyRound, Video, Copy, Check } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { conditionDatabase } from '../../data/medicalData';
+import { ownDoctors } from '../../features/conditions/doctorFor.js';
 import { joinLink } from '../../features/doctors/booking.js';
+import { DOCTOR_TYPES, doctorTypeName, isDoctorType, kindOfDoctor } from '../../features/doctors/doctorTypes.js';
 import { WEEK, parseDays, parseHours } from '../../features/doctors/schedule.js';
 import { useBookingAlerts } from '../../features/doctors/useBookingAlerts.js';
 import usePendingBookings from '../../features/doctors/usePendingBookings.js';
@@ -24,6 +27,10 @@ const SECTIONS = [
 const DAY_NAMES = { sat: 'Sat', sun: 'Sun', mon: 'Mon', tue: 'Tue', wed: 'Wed', thu: 'Thu', fri: 'Fri' };
 const CLOSED = ['completed', 'cancelled']; // a booking in one of these states cannot be changed any more
 const lines = (text) => String(text || '').split('\n').map((line) => line.trim()).filter(Boolean);
+/* Veda's own conditions, for the table of which doctor each one points to. */
+const OWN_CONDITIONS = conditionDatabase.filter((c) => c.familyPrimary).map((c) => ({ name: c.name, ...ownDoctors(c.family) }));
+const sameName = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
+const kindNames = (ids) => ids.map((id) => doctorTypeName(id, 'en')).join(', or ');
 const hour = (hhmm) => {
   const [h, m] = hhmm.split(':').map(Number);
   return new Date(2026, 0, 1, h, m).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
@@ -141,6 +148,7 @@ export default function AdminPanel() {
           primary_care: lines(form.primary_care_text), primary_care_bn: lines(form.primary_care_bn_text),
           when_to_see_doctor: lines(form.when_to_see_doctor_text), when_to_see_doctor_bn: lines(form.when_to_see_doctor_bn_text),
           match_symptoms: String(form.match_symptoms_text || '').split(',').map(s => s.trim()).filter(Boolean),
+          doctor_type: form.doctor_type || '', doctor_type_child: form.doctor_type_child || '',
         };
         if (form._editing) await adminAPI.updateCondition(form.id, payload);
         else await adminAPI.createCondition(payload);
@@ -150,6 +158,7 @@ export default function AdminPanel() {
           name: form.name, email: form.email, specialization: form.specialization || '', qualification: form.qualification || '',
           experience_years: form.experience_years ?? '', consultation_fee: form.consultation_fee ?? '', bio: form.bio || '',
           available_days: form.available_days || '', available_hours: from || to ? `${from || ''}-${to || ''}` : '',
+          doctor_type: form.doctor_type || '',
         };
         if (form._editing) await adminAPI.updateDoctor(form.id, payload);
         else await adminAPI.createDoctor({ ...payload, password: form.password });
@@ -212,6 +221,11 @@ export default function AdminPanel() {
       <label htmlFor={`admin-${key}`}>{label}</label>
       {type === 'textarea' ? (
         <textarea id={`admin-${key}`} value={form[key]||''} onChange={set(key)} rows={4}/>
+      ) : type === 'select-kind' ? (
+        <select id={`admin-${key}`} value={form[key]||''} onChange={set(key)}>
+          <option value="">Not chosen</option>
+          {DOCTOR_TYPES.map((k) => <option key={k.id} value={k.id}>{k.en}</option>)}
+        </select>
       ) : type === 'select-urgency' ? (
         <select id={`admin-${key}`} value={form[key]||'moderate'} onChange={set(key)}>
           <option value="low">Low</option><option value="moderate">Moderate</option><option value="high">High</option><option value="critical">Critical</option>
@@ -292,6 +306,7 @@ export default function AdminPanel() {
               A condition you add appears in the app&rsquo;s symptom search, with your guidance and no medicines.
               To add warning signs to a built-in condition, add one here with exactly the same name (for example &ldquo;Dengue Fever&rdquo;)
               and fill in &ldquo;When to see a doctor&rdquo;: those lines then show on its page under &ldquo;When to seek care&rdquo;.
+              The same entry can change the doctor that condition points to (table below).
             </p>
             {data.length === 0 ? <div className="empty-state"><p>Nothing added yet.</p></div> :
             <div className="admin-table-wrapper"><table className="admin-table"><thead><tr><th>Name</th><th>Name (BN)</th><th>Guidance</th><th>Warning signs</th><th>In the app</th><th>Actions</th></tr></thead>
@@ -300,6 +315,21 @@ export default function AdminPanel() {
               <td><span className={`admin-badge ${c.is_active?'badge-active':'badge-inactive'}`}>{c.is_active?'Shown':'Hidden'}</span></td>
               <td><div className="admin-actions"><button className="admin-btn-sm" onClick={()=>openEdit(c)} aria-label={`Edit ${c.name}`}><Edit size={12}/></button><ShownSwitch shown={Boolean(c.is_active)} onChange={()=>toggleShown(c, 'condition')}/></div></td></tr>
             ))}</tbody></table></div>}
+
+            <h2 className="admin-subtitle">Doctor to see</h2>
+            <p className="admin-hint">
+              Each condition&rsquo;s page names the kind of doctor to see, and &ldquo;Find a doctor&rdquo; then shows the doctors of that kind.
+              These are Veda&rsquo;s suggestions; a doctor should check them. To change one, add a condition above with exactly the same
+              name and choose the doctor there. Children are those under 14.
+            </p>
+            <div className="admin-table-wrapper"><table className="admin-table"><thead><tr><th>Condition</th><th>Adults</th><th>Children under 14</th></tr></thead>
+            <tbody>{OWN_CONDITIONS.map(own=>{
+              const set = data.find((c) => c.is_active && sameName(c.name, own.name));
+              const cell = (chosen, suggested) => (isDoctorType(chosen)
+                ? <><strong>{doctorTypeName(chosen, 'en')}</strong><p className="admin-note">Changed here. Veda suggests: {kindNames(suggested)}</p></>
+                : kindNames(suggested));
+              return <tr key={own.name}><td><strong>{own.name}</strong></td><td>{cell(set?.doctor_type, own.adult)}</td><td>{cell(set?.doctor_type_child, own.child)}</td></tr>;
+            })}</tbody></table></div>
           </>
         )}
 
@@ -310,7 +340,7 @@ export default function AdminPanel() {
               <button className="admin-btn-add" onClick={openAdd}><Plus size={16}/>Add Doctor</button></div>
             <div className="admin-table-wrapper"><table className="admin-table"><thead><tr><th>Name</th><th>Specialization</th><th>Experience</th><th>Fee</th><th>Sees patients</th><th>In the app</th><th>Actions</th></tr></thead>
             <tbody>{data.map(d=>(
-              <tr key={d.id}><td><strong>{d.name}</strong><p className="admin-note">{d.email}</p></td><td>{d.specialization||'—'}</td><td>{d.experience_years > 0 ? `${d.experience_years} y` : '—'}</td><td>{d.consultation_fee > 0 ? `৳${d.consultation_fee}` : '—'}</td><td>{sits(d)}</td>
+              <tr key={d.id}><td><strong>{d.name}</strong><p className="admin-note">{d.email}</p></td><td>{d.specialization||'—'}<p className="admin-note">{kindOfDoctor(d) ? `${doctorTypeName(kindOfDoctor(d), 'en')}${isDoctorType(d.doctor_type) ? '' : ' (read from the specialization)'}` : 'Kind not chosen'}</p></td><td>{d.experience_years > 0 ? `${d.experience_years} y` : '—'}</td><td>{d.consultation_fee > 0 ? `৳${d.consultation_fee}` : '—'}</td><td>{sits(d)}</td>
               <td><span className={`admin-badge ${d.is_active?'badge-active':'badge-inactive'}`}>{d.is_active?'Shown':'Hidden'}</span></td>
               <td><div className="admin-actions"><button className="admin-btn-sm" onClick={()=>openEdit(d)} aria-label={`Edit ${d.name}`}><Edit size={12}/></button><ShownSwitch shown={Boolean(d.is_active)} onChange={()=>toggleShown(d, 'doctor')}/></div></td></tr>
             ))}</tbody></table></div>
@@ -398,10 +428,11 @@ export default function AdminPanel() {
                 {F('primary_care_text','General guidance (EN, one per line)','textarea',true)}{F('primary_care_bn_text','General guidance (BN, one per line)','textarea',true)}
                 {F('when_to_see_doctor_text','When to see a doctor (EN, one per line)','textarea',true)}{F('when_to_see_doctor_bn_text','When to see a doctor (BN, one per line)','textarea',true)}
                 {F('match_symptoms_text','Search words (comma-separated)','text',true)}
-                <p className="admin-hint admin-form-full">Bangla readers see the Bangla lines you type here; where you leave them empty, they see the English ones.</p>
+                {F('doctor_type','Doctor to see: adults','select-kind')}{F('doctor_type_child','Doctor to see: children under 14','select-kind')}
+                <p className="admin-hint admin-form-full">Bangla readers see the Bangla lines you type here; where you leave them empty, they see the English ones. For one of Veda&rsquo;s own conditions, &ldquo;Not chosen&rdquo; keeps Veda&rsquo;s suggested doctor.</p>
               </>)}
               {section === 'doctors' && (<>
-                {F('name','Full Name')}{F('email','Email (they sign in with it)','email')}{!form._editing&&F('password','Password','password')}{F('specialization','Specialization')}{F('qualification','Qualification')}{F('experience_years','Experience (years)','number')}{F('consultation_fee','Fee (৳)','number')}
+                {F('name','Full Name')}{F('email','Email (they sign in with it)','email')}{!form._editing&&F('password','Password','password')}{F('specialization','Specialization')}{F('doctor_type','Kind of doctor (for “Doctor to see”)','select-kind')}{F('qualification','Qualification')}{F('experience_years','Experience (years)','number')}{F('consultation_fee','Fee (৳)','number')}
                 <div className="admin-field admin-form-full" role="group" aria-labelledby="admin-days-label">
                   <span className="admin-label" id="admin-days-label">Days the doctor sees patients</span>
                   <div className="admin-days">

@@ -2,8 +2,9 @@
    It has no medicines, so it asks for no age and is not kept in the history. */
 import { getLocalized } from '../../data/medicalData';
 import { useLang } from '../../i18n/LanguageContext';
-import { Button, Info, Row, Section, Title } from '../../ui/kit';
+import { Info, Row, Section, Title } from '../../ui/kit';
 import { conditionName } from './conditionSearch.js';
+import DoctorToSee from './DoctorToSee';
 
 export default function ClinicGuidance({ condition }) {
   const { t, language } = useLang();
@@ -24,8 +25,7 @@ export default function ClinicGuidance({ condition }) {
         {seekCare.length > 0 && <ul className="plainlist">{seekCare.map((line) => <li key={line}>{line}</li>)}</ul>}
         <p>{t('This is general guidance, not a prescription. Check with a registered doctor before taking any medicine.')}</p>
       </Section>
-      <div className="sp18" />
-      <Button to="/teleconsultation">{t('Find a doctor')}</Button>
+      <DoctorToSee kinds={[condition.doctors?.adult].filter(Boolean)} forChild={condition.doctors?.child !== condition.doctors?.adult ? condition.doctors?.child : null} />
       <div className="list"><Row lead="pin" label={t('Nearby hospitals')} to="/nearby" /></div>
     </>
   );

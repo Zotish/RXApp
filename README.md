@@ -79,6 +79,21 @@ clinic confirms or cancels theirs, even while Veda is closed. Each person switch
 admins in **Consultations**, everyone else in **Appointments**. On an iPhone, Veda must be on the Home Screen first. The message itself is empty and the device shows
 its own text, so no patient details pass through Google or Apple (`server/utils/alerts.js`, `public/booking-alerts.js`).
 
+## Doctor to see
+
+A condition's page names the kind of doctor to see (*Medicine specialist*, *Child specialist or ENT specialist*…), and
+its **Find a doctor** button opens the Doctors list with the doctors of those kinds. If Veda has none of that kind
+yet, everyone is shown and the page says so.
+
+- The kinds, with their Bangla names, are in `src/features/doctors/doctorTypes.js` (shared with the API).
+- Veda's suggestion for each of its 29 conditions is in `src/features/conditions/doctorFor.js`. It is a first draft
+  from common practice and **a doctor has to check it**. A child under 14 starts with the child specialist.
+- The clinic's doctor can change any of them without a developer: **Admin → Conditions** lists every suggestion under
+  *Doctor to see*; adding a condition with exactly the same name and choosing a doctor there replaces it, for adults,
+  for children, or both. A condition the clinic added itself shows only what was chosen for it.
+- A doctor's kind is chosen in **Add Doctor** (*Kind of doctor*). Where none is chosen it is read from the typed
+  specialization (`kindOfDoctor`), so "ENT & Head Neck Surgery" still counts as an ENT specialist.
+
 ## Hospitals (Nearby)
 
 Nearby shows places from three sides (`src/features/nearby`):

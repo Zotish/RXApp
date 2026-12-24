@@ -5,6 +5,7 @@ import { useCare } from '../../care/CareContext';
 import { addBooking, addDays, newId, toggleDoctor } from '../../care/careStore.js';
 import { useAuth } from '../../context/AuthContext';
 import { bookingDays, monthLabel, parseSlot } from '../../features/doctors/booking.js';
+import { doctorTypeName, kindOfDoctor, kindsFrom } from '../../features/doctors/doctorTypes.js';
 import { WEEK, isDoctorSlot, parseDays, parseHours, slotInstant, slotsFor } from '../../features/doctors/schedule.js';
 import { useDoctors } from '../../features/doctors/useDoctors';
 import { useLang } from '../../i18n/LanguageContext';
@@ -23,18 +24,30 @@ const doctorPath = (id, step = '') => `${PATH}/${encodeURIComponent(id)}${step}`
 const SPOKEN = { 'হৃদরোগ': 'cardio', 'হার্ট': 'cardio', 'শিশু': 'pediat', 'চর্মরোগ': 'dermat', 'মেডিসিন': 'medicin' };
 
 export function Doctors() {
-  const { t } = useLang();
+  const { t, language } = useLang();
   const navigate = useNavigate();
   const showToast = useToast();
   const { doctors, status, retry } = useDoctors();
+  const [params, setParams] = useSearchParams();
   const [query, setQuery] = useState('');
   const [specialty, setSpecialty] = useState('');
   const [choosing, setChoosing] = useState(false);
 
+  // Coming from a condition's page: the kinds of doctor suggested there ("?type=ent,medicine").
+  const wanted = useMemo(() => kindsFrom(params.get('type')), [params]);
+  const suggested = useMemo(() => doctors.filter((d) => wanted.includes(kindOfDoctor(d))), [doctors, wanted]);
+  // Veda may have no doctor of that kind yet: then everyone is shown, and the page says so.
+  const noneOfKind = wanted.length > 0 && status === 'ready' && doctors.length > 0 && !suggested.length;
+  const byKind = wanted.length > 0 && !noneOfKind;
+  const pool = byKind ? suggested : doctors;
+  const kindName = doctorTypeName(wanted[0], language);
+  const dropKind = () => { if (wanted.length) setParams({}, { replace: true }); };
+
   const specialties = useMemo(() => [...new Set(doctors.map((d) => d.specialization).filter(Boolean))].sort(), [doctors]);
   const typed = query.trim().toLowerCase();
-  const visible = doctors.filter((d) => (!specialty || d.specialization === specialty)
+  const visible = pool.filter((d) => (!specialty || d.specialization === specialty)
     && (!typed || `${d.name} ${d.specialization || ''} ${d.qualification || ''}`.toLowerCase().includes(typed)));
+  const choose = (next) => { setSpecialty(next); dropKind(); setChoosing(false); };
 
   // Voice: "medicine", "book now".
   useEffect(() => {
@@ -61,10 +74,13 @@ export function Doctors() {
       <h1 className="sr-only">{t('Doctors')}</h1>
       <div className="searchrow">
         <SearchBar label={t('Search doctors')} value={query} onChange={setQuery} />
-        <FilterButton name={t('Specialty')} label={specialty ? t(specialty) : t('All')} onClick={() => setChoosing(true)} />
+        <FilterButton name={t('Specialty')} label={specialty ? t(specialty) : byKind ? kindName : t('All')} onClick={() => setChoosing(true)} />
       </div>
+      {noneOfKind && <p className="smallnote">{t('No {kind} in Veda yet, so all doctors are shown.', { kind: kindName })}</p>}
       <div className="list near-search">
-        {visible.map((d) => <PersonRow key={d.id} name={d.name} sub={d.specialization && t(d.specialization)} to={doctorPath(d.id)} />)}
+        {visible.map((d) => (
+          <PersonRow key={d.id} name={d.name} sub={d.specialization ? t(d.specialization) : doctorTypeName(kindOfDoctor(d), language)} to={doctorPath(d.id)} />
+        ))}
         {status === 'loading' && <Loading>{t('Loading…')}</Loading>}
         {status === 'ready' && !visible.length && <Empty>{doctors.length ? t('No matching doctor') : t('No doctors available yet')}</Empty>}
         {status === 'error' && <Empty>{t('Could not load doctors')}</Empty>}
@@ -75,7 +91,7 @@ export function Doctors() {
       {choosing && (
         <Sheet title={t('Specialty')} onClose={() => setChoosing(false)}>
           {['', ...specialties].map((s) => (
-            <Row key={s || 'all'} label={s ? t(s) : t('All')} tail={s === specialty ? 'check' : ''} onClick={() => { setSpecialty(s); setChoosing(false); }} />
+            <Row key={s || 'all'} label={s ? t(s) : t('All')} tail={s === specialty && !(byKind && !s) ? 'check' : ''} onClick={() => choose(s)} />
           ))}
         </Sheet>
       )}

@@ -88,6 +88,8 @@ const SCHEMA = `
     match_symptoms TEXT,
     min_match INTEGER DEFAULT 2,
     translations TEXT,
+    doctor_type TEXT,
+    doctor_type_child TEXT,
     is_active INTEGER DEFAULT 1,
     created_at TEXT DEFAULT (datetime('now')),
     updated_at TEXT DEFAULT (datetime('now'))
@@ -144,6 +146,7 @@ const SCHEMA = `
     consultation_fee REAL DEFAULT 0,
     available_days TEXT,
     available_hours TEXT,
+    doctor_type TEXT,
     rating REAL DEFAULT 0,
     total_consultations INTEGER DEFAULT 0,
     is_active INTEGER DEFAULT 1,
@@ -256,15 +259,27 @@ const SCHEMA = `
 `;
 
 // --- Databases created by older versions ---
-const ADDED_USER_COLUMNS = [
-  ['age_group', 'TEXT'],
-  ['avatar', 'TEXT'],
-  ['token_version', 'INTEGER DEFAULT 0'],
-];
+const ADDED_COLUMNS = {
+  users: [
+    ['age_group', 'TEXT'],
+    ['avatar', 'TEXT'],
+    ['token_version', 'INTEGER DEFAULT 0'],
+  ],
+  // The kind of doctor to see (src/features/doctors/doctorTypes.js): for adults and for children under 14.
+  conditions: [
+    ['doctor_type', 'TEXT'],
+    ['doctor_type_child', 'TEXT'],
+  ],
+  doctors: [
+    ['doctor_type', 'TEXT'],
+  ],
+};
 async function addMissingColumns() {
-  const present = (await db.prepare("SELECT name FROM pragma_table_info('users')").all()).map((c) => c.name);
-  for (const [column, type] of ADDED_USER_COLUMNS) {
-    if (!present.includes(column)) await db.prepare(`ALTER TABLE users ADD COLUMN ${column} ${type}`).run();
+  for (const [table, columns] of Object.entries(ADDED_COLUMNS)) {
+    const present = (await db.prepare(`SELECT name FROM pragma_table_info('${table}')`).all()).map((c) => c.name);
+    for (const [column, type] of columns) {
+      if (!present.includes(column)) await db.prepare(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`).run();
+    }
   }
 }
 
