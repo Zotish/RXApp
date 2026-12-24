@@ -97,6 +97,23 @@ On a host with its own disk, leave the Turso variables empty and point `DATABASE
 
 Rate limiting is in-memory per instance; put a shared store or an edge rate limiter in front if abuse appears.
 
+## Android app (APK)
+
+`android/` is a small app that opens the live site full screen in the phone's own Chrome. Sign-in, voice and offline work
+as they do on the web, and a push to `main` updates it too. A new APK is only needed when the address, name or icon changes.
+
+```bash
+cd android
+./gradlew assembleRelease     # build/outputs/apk/release/Veda-release.apk
+```
+
+It needs a JDK (17 or newer, `JAVA_HOME`) and the Android SDK (`ANDROID_HOME`). The address, package name and version are in
+`build.gradle`; raise `versionCode` for every APK you give out.
+
+- **Keep a backup of `android/veda.jks` and `android/keystore.properties`.** They sign the app and are never committed.
+  An APK signed with another key cannot update an installed one; people would have to remove the app first.
+- `public/.well-known/assetlinks.json` names that key and package, which is what lets Chrome hide the address bar.
+
 ## Security notes
 - Passwords are hashed with bcrypt; sessions are signed JWTs. Changing a password signs out other devices.
 - Roles are read from the database on every request, so role changes take effect immediately.

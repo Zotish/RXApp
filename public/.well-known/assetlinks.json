@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.veda.ultimatecare",
+      "sha256_cert_fingerprints": ["89:BB:E4:DE:74:2B:DB:73:6D:6D:7C:D3:B8:E6:A6:C6:2B:14:F1:66:2B:6C:B9:E6:F0:1C:36:E4:04:78:0F:6F"]
+    }
+  }
+]

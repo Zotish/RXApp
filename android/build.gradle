@@ -1,0 +1,57 @@
+plugins {
+    id 'com.android.application' version '8.10.1'
+}
+
+// The live site this app opens. A new address needs a new APK.
+def site = 'https://rx-app-rosy.vercel.app'
+
+// The signing key stays on this computer (see README). Without it the release build comes out unsigned.
+def key = new Properties()
+def keyFile = file('keystore.properties')
+if (keyFile.exists()) keyFile.withInputStream { key.load(it) }
+
+android {
+    namespace = 'com.veda.ultimatecare'
+    compileSdk = 36
+
+    defaultConfig {
+        applicationId = 'com.veda.ultimatecare'
+        minSdk = 24
+        targetSdk = 36
+        versionCode = 1 // raise by 1 for every APK you give out
+        versionName = '1.0'
+        manifestPlaceholders = [site: site, host: site - 'https://']
+        resValue 'string', 'asset_statements',
+                "[{\\\"relation\\\":[\\\"delegate_permission/common.handle_all_urls\\\"],\\\"target\\\":{\\\"namespace\\\":\\\"web\\\",\\\"site\\\":\\\"$site\\\"}}]"
+    }
+
+    signingConfigs {
+        if (keyFile.exists()) {
+            release {
+                storeFile = file(key.storeFile)
+                storePassword = key.password
+                keyAlias = key.alias
+                keyPassword = key.password
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled = true
+            shrinkResources = true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+            signingConfig = signingConfigs.findByName('release')
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.8.0'
+    implementation 'androidx.browser:browser:1.10.0'
+}

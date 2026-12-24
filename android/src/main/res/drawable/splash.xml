@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- public/veda-icon.svg -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="112dp"
+    android:height="112dp"
+    android:viewportWidth="64"
+    android:viewportHeight="64">
+    <path
+        android:fillColor="#175C4B"
+        android:pathData="M17,0h30a17,17 0 0 1 17,17v30a17,17 0 0 1 -17,17h-30a17,17 0 0 1 -17,-17v-30a17,17 0 0 1 17,-17z" />
+    <path
+        android:fillColor="#FAF9F5"
+        android:pathData="M28.5,15.5h7v33h-7z" />
+    <path
+        android:fillColor="#FAF9F5"
+        android:pathData="M15.5,28.5h33v7h-33z" />
+    <path
+        android:fillColor="#6F9577"
+        android:pathData="M27.5,32a4.5,4.5 0 1 0 9,0a4.5,4.5 0 1 0 -9,0z" />
+</vector>

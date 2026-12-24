@@ -1,0 +1,9 @@
+.gradle
+build
+local.properties
+*.apk
+*.aab
+
+# Signing key and its password: never commit, always keep a backup
+*.jks
+keystore.properties

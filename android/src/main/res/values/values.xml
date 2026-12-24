@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Veda</string>
+
+    <color name="background">#FFFFFF</color>
+    <color name="brand">#175C4B</color>
+
+    <style name="Theme.Launcher" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/background</item>
+        <item name="android:colorPrimary">@color/brand</item>
+    </style>
+</resources>
