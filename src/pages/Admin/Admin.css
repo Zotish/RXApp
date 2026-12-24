@@ -94,6 +94,7 @@
 /* --- Main Content --- */
 .admin-main {
   flex: 1;
+  min-width: 0; /* a wide table scrolls inside its own frame and does not widen the page */
   margin-left: 260px;
   padding: var(--space-xl);
   min-height: calc(100vh - 80px);
@@ -115,6 +116,9 @@
 }
 
 /* A second table on the same page, under the first. */
+.admin-subtitle-first { margin-top: 0 !important; }
+.admin-actions-wrap { flex-wrap: wrap; }
+.admin-note-first { margin: 0 0 8px; }
 .admin-subtitle {
   margin: 34px 0 8px;
   font-size: 1.05rem;

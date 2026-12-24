@@ -95,6 +95,8 @@ export const publicAPI = {
   getSymptoms: () => apiFetch('/public/symptoms'),
   getFirstAid: () => apiFetch('/public/first-aid'),
   getDoctors: () => apiFetch('/public/doctors'),
+  getDoctorRequest: () => apiFetch('/public/doctor-request'),
+  sendDoctorRequest: (data) => apiFetch('/public/doctor-request', { method: 'POST', body: data }),
   /** Times with a doctor that someone already has, as moments (ISO text). */
   getTakenTimes: (doctorId) => apiFetch(`/public/doctors/${encodeURIComponent(doctorId)}/taken`),
   getSubscriptionPlans: () => apiFetch('/public/subscription-plans'),
@@ -140,6 +142,7 @@ export const adminAPI = {
   getDoctors: () => apiFetch('/admin/doctors'),
   createDoctor: (data) => apiFetch('/admin/doctors', { method: 'POST', body: data }),
   updateDoctor: (key, data) => apiFetch(`/admin/doctors/${id(key)}`, { method: 'PUT', body: data }),
+  decideDoctor: (key, decision, note = '') => apiFetch(`/admin/doctors/${id(key)}/approval`, { method: 'PUT', body: { decision, note } }),
 
   getUsers: () => apiFetch('/admin/users'),
   updateUserRole: (key, role) => apiFetch(`/admin/users/${id(key)}/role`, { method: 'PUT', body: { role } }),

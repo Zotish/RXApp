@@ -31,6 +31,8 @@ const lines = (text) => String(text || '').split('\n').map((line) => line.trim()
 const OWN_CONDITIONS = conditionDatabase.filter((c) => c.familyPrimary).map((c) => ({ name: c.name, ...ownDoctors(c.family) }));
 const sameName = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
 const kindNames = (ids) => ids.map((id) => doctorTypeName(id, 'en')).join(', or ');
+/** A doctor's own request to join that no admin has accepted: it waits, or it was turned down and may be sent again. */
+const isRequest = (doctor) => doctor.approval === 'pending' || doctor.approval === 'rejected';
 const hour = (hhmm) => {
   const [h, m] = hhmm.split(':').map(Number);
   return new Date(2026, 0, 1, h, m).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
@@ -102,7 +104,7 @@ export default function AdminPanel() {
   const [pageError, setPageError] = useState('');
   const [pageNote, setPageNote] = useState('');
   const [saving, setSaving] = useState(false);
-  const { count: waiting, refresh: countWaiting } = usePendingBookings();
+  const { count: waiting, doctorRequests, refresh: countWaiting } = usePendingBookings();
   const newBookings = section === 'consultations' ? waiting : 0;
 
   const loadSection = useCallback(async () => {
@@ -158,7 +160,7 @@ export default function AdminPanel() {
           name: form.name, email: form.email, specialization: form.specialization || '', qualification: form.qualification || '',
           experience_years: form.experience_years ?? '', consultation_fee: form.consultation_fee ?? '', bio: form.bio || '',
           available_days: form.available_days || '', available_hours: from || to ? `${from || ''}-${to || ''}` : '',
-          doctor_type: form.doctor_type || '',
+          doctor_type: form.doctor_type || '', bmdc_number: form.bmdc_number || '',
         };
         if (form._editing) await adminAPI.updateDoctor(form.id, payload);
         else await adminAPI.createDoctor({ ...payload, password: form.password });
@@ -196,6 +198,24 @@ export default function AdminPanel() {
     if (item.is_active && !window.confirm(`Hide this ${what} from the app? Nothing is deleted, and you can show it again.`)) return;
     const update = { conditions: adminAPI.updateCondition, doctors: adminAPI.updateDoctor, firstaid: adminAPI.updateFirstAid }[section];
     try { await update(item.id, { is_active: !item.is_active }); loadSection(); } catch (err) { fail(err); }
+  };
+
+  /** Answers a doctor's request to join. A "no" goes through the small form that asks for the reason. */
+  const decide = async (doctor, decision, note = '') => {
+    if (decision === 'approve' && !window.confirm(`List ${doctor.name} as a doctor? Check the BMDC registration number first.`)) return false;
+    try {
+      await adminAPI.decideDoctor(doctor.id, decision, note);
+      setPageNote(decision === 'approve'
+        ? `${doctor.name} is now listed as a doctor and signs in with the same account as before.`
+        : `${doctor.name} sees that the request was not approved${note ? ', with your reason' : ''}, and can send it again.`);
+      loadSection(); countWaiting();
+      return true;
+    } catch (err) { fail(err); return false; }
+  };
+  const saveRejection = async () => {
+    setSaving(true);
+    if (await decide(form, 'reject', form.note || '')) { closeModal(); setForm({}); }
+    setSaving(false);
   };
 
   const changeStatus = async (c, status) => {
@@ -257,6 +277,7 @@ export default function AdminPanel() {
           <button key={s.id} className={`admin-nav-item ${section===s.id?'active':''}`} onClick={()=>openSection(s.id)} id={`admin-nav-${s.id}`}>
             {s.icon} {s.label}
             {s.id === 'consultations' && waiting > 0 && <span className="admin-count" aria-label={`${waiting} waiting`}>{waiting}</span>}
+            {s.id === 'doctors' && doctorRequests > 0 && <span className="admin-count" aria-label={`${doctorRequests} asking to join`}>{doctorRequests}</span>}
           </button>
         ))}
       </aside>
@@ -338,8 +359,32 @@ export default function AdminPanel() {
           <>
             <div className="admin-page-header"><h1 className="admin-page-title">Doctors</h1>
               <button className="admin-btn-add" onClick={openAdd}><Plus size={16}/>Add Doctor</button></div>
+            {data.some(isRequest) && (
+              <>
+                <h2 className="admin-subtitle admin-subtitle-first">Asking to join</h2>
+                <p className="admin-hint">
+                  These people have an ordinary account and asked to be listed as doctors. Look up the BMDC registration number
+                  on BMDC&rsquo;s own site (<a href="https://verify.bmdc.org.bd/" target="_blank" rel="noopener noreferrer">verify.bmdc.org.bd</a>) and
+                  compare the name before you approve. Approve lists the doctor at once. Reject shows them your reason in the app, and they can send the request again.
+                </p>
+                <div className="admin-table-wrapper"><table className="admin-table"><thead><tr><th>Doctor</th><th>Kind and qualification</th><th>BMDC reg. no.</th><th>Sees patients</th><th>Answer</th></tr></thead>
+                <tbody>{data.filter(isRequest).map(d=>(
+                  <tr key={d.id}><td><strong>{d.name}</strong><p className="admin-note">{d.email}</p>{d.applied_at && <p className="admin-note">Asked on {formatDate(d.applied_at)}</p>}</td>
+                  <td>{doctorTypeName(d.doctor_type, 'en') || '—'}<p className="admin-note">{[d.qualification, d.experience_years > 0 && `${d.experience_years} y`].filter(Boolean).join(' · ')}</p></td>
+                  <td><strong>{d.bmdc_number || '—'}</strong></td>
+                  <td>{sits(d)}<p className="admin-note">{d.consultation_fee > 0 ? `Fee ৳${d.consultation_fee}` : 'No fee given'}</p></td>
+                  <td>{d.approval === 'rejected' && <p className="admin-note admin-note-first">Rejected{d.approval_note ? `: ${d.approval_note}` : ''}</p>}
+                    <div className="admin-actions admin-actions-wrap">
+                      <button className="admin-btn-sm" onClick={()=>decide(d, 'approve')}><Check size={13}/>Approve</button>
+                      {d.approval === 'pending' && <button className="admin-btn-sm danger" onClick={()=>{setForm({ id:d.id, name:d.name, note:'' });setModal('reject');setError('');setPageNote('');}}><X size={13}/>Reject</button>}
+                      <button className="admin-btn-sm" onClick={()=>openEdit(d)} aria-label={`Edit ${d.name}`}><Edit size={12}/></button>
+                    </div></td></tr>
+                ))}</tbody></table></div>
+                <h2 className="admin-subtitle">Listed doctors</h2>
+              </>
+            )}
             <div className="admin-table-wrapper"><table className="admin-table"><thead><tr><th>Name</th><th>Specialization</th><th>Experience</th><th>Fee</th><th>Sees patients</th><th>In the app</th><th>Actions</th></tr></thead>
-            <tbody>{data.map(d=>(
+            <tbody>{data.filter(d=>!isRequest(d)).map(d=>(
               <tr key={d.id}><td><strong>{d.name}</strong><p className="admin-note">{d.email}</p></td><td>{d.specialization||'—'}<p className="admin-note">{kindOfDoctor(d) ? `${doctorTypeName(kindOfDoctor(d), 'en')}${isDoctorType(d.doctor_type) ? '' : ' (read from the specialization)'}` : 'Kind not chosen'}</p></td><td>{d.experience_years > 0 ? `${d.experience_years} y` : '—'}</td><td>{d.consultation_fee > 0 ? `৳${d.consultation_fee}` : '—'}</td><td>{sits(d)}</td>
               <td><span className={`admin-badge ${d.is_active?'badge-active':'badge-inactive'}`}>{d.is_active?'Shown':'Hidden'}</span></td>
               <td><div className="admin-actions"><button className="admin-btn-sm" onClick={()=>openEdit(d)} aria-label={`Edit ${d.name}`}><Edit size={12}/></button><ShownSwitch shown={Boolean(d.is_active)} onChange={()=>toggleShown(d, 'doctor')}/></div></td></tr>
@@ -432,7 +477,7 @@ export default function AdminPanel() {
                 <p className="admin-hint admin-form-full">Bangla readers see the Bangla lines you type here; where you leave them empty, they see the English ones. For one of Veda&rsquo;s own conditions, &ldquo;Not chosen&rdquo; keeps Veda&rsquo;s suggested doctor.</p>
               </>)}
               {section === 'doctors' && (<>
-                {F('name','Full Name')}{F('email','Email (they sign in with it)','email')}{!form._editing&&F('password','Password','password')}{F('specialization','Specialization')}{F('doctor_type','Kind of doctor (for “Doctor to see”)','select-kind')}{F('qualification','Qualification')}{F('experience_years','Experience (years)','number')}{F('consultation_fee','Fee (৳)','number')}
+                {F('name','Full Name')}{F('email','Email (they sign in with it)','email')}{!form._editing&&F('password','Password','password')}{F('specialization','Specialization')}{F('doctor_type','Kind of doctor (for “Doctor to see”)','select-kind')}{F('qualification','Qualification')}{F('bmdc_number','BMDC reg. no. (shown on the doctor’s page)')}{F('experience_years','Experience (years)','number')}{F('consultation_fee','Fee (৳)','number')}
                 <div className="admin-field admin-form-full" role="group" aria-labelledby="admin-days-label">
                   <span className="admin-label" id="admin-days-label">Days the doctor sees patients</span>
                   <div className="admin-days">
@@ -448,6 +493,27 @@ export default function AdminPanel() {
             <div className="modal-actions admin-modal-actions">
               <button type="button" className="btn btn-secondary" onClick={closeModal}>Cancel</button>
               <button type="button" className="btn btn-primary" onClick={handleSave} disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* A "NO" TO A DOCTOR'S REQUEST */}
+      {modal === 'reject' && (
+        <div className="admin-modal-overlay" onClick={closeModal}>
+          <div className="admin-modal admin-modal-small" onClick={e=>e.stopPropagation()}>
+            <div className="modal-head">
+              <h3>Reject {form.name}&rsquo;s request</h3>
+              <button type="button" className="modal-close" onClick={closeModal} aria-label="Close"><X size={18}/></button>
+            </div>
+            <div className="admin-field">
+              <label htmlFor="admin-reject-note">Reason (they read it in the app)</label>
+              <textarea id="admin-reject-note" rows={3} maxLength={300} value={form.note||''} onChange={set('note')}/>
+            </div>
+            <p className="admin-hint">They stay an ordinary user and can correct the request and send it again.</p>
+            <div className="modal-actions admin-modal-actions">
+              <button type="button" className="btn btn-secondary" onClick={closeModal}>Cancel</button>
+              <button type="button" className="btn btn-primary" onClick={saveRejection} disabled={saving}>{saving ? 'Saving…' : 'Reject'}</button>
             </div>
           </div>
         </div>

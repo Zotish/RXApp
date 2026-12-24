@@ -2,11 +2,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useCare } from '../../care/CareContext';
-import { addBooking, addDays, newId, toggleDoctor } from '../../care/careStore.js';
+import { addBooking, newId, toggleDoctor } from '../../care/careStore.js';
 import { useAuth } from '../../context/AuthContext';
 import { bookingDays, monthLabel, parseSlot } from '../../features/doctors/booking.js';
 import { doctorTypeName, kindOfDoctor, kindsFrom } from '../../features/doctors/doctorTypes.js';
-import { WEEK, isDoctorSlot, parseDays, parseHours, slotInstant, slotsFor } from '../../features/doctors/schedule.js';
+import { isDoctorSlot, slotInstant, slotsFor } from '../../features/doctors/schedule.js';
+import useAvailability from '../../features/doctors/useAvailability.js';
+import useDoctorRequest from '../../features/doctors/useDoctorRequest.js';
 import { useDoctors } from '../../features/doctors/useDoctors';
 import { useLang } from '../../i18n/LanguageContext';
 import { publicAPI } from '../../services/api';
@@ -27,7 +29,14 @@ export function Doctors() {
   const { t, language } = useLang();
   const navigate = useNavigate();
   const showToast = useToast();
+  const { user } = useAuth();
   const { doctors, status, retry } = useDoctors();
+  // A doctor who is not listed yet asks to join from here; their own row then says how the request stands.
+  const { request } = useDoctorRequest();
+  const mayJoin = !user || user.role === 'user';
+  const joining = request?.status === 'pending' ? t('Your request to join is waiting for approval')
+    : request?.status === 'rejected' ? t('Your request to join was not approved')
+      : t('Are you a doctor? Apply to join');
   const [params, setParams] = useSearchParams();
   const [query, setQuery] = useState('');
   const [specialty, setSpecialty] = useState('');
@@ -87,6 +96,7 @@ export function Doctors() {
       </div>
       {status === 'error' && <Button variant="secondary" icon="refresh" onClick={retry}>{t('Try again')}</Button>}
       {status === 'ready' && !doctors.length && <Button variant="secondary" to="/nearby">{t('Nearby hospitals')}</Button>}
+      {mayJoin && <div className="list join-row"><Row lead="doctor" label={joining} to="/teleconsultation/apply" /></div>}
 
       {choosing && (
         <Sheet title={t('Specialty')} onClose={() => setChoosing(false)}>
@@ -116,22 +126,6 @@ const useFee = () => {
   return (doctor) => (doctor.consultation_fee > 0 ? `৳${num(doctor.consultation_fee)}` : t('On request'));
 };
 
-const A_SATURDAY = '2026-12-26'; // to name the days of the week in the person's language
-
-/** "Sat – Thu · 6:00 PM – 9:00 PM", from the days and hours the clinic set for a doctor. */
-const useAvailability = () => {
-  const { t, day, time } = useLang();
-  return (doctor) => {
-    const days = parseDays(doctor.available_days);
-    const hours = parseHours(doctor.available_hours);
-    if (!days && !hours) return '';
-    const name = (code) => day(addDays(A_SATURDAY, WEEK.indexOf(code)), { weekday: 'short' });
-    const inARow = days && days.length > 2 && WEEK.indexOf(days.at(-1)) - WEEK.indexOf(days[0]) === days.length - 1;
-    const when = !days || days.length === WEEK.length ? t('Every day') : inARow ? `${name(days[0])} – ${name(days.at(-1))}` : days.map(name).join(', ');
-    return hours ? `${when} · ${time(hours.from)} – ${time(hours.to)}` : when;
-  };
-};
-
 export function DoctorDetail() {
   const { t, num } = useLang();
   const { care, change } = useCare();
@@ -147,7 +141,7 @@ export function DoctorDetail() {
             <PersonTop heading large name={d.name} sub={d.specialization && t(d.specialization)} />
             <Detail label={t('Consultation')}>{t('Video')}</Detail>
             <Detail label={t('Fee')}>{fee(d)}</Detail>
-            <Detail label={t('Registration')}>{d.sample ? t('Not verified · demo') : t('Not verified')}</Detail>
+            <Detail label={t('Registration')}>{d.bmdc_number ? t('BMDC {n}', { n: d.bmdc_number }) : d.sample ? t('Not verified · demo') : t('Not verified')}</Detail>
             {d.qualification && <Detail label={t('Qualification')}>{d.qualification}</Detail>}
             {d.experience_years > 0 && <Detail label={t('Experience')}>{t('{n}+ years', { n: d.experience_years })}</Detail>}
             {d.rating > 0 && <Detail label={t('Rating')}>{num(d.rating, { maximumFractionDigits: 1, minimumFractionDigits: 1 })}</Detail>}

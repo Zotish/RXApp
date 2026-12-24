@@ -10,7 +10,9 @@ import { addDevice, alertAdmins, alertDoctor, alertKey } from '../utils/alerts.j
 import * as v from '../utils/validate.js';
 // Shared with the web app: antibiotics are listed without doses (prescription only), and when a doctor can be booked.
 import { redactAntibioticDoses } from '../../src/features/conditions/prescriptionOnly.js';
-import { OPEN_STATUSES, isDoctorSlot } from '../../src/features/doctors/schedule.js';
+import { bmdcNumber } from '../../src/features/doctors/application.js';
+import { DOCTOR_TYPE_IDS } from '../../src/features/doctors/doctorTypes.js';
+import { OPEN_STATUSES, isDoctorSlot, parseDays, parseHours } from '../../src/features/doctors/schedule.js';
 
 const router = Router();
 
@@ -90,8 +92,8 @@ router.get('/first-aid', async (req, res) => {
 router.get('/doctors', async (req, res) => {
   const doctors = await db.prepare(`
     SELECT id, name, specialization, qualification, experience_years, bio,
-      consultation_fee, available_days, available_hours, doctor_type, rating, total_consultations
-    FROM doctors WHERE is_active = 1
+      consultation_fee, available_days, available_hours, doctor_type, bmdc_number, rating, total_consultations
+    FROM doctors WHERE is_active = 1 AND (approval IS NULL OR approval = 'approved')
     ORDER BY rating DESC, name ASC
   `).all();
   res.json({ doctors });
@@ -146,6 +148,66 @@ router.post('/analytics', writeLimiter, async (req, res) => {
 
 // POST /api/public/consultations — request a consultation
 const OPEN = OPEN_STATUSES.map((status) => `'${status}'`).join(', ');
+
+// ============= A DOCTOR'S OWN REQUEST TO JOIN =============
+// Someone with an ordinary account asks to be listed as a doctor. The request is a row in `doctors` that is never
+// listed (is_active 0, approval 'pending') until an admin has checked it; see PUT /admin/doctors/:id/approval.
+const requestLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 12, // room to correct a few mistakes, since a refused attempt counts as well
+  keyGenerator: (req) => req.user?.id || req.ip,
+  message: 'You have sent several requests in a short time. Please try again later.',
+});
+const REQUEST_FIELDS = 'name, doctor_type, bmdc_number, qualification, experience_years, consultation_fee, available_days, available_hours, bio';
+
+// GET /api/public/doctor-request — the signed-in person's own request, or null
+router.get('/doctor-request', authenticate, noStore, async (req, res) => {
+  const row = await db.prepare(`SELECT ${REQUEST_FIELDS}, approval, approval_note, applied_at FROM doctors WHERE user_id = ?`).get(req.user.id);
+  if (!row) { res.json({ request: null }); return; }
+  const { approval, approval_note: note, applied_at: sentAt, ...answers } = row;
+  // A doctor the admin added has no request of their own: they count as accepted.
+  res.json({ request: { ...answers, status: approval || 'approved', note: approval === 'rejected' ? note || '' : '', sent_at: sentAt } });
+});
+
+// POST /api/public/doctor-request — ask to be listed as a doctor; after a "no", ask again
+router.post('/doctor-request', authenticate, requestLimiter, async (req, res) => {
+  if (req.user.role !== 'user') throw v.conflict('This account is already a doctor or an admin');
+  const b = req.body || {};
+  const number = bmdcNumber(b.bmdc_number);
+  if (!number) throw v.badRequest('Enter your BMDC registration number, such as A-12345');
+  const days = parseDays(b.available_days);
+  if (!days) throw v.badRequest('Choose the days you see patients');
+  const hours = parseHours(b.available_hours);
+  if (!hours) throw v.badRequest('Choose a start and an end time, with the end after the start');
+  const answers = [
+    v.requiredString(b.name, 'Name', { max: 120 }),
+    v.oneOf(b.doctor_type, DOCTOR_TYPE_IDS, 'Kind of doctor'),
+    number,
+    v.requiredString(b.qualification, 'Qualification', { max: 200 }),
+    v.optionalNumber(b.experience_years, 'Experience', { min: 0, max: 70, integer: true }) ?? null,
+    v.optionalNumber(b.consultation_fee, 'Fee', { min: 0, max: 100000 }) ?? 0,
+    days.join(','),
+    `${hours.from}-${hours.to}`,
+    v.optionalString(b.bio, 'About you', { max: 2000 }) || null,
+  ];
+
+  const mine = await db.prepare('SELECT id, approval FROM doctors WHERE user_id = ?').get(req.user.id);
+  if (mine?.approval === 'pending') throw v.conflict('Your request is already waiting for approval');
+  if (mine && mine.approval !== 'rejected') throw v.conflict('This account already has a doctor profile');
+  if (mine) {
+    await db.prepare(`
+      UPDATE doctors SET ${REQUEST_FIELDS.split(', ').map((field) => `${field} = ?`).join(', ')},
+        approval = 'pending', approval_note = NULL, applied_at = datetime('now'), is_active = 0
+      WHERE id = ?
+    `).run(...answers, mine.id);
+  } else {
+    await db.prepare(`
+      INSERT INTO doctors (id, user_id, ${REQUEST_FIELDS}, approval, applied_at, is_active)
+      VALUES (?, ?, ${answers.map(() => '?').join(', ')}, 'pending', datetime('now'), 0)
+    `).run(uuidv4(), req.user.id, ...answers);
+  }
+  res.status(201).json({ message: 'Request sent' });
+});
 
 // GET /api/public/doctors/:id/taken — the times that can no longer be booked (no names)
 router.get('/doctors/:id/taken', noStore, async (req, res) => {

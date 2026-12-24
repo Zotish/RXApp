@@ -79,6 +79,25 @@ clinic confirms or cancels theirs, even while Veda is closed. Each person switch
 admins in **Consultations**, everyone else in **Appointments**. On an iPhone, Veda must be on the Home Screen first. The message itself is empty and the device shows
 its own text, so no patient details pass through Google or Apple (`server/utils/alerts.js`, `public/booking-alerts.js`).
 
+## Doctors joining by themselves
+
+A doctor does not need the admin to make their account.
+
+1. They sign up like anyone else.
+2. At the bottom of the **Doctors** tab they tap **Are you a doctor? Apply to join** (a guest is sent to sign in
+   first) and fill in two short steps: their practice (name patients see, kind of doctor, BMDC registration number,
+   qualification, experience), then the days, hours and fee. They read it once more and send it.
+3. The request waits under **Admin → Doctors → Asking to join**, and the Doctors entry in the admin's menu shows how
+   many are waiting. The admin compares the BMDC number with BMDC's own site and chooses **Approve** or **Reject**
+   (with a reason).
+4. Approved: the doctor is listed at once, the same account becomes a doctor's, and their page shows the registration
+   number. Rejected: they stay an ordinary user, read the reason on the same page and can send the request again.
+
+Until it is approved a request is never listed and cannot be booked, also not through the Show switch. The row in the
+Doctors tab always says how the request stands. The rules for the form are in `src/features/doctors/application.js`
+and are used by the app and the API alike. No push notice is sent for a request or its answer: the admin sees the
+number in the panel, and the doctor sees the answer in the app.
+
 ## Doctor to see
 
 A condition's page names the kind of doctor to see (*Medicine specialist*, *Child specialist or ENT specialist*…), and

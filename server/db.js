@@ -147,6 +147,10 @@ const SCHEMA = `
     available_days TEXT,
     available_hours TEXT,
     doctor_type TEXT,
+    bmdc_number TEXT,
+    approval TEXT,
+    approval_note TEXT,
+    applied_at TEXT,
     rating REAL DEFAULT 0,
     total_consultations INTEGER DEFAULT 0,
     is_active INTEGER DEFAULT 1,
@@ -270,8 +274,14 @@ const ADDED_COLUMNS = {
     ['doctor_type', 'TEXT'],
     ['doctor_type_child', 'TEXT'],
   ],
+  // approval: 'pending' or 'rejected' for a doctor's own request to join (never listed), 'approved' once accepted.
+  // Empty for a doctor the admin added, who is accepted from the start.
   doctors: [
     ['doctor_type', 'TEXT'],
+    ['bmdc_number', 'TEXT'],
+    ['approval', 'TEXT'],
+    ['approval_note', 'TEXT'],
+    ['applied_at', 'TEXT'],
   ],
 };
 async function addMissingColumns() {

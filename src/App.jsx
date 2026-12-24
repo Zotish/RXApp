@@ -37,6 +37,7 @@ const nearby = from(() => import('./pages/Nearby/Nearby'));
 const [Nearby, HospitalDetail, SavedCare] = ['Nearby', 'HospitalDetail', 'SavedCare'].map(nearby);
 const doctors = from(() => import('./pages/Doctors/Doctors'));
 const [Doctors, DoctorDetail, Schedule, Review, Confirmed] = ['Doctors', 'DoctorDetail', 'Schedule', 'Review', 'Confirmed'].map(doctors);
+const DoctorApply = from(() => import('./pages/Doctors/Apply'))('DoctorApply');
 const appointments = from(() => import('./pages/Doctors/Appointments'));
 const [Appointments, AppointmentDetail] = ['Appointments', 'AppointmentDetail'].map(appointments);
 const profile = from(() => import('./pages/Profile/Profile'));
@@ -121,6 +122,7 @@ function PhoneApp() {
             <Route path="/saved" element={<SavedCare />} />
 
             <Route path="/teleconsultation" element={<Moved when={{ 'view=appointments': '/appointments' }}><Doctors /></Moved>} />
+            <Route path="/teleconsultation/apply" element={<DoctorApply />} />
             <Route path="/teleconsultation/:id" element={<DoctorDetail />} />
             <Route path="/teleconsultation/:id/schedule" element={<Schedule />} />
             <Route path="/teleconsultation/:id/review" element={<Review />} />

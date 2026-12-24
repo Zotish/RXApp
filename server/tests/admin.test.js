@@ -180,6 +180,86 @@ describe('doctor to see', () => {
   });
 });
 
+describe("a doctor's own request to join", () => {
+  const ANSWERS = {
+    name: 'Dr. Asker', doctor_type: 'medicine', bmdc_number: 'a 54321', qualification: 'MBBS', experience_years: '4',
+    consultation_fee: '400', available_days: 'sat,sun', available_hours: '18:00-20:00', bio: 'Sees adults.',
+  };
+  const ask = (token, body = ANSWERS) => t.request('POST', '/public/doctor-request', { token, body });
+  const mine = async (token) => (await t.request('GET', '/public/doctor-request', { token })).body.request;
+  const listed = async () => (await t.request('GET', '/public/doctors')).body.doctors;
+  const rowOf = async (name) => (await t.request('GET', '/admin/doctors', { token: admin })).body.doctors.find((d) => d.name === name);
+  const waiting = async () => (await t.request('GET', '/admin/consultations/pending', { token: admin })).body.doctorRequests;
+
+  test('needs an account and complete answers', async () => {
+    assert.equal((await t.request('POST', '/public/doctor-request', { body: ANSWERS })).status, 401);
+    assert.equal((await t.request('GET', '/public/doctor-request')).status, 401);
+    const u = await t.registerUser();
+    assert.equal(await mine(u.token), null);
+    for (const wrong of [{ bmdc_number: 'none' }, { doctor_type: 'wizard' }, { available_days: '' }, { available_hours: '20:00-18:00' }, { qualification: '' }, { name: ' ' }, { consultation_fee: '-1' }]) {
+      assert.equal((await ask(u.token, { ...ANSWERS, ...wrong })).status, 400, JSON.stringify(wrong));
+    }
+    assert.equal(await mine(u.token), null, 'a refused request leaves nothing behind');
+    assert.equal((await ask(admin)).status, 409, 'an admin does not ask');
+  });
+
+  test('waits unlisted until the admin says yes, then the account is a doctor', async () => {
+    const u = await t.registerUser();
+    const before = await waiting();
+    assert.equal((await ask(u.token)).status, 201);
+    assert.deepEqual([(await mine(u.token)).status, (await mine(u.token)).bmdc_number, (await mine(u.token)).available_hours], ['pending', 'A-54321', '18:00-20:00']);
+    assert.equal(await waiting(), before + 1);
+    assert.equal((await ask(u.token)).status, 409, 'one request at a time');
+    assert.ok(!(await listed()).some((d) => d.name === 'Dr. Asker'), 'not listed while waiting');
+
+    const row = await rowOf('Dr. Asker');
+    assert.deepEqual([row.approval, row.is_active, row.email], ['pending', 0, u.user.email]);
+    // No other way lists them: not the Show switch, and patients cannot book them.
+    assert.equal((await t.request('PUT', `/admin/doctors/${row.id}`, { token: admin, body: { is_active: true } })).status, 409);
+    const patient = await t.registerUser();
+    assert.equal((await t.request('POST', '/public/consultations', { token: patient.token, body: { doctor_id: row.id, scheduled_at: slotAt(5) } })).status, 404);
+    assert.equal((await t.request('PUT', `/admin/doctors/${row.id}/approval`, { token: u.token, body: { decision: 'approve' } })).status, 403, 'only an admin decides');
+    assert.equal((await t.request('PUT', `/admin/doctors/${row.id}/approval`, { token: admin, body: { decision: 'maybe' } })).status, 400);
+
+    assert.equal((await t.request('PUT', `/admin/doctors/${row.id}/approval`, { token: admin, body: { decision: 'approve' } })).status, 200);
+    assert.equal(await waiting(), before);
+    const shown = (await listed()).find((d) => d.name === 'Dr. Asker');
+    assert.deepEqual([shown.doctor_type, shown.bmdc_number, shown.qualification], ['medicine', 'A-54321', 'MBBS']);
+    assert.equal((await t.request('GET', '/auth/me', { token: u.token })).body.user.role, 'doctor');
+    assert.equal((await mine(u.token)).status, 'approved');
+    assert.equal((await t.request('PUT', `/admin/doctors/${row.id}/approval`, { token: admin, body: { decision: 'reject' } })).status, 409, 'an answered request stays answered');
+    assert.equal((await ask(u.token)).status, 409, 'a doctor does not ask again');
+  });
+
+  test('after a no, the person reads the reason and may ask again', async () => {
+    const u = await t.registerUser();
+    await ask(u.token, { ...ANSWERS, name: 'Dr. Second Try' });
+    const row = await rowOf('Dr. Second Try');
+    assert.equal((await t.request('PUT', `/admin/doctors/${row.id}/approval`, { token: admin, body: { decision: 'reject', note: 'The number does not match the name.' } })).status, 200);
+    assert.deepEqual([(await mine(u.token)).status, (await mine(u.token)).note], ['rejected', 'The number does not match the name.']);
+    assert.equal((await t.request('GET', '/auth/me', { token: u.token })).body.user.role, 'user');
+    assert.ok(!(await listed()).some((d) => d.name === 'Dr. Second Try'));
+
+    assert.equal((await ask(u.token, { ...ANSWERS, name: 'Dr. Second Try', bmdc_number: 'A-11111' })).status, 201);
+    assert.deepEqual([(await mine(u.token)).status, (await mine(u.token)).note, (await mine(u.token)).bmdc_number], ['pending', '', 'A-11111']);
+    assert.equal((await rowOf('Dr. Second Try')).id, row.id, 'the same row, asked again');
+    // Making them a doctor by hand under Users answers the request too.
+    await t.request('PUT', `/admin/users/${u.user.id}/role`, { token: admin, body: { role: 'doctor' } });
+    assert.equal((await mine(u.token)).status, 'approved');
+    assert.ok((await listed()).some((d) => d.name === 'Dr. Second Try'));
+  });
+
+  test('a doctor the admin added counts as accepted and can carry a registration number', async () => {
+    const made = await t.request('POST', '/admin/doctors', { token: admin, body: { name: 'Dr. Added', email: 'added@doc.test', password: 'DoctorPass#1', bmdc_number: 'b-777' } });
+    assert.equal(made.status, 201);
+    assert.equal((await listed()).find((d) => d.id === made.body.id).bmdc_number, 'B-777');
+    assert.equal((await t.request('PUT', `/admin/doctors/${made.body.id}`, { token: admin, body: { bmdc_number: 'nonsense' } })).status, 400);
+    assert.equal((await t.request('PUT', `/admin/doctors/${made.body.id}/approval`, { token: admin, body: { decision: 'approve' } })).status, 409);
+    const login = await t.request('POST', '/auth/login', { body: { email: 'added@doc.test', password: 'DoctorPass#1' } });
+    assert.equal((await mine(login.body.token)).status, 'approved');
+  });
+});
+
 describe('consultation status', () => {
   test('status is validated and meeting links must be https', async () => {
     const created = await t.request('POST', '/admin/doctors', {

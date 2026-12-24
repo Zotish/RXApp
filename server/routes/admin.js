@@ -11,6 +11,7 @@ import { alertDoctor, alertPatient } from '../utils/alerts.js';
 import { translateObject } from '../utils/translator.js';
 import * as v from '../utils/validate.js';
 // Shared with the web app, so the admin panel, the booking screen and the API agree on a doctor's times.
+import { bmdcNumber } from '../../src/features/doctors/application.js';
 import { DOCTOR_TYPE_IDS } from '../../src/features/doctors/doctorTypes.js';
 import { parseDays, parseHours } from '../../src/features/doctors/schedule.js';
 
@@ -319,6 +320,17 @@ function availableHours(value) {
   return `${hours.from}-${hours.to}`;
 }
 
+/** A BMDC registration number as the doctor's page shows it. Left out: not changed. Empty: none. */
+function registrationNumber(value) {
+  if (value === undefined) return undefined;
+  if (isUnset(value)) return null;
+  const number = bmdcNumber(value);
+  if (!number) throw v.badRequest('A BMDC registration number looks like A-12345');
+  return number;
+}
+/** A doctor's own request that no admin has accepted yet: it must not be listed by any other way. */
+const isOpenRequest = (doctor) => doctor?.approval === 'pending' || doctor?.approval === 'rejected';
+
 const doctorProfile = (b) => ({
   specialization: v.optionalString(b.specialization, 'Specialization', { max: 120 }),
   qualification: v.optionalString(b.qualification, 'Qualification', { max: 200 }),
@@ -328,6 +340,7 @@ const doctorProfile = (b) => ({
   available_days: availableDays(b.available_days),
   available_hours: availableHours(b.available_hours),
   doctor_type: doctorKind(b.doctor_type, 'Kind of doctor'),
+  bmdc_number: registrationNumber(b.bmdc_number),
 });
 
 router.post('/doctors', async (req, res) => {
@@ -348,11 +361,12 @@ router.post('/doctors', async (req, res) => {
     [`INSERT INTO users (id, email, password, name, role) VALUES (?, ?, ?, ?, 'doctor')`, userId, email, hashed, name],
     [
       `INSERT INTO doctors (id, user_id, name, specialization, qualification, experience_years, bio,
-         consultation_fee, available_days, available_hours, doctor_type)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         consultation_fee, available_days, available_hours, doctor_type, bmdc_number)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       doctorId, userId, name, profile.specialization ?? null, profile.qualification ?? null,
       profile.experience_years ?? null, profile.bio ?? null, profile.consultation_fee ?? 0,
       profile.available_days ?? null, profile.available_hours ?? null, profile.doctor_type ?? null,
+      profile.bmdc_number ?? null,
     ],
   ]), 'An account with this email already exists');
 
@@ -365,8 +379,9 @@ router.put('/doctors/:id', async (req, res) => {
   const email = b.email === undefined ? undefined : v.email(b.email);
   const fields = { name, ...doctorProfile(b), is_active: v.optionalBoolean(b.is_active, 'Active') };
 
-  const doctor = await db.prepare('SELECT user_id FROM doctors WHERE id = ?').get(req.params.id);
+  const doctor = await db.prepare('SELECT user_id, approval FROM doctors WHERE id = ?').get(req.params.id);
   if (!doctor) throw v.notFound('Doctor not found');
+  if (fields.is_active && isOpenRequest(doctor)) throw v.conflict('Approve this doctor\'s request before showing them in the app');
   // The doctor signs in with this email, so it is kept on their account.
   if (email && doctor.user_id && await findUserIdByEmail(email, doctor.user_id)) {
     throw v.conflict('An account with this email already exists');
@@ -374,6 +389,25 @@ router.put('/doctors/:id', async (req, res) => {
   await updateRow('doctors', req.params.id, fields, { label: 'Doctor' });
   if (doctor.user_id) await updateRow('users', doctor.user_id, { name, email }, { touch: true, label: 'User' });
   res.json({ message: 'Doctor updated' });
+});
+
+// A doctor asked to join (POST /public/doctor-request). Yes: they are listed and their account becomes a doctor's.
+// No: they stay an ordinary user, read the reason in the app and may ask again.
+router.put('/doctors/:id/approval', async (req, res) => {
+  const decision = v.oneOf(req.body?.decision, ['approve', 'reject'], 'Decision');
+  const note = v.optionalString(req.body?.note, 'Reason', { max: 300 }) || null;
+  const doctor = await db.prepare('SELECT id, user_id, approval FROM doctors WHERE id = ?').get(req.params.id);
+  if (!doctor) throw v.notFound('Doctor not found');
+  if (!isOpenRequest(doctor)) throw v.conflict('This doctor has no request waiting for an answer');
+  if (decision === 'approve') {
+    await db.batch([
+      ["UPDATE doctors SET approval = 'approved', approval_note = NULL, is_active = 1 WHERE id = ?", doctor.id],
+      ["UPDATE users SET role = 'doctor', updated_at = datetime('now') WHERE id = ? AND role = 'user'", doctor.user_id],
+    ]);
+  } else {
+    await db.prepare("UPDATE doctors SET approval = 'rejected', approval_note = ?, is_active = 0 WHERE id = ?").run(note, doctor.id);
+  }
+  res.json({ message: decision === 'approve' ? 'Doctor approved' : 'Request rejected' });
 });
 
 // ============= USERS =============
@@ -403,7 +437,12 @@ router.put('/users/:id/role', async (req, res) => {
 
   // A doctor needs a profile to be found and booked; someone who is no longer a doctor leaves the list.
   if (role === 'doctor') {
-    const { changes } = await db.prepare('UPDATE doctors SET is_active = 1 WHERE user_id = ?').run(id);
+    // Making someone a doctor by hand also answers their own request, if they had sent one.
+    const { changes } = await db.prepare(`
+      UPDATE doctors SET is_active = 1, approval_note = NULL,
+        approval = CASE WHEN approval IS NULL THEN NULL ELSE 'approved' END
+      WHERE user_id = ?
+    `).run(id);
     if (!changes) {
       const user = await db.prepare('SELECT name FROM users WHERE id = ?').get(id);
       await db.prepare('INSERT INTO doctors (id, user_id, name) VALUES (?, ?, ?)').run(uuidv4(), id, user.name || 'Doctor');
@@ -448,7 +487,10 @@ router.get('/consultations', async (req, res) => {
 
 // How many bookings wait for an answer. Asked for often, so it stays small.
 router.get('/consultations/pending', async (req, res) => {
-  res.json(await db.prepare("SELECT COUNT(*) AS pending FROM consultations WHERE status = 'pending'").get());
+  res.json(await db.prepare(`
+    SELECT (SELECT COUNT(*) FROM consultations WHERE status = 'pending') AS pending,
+      (SELECT COUNT(*) FROM doctors WHERE approval = 'pending') AS doctorRequests
+  `).get());
 });
 
 router.put('/consultations/:id/status', async (req, res) => {

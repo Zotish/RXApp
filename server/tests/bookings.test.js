@@ -155,9 +155,9 @@ describe('the admin', () => {
     const patient = await t.registerUser();
     const waiting = await book(patient, 'Back pain');
     const later = await book(patient);
-    assert.deepEqual(await pending(), { pending: start + 2 });
+    assert.equal((await pending()).pending, start + 2);
     await setStatus(later, 'confirmed');
-    assert.deepEqual(await pending(), { pending: start + 1 });
+    assert.equal((await pending()).pending, start + 1);
 
     const { consultations } = (await t.request('GET', '/admin/consultations', { token: admin })).body;
     const row = consultations.find((c) => c.id === waiting);

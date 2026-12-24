@@ -46,6 +46,7 @@ export const SCREENS = [
   screen('/saved', 'savedCare', 'near', '/nearby'),
   // Doctors
   screen('/teleconsultation', 'doctors', 'doctors'),
+  screen('/teleconsultation/apply', 'doctorApply', 'doctors', '/teleconsultation'),
   screen('/teleconsultation/:id', 'doctor', 'doctors', '/teleconsultation'),
   screen('/teleconsultation/:id/schedule', 'schedule', 'doctors', '/teleconsultation'),
   screen('/teleconsultation/:id/review', 'review', 'doctors', '/teleconsultation'),
