@@ -98,6 +98,11 @@ Nearby shows places from three sides (`src/features/nearby`):
 3. **The live map search** (Overpass), when it answers: it adds phone numbers and places newer than the list.
    When it does not answer, nothing is said, because the list is already shown.
 
+While Nearby is open the app follows the phone's position as exactly as the phone gives it (GPS when it has it) and
+shows it as a blue dot above the pins, with a faint circle when the phone is unsure by more than 30 m. The first
+position places the list; after that the list is placed again only when the person has moved 150 m. If no position
+comes within ten seconds, or it is refused, central Dhaka stands in and the page says so.
+
 To renew the list, download the GeoJSON zip from <https://data.humdata.org/dataset/hotosm_bgd_health_facilities>,
 unpack it and run
 

@@ -1,13 +1,15 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Circle, CircleMarker, MapContainer, Marker, TileLayer, useMap, useMapEvents } from 'react-leaflet';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Circle, MapContainer, Marker, TileLayer, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { useLang } from '../../i18n/LanguageContext';
-import { groupPins, placeName } from './hospitals.js';
+import { distanceKm, groupPins, placeName } from './hospitals.js';
 import { showArea } from './showArea.js';
 
 const CIRCLE = { color: '#729f86', weight: 1.4, fillColor: '#5e997c', fillOpacity: 0.1 };
-const YOU = { color: '#fff', weight: 2, fillColor: '#175c4b', fillOpacity: 1 };
+// The person's own position: a blue dot above every pin, as on phone maps, so a hospital pin never hides it.
+const HERE = L.divIcon({ className: '', html: '<span class="map-here"></span>', iconSize: [22, 22], iconAnchor: [11, 11] });
+const UNSURE = { stroke: false, fillColor: '#1a73e8', fillOpacity: 0.13 }; // how far off the phone says it may be
 const PIN_GAP = 27; // pixels; closer pins share one
 const CLOSEST_ZOOM = 17; // from here on every place has its own pin
 // Leaflet builds markers from HTML text, so the first-aid icon is written out here.
@@ -64,8 +66,13 @@ function View({ center, radiusKm, zoom, remember }) {
   const map = useMap();
   const [lat, lon] = center;
   const area = `${lat},${lon},${radiusKm}`;
+  const framed = useRef(null); // what the map was last set to show
   useMapEvents({ moveend: () => { if (remember) leftView = { area, center: map.getCenter(), zoom: map.getZoom() }; } });
   useEffect(() => {
+    // The centre moving a little (the phone finding its position more exactly, a short walk) leaves the map where the person has it.
+    const was = framed.current;
+    if (was && was.radiusKm === radiusKm && was.zoom === zoom && distanceKm(was.center, [lat, lon]) < (radiusKm ? radiusKm * 0.2 : 1)) return;
+    framed.current = { center: [lat, lon], radiusKm, zoom };
     if (remember && leftView?.area === area) map.setView(leftView.center, leftView.zoom, { animate: false });
     else showArea(map, { center: [lat, lon], radiusKm, zoom });
   }, [map, lat, lon, radiusKm, zoom, remember, area]);
@@ -98,7 +105,7 @@ function Touches({ onTouched }) {
 
 /** `small`: on a hospital's own page. `full`: behind the list panel, which brings its own buttons (MapWithList). */
 export default function HospitalMap({
-  center, radiusKm = null, zoom = 13, places, you, onPick, small = false, full = false, onReady, onTouched,
+  center, radiusKm = null, zoom = 13, places, you, accuracy = null, onPick, small = false, full = false, onReady, onTouched,
 }) {
   const { t } = useLang();
   return (
@@ -109,7 +116,8 @@ export default function HospitalMap({
         <Pins places={places} onPick={onPick} />
         <View center={center} radiusKm={radiusKm} zoom={zoom} remember={full} />
         {radiusKm && <Circle center={center} radius={radiusKm * 1000} pathOptions={CIRCLE} interactive={false} />}
-        {you && <CircleMarker center={you} radius={6} pathOptions={YOU} interactive={false} />}
+        {you && accuracy > 30 && <Circle center={you} radius={Math.min(accuracy, 2000)} pathOptions={UNSURE} interactive={false} />}
+        {you && <Marker position={you} icon={HERE} interactive={false} keyboard={false} zIndexOffset={5000} title={t('My location')} alt={t('My location')} />}
         {onTouched && <Touches onTouched={onTouched} />}
         {!full && <Zoom />}
       </MapContainer>

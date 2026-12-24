@@ -73,7 +73,7 @@ export function Nearby() {
   const [params, setParams] = useSearchParams();
   const [choosing, setChoosing] = useState(false);
   const [calling, setCalling] = useState(false);
-  const { area, division, radiusKm, ready, listed, location, status, usingDefault, knowsWhere, showDistance } = useHospitals();
+  const { area, division, radiusKm, ready, listed, location, here, accuracy, status, usingDefault, showDistance } = useHospitals();
   const onMap = params.get('view') !== 'list';
   // A new list is drawn a moment after the rest of the page, in pieces, so a slow phone keeps answering meanwhile.
   const fresh = useMemo(() => ({ places: listed, showDistance }), [listed, showDistance]);
@@ -169,7 +169,7 @@ export function Nearby() {
       {ready && onMap && center && (
         <MapWithList
           key={radiusKm ? 'near' : 'division'} center={center} radiusKm={radiusKm} zoom={8}
-          places={listed} you={knowsWhere ? location : null} onPick={open} head={<>{count}{locationOff}</>}
+          places={listed} you={here} accuracy={accuracy} onPick={open} head={<>{count}{locationOff}</>}
         >
           {results}{savedLink}
         </MapWithList>
@@ -188,7 +188,7 @@ export function HospitalDetail() {
   const { t } = useLang();
   const { type, distance, divisionName, nameOf } = usePlaceText();
   const { care, change } = useCare();
-  const { places, division, location, knowsWhere, country } = useHospitals();
+  const { places, division, here, accuracy, knowsWhere, country } = useHospitals();
   const showToast = useToast();
   const [calling, setCalling] = useState(false);
 
@@ -217,7 +217,7 @@ export function HospitalDetail() {
       <Title>{nameOf(place)}</Title>
       <div className="mini">{type(place)}{knowsWhere && place.km !== undefined ? ` · ${distance(place.km)}` : ''}</div>
       <div className="sp24" />
-      <HospitalMap small center={[place.lat, place.lon]} zoom={15} places={[place]} you={knowsWhere ? location : null} />
+      <HospitalMap small center={[place.lat, place.lon]} zoom={15} places={[place]} you={here} accuracy={accuracy} />
       <div className="sp12" />
       {where && <Detail label={t('Location')}>{where}</Detail>}
       <Detail label={t('Phone')}>{numbers[0]?.number || t('Not listed')}</Detail>

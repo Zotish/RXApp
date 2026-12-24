@@ -13,21 +13,29 @@ import {
 } from './hospitals.js';
 
 const DHAKA = [23.8103, 90.4125];
+const FIRST_FIX_MS = 10000; // how long the list waits for the phone's position before central Dhaka stands in
+const MOVED_KM = 0.15; // the list is placed again once the person is this far from where it was placed
+const SAME_LIVE_KM = 1; // within this distance the last answer of the live map search is used again
 const NEARBY_TIMEOUT_MS = 12000;
 const DIVISION_TIMEOUT_MS = 25000;
 const MAX_MATCHES = 80; // for a spoken search such as "hospitals in Mirpur"
 
 let state = {
   area: DEFAULT_AREA, // 'near-1'…'near-5', 'mine' or a division id
-  location: null,
+  location: null, // where the list is placed: distances, the circle, "my division"
   usingDefault: false, // location unknown, so central Dhaka stands in for it
+  here: null, // the phone's latest position, for the dot on the map; it moves without the list being loaded again
+  accuracy: null, // metres, as the phone reports it
   locating: false,
   places: [],
   status: 'idle', // idle | loading | done | failed
   myDivisionId: null,
   country: 'idle', // the country's list: idle | loading | ready | missing
 };
-let holds = null; // what `places` contains: 'nearby', 'mine' or a division id
+let holds = null; // what `places` contains: 'nearby', 'mine', a division id or 'search'
+let liveNear = null; // the last answer of the live map search for "nearby", and where it was asked from
+let watching = null; // the phone's position is followed only while Nearby is open
+let firstFix = null;
 let controller = null;
 const listeners = new Set();
 
@@ -85,7 +93,7 @@ function loadArea() {
   if (picked) {
     load(picked.id, (list) => inDivision(picked, list), (signal) => fetchDivision(picked, signal), DIVISION_TIMEOUT_MS);
   } else if (!location) {
-    locate();
+    follow();
   } else if (area === 'mine') {
     // Which division this is: a guess from the eight main cities until the country's list can say it properly.
     let division = nearestDivision(location);
@@ -105,37 +113,81 @@ function loadArea() {
     }, DIVISION_TIMEOUT_MS, true);
   } else {
     // Everything within 5 km is loaded once; the 1–5 km choices only filter it.
+    // After a short move the last answer of the live map search still holds, so the search is not asked again.
+    const kept = liveNear && distanceKm(liveNear.at, location) < SAME_LIVE_KM ? liveNear.places : null;
+    const askLive = async (signal) => {
+      const found = await fetchNearby(location, signal);
+      liveNear = { at: location, places: found };
+      return found;
+    };
     load('nearby', (list) => [...savedWithin(location, MAX_KM), ...(list ? placesWithin(list, location, MAX_KM) : [])],
-      (signal) => fetchNearby(location, signal), NEARBY_TIMEOUT_MS);
+      kept ? async () => kept : askLive, NEARBY_TIMEOUT_MS);
   }
 }
 
-function locate() {
-  const arrive = (location, usingDefault) => {
-    set({ location, usingDefault, locating: false });
-    // A picked division does not depend on where the person is.
-    if (radiusOf(state.area) !== null || state.area === 'mine') loadArea();
-  };
-  set({ locating: true });
-  if (!navigator.geolocation) { arrive(DHAKA, true); return; }
-  navigator.geolocation.getCurrentPosition(
-    (pos) => arrive([pos.coords.latitude, pos.coords.longitude], false),
-    () => arrive(DHAKA, true),
-    { timeout: 10000 },
-  );
+/** A position is settled on for the list: the phone's, or central Dhaka when the phone gives none. */
+function arrive(location, usingDefault) {
+  set({ location, usingDefault, locating: false });
+  // A picked division does not depend on where the person is.
+  if (radiusOf(state.area) !== null || state.area === 'mine') loadArea();
 }
 
-/** Starts the first search; later visits keep what is already loaded. */
+/** Each position the phone reports moves the dot. The first one places the list, and so does a real move later on. */
+function onPosition({ coords }) {
+  const here = [coords.latitude, coords.longitude];
+  const accuracy = Math.round(coords.accuracy);
+  if (!state.here || distanceKm(state.here, here) > 0.003 || Math.abs(state.accuracy - accuracy) > 10) set({ here, accuracy });
+  const placed = state.location && !state.usingDefault && !state.locating;
+  if (!placed || (holds !== 'search' && distanceKm(state.location, here) > MOVED_KM)) arrive(here, false);
+}
+
+function onNoPosition(error) {
+  // Refused: the phone will not answer. Otherwise it keeps trying, and the timer in follow() decides what is shown meanwhile.
+  if (error.code !== 1) return;
+  unfollow();
+  if (state.here) set({ here: null, accuracy: null }); // no dot for a position that is no longer followed
+  if (!state.location || state.locating) arrive(DHAKA, true);
+}
+
+/**
+ * Follows the phone's position, as exactly as the phone can give it (GPS when it has it).
+ * `again`: the person asked for their position anew.
+ */
+function follow(again = false) {
+  if (!navigator.geolocation) {
+    if (!state.location || again) arrive(DHAKA, true);
+    return;
+  }
+  if (watching === null) {
+    watching = navigator.geolocation.watchPosition(onPosition, onNoPosition, { enableHighAccuracy: true, maximumAge: 15000, timeout: 30000 });
+  }
+  if (again && state.here) { // already followed: the latest position is the answer
+    arrive(state.here, false);
+  } else if (!state.location || again || state.locating) {
+    set({ locating: true });
+    clearTimeout(firstFix);
+    // No answer in ten seconds: central Dhaka stands in. An answer that comes later still takes over.
+    firstFix = setTimeout(() => { if (state.locating) arrive(state.here || DHAKA, !state.here); }, FIRST_FIX_MS);
+  }
+}
+function unfollow() {
+  if (watching !== null) navigator.geolocation.clearWatch(watching);
+  watching = null;
+  clearTimeout(firstFix);
+}
+
+/** Called when Nearby opens. Returns what to call when it closes, so the phone's position is not followed for nothing. */
 export function startHospitals() {
   wantCountry().catch(() => {}); // fetched while the phone is still finding where it is
-  if (!state.location && !state.locating) locate();
+  follow();
+  return unfollow;
 }
 export function chooseArea(area) {
   const sameList = radiusOf(area) !== null && holds === 'nearby';
   set({ area });
   if (!sameList) loadArea();
 }
-export function retryLocation() { locate(); }
+export function retryLocation() { follow(true); }
 export function retryHospitals() { loadArea(); }
 
 /** Voice: "hospitals in Mirpur". Returns false when no place Veda knows has those words. */
