@@ -169,6 +169,7 @@ router.delete('/account', authenticate, async (req, res) => {
     ['DELETE FROM consultations WHERE user_id = ?', req.user.id],
     ['UPDATE analytics SET user_id = NULL WHERE user_id = ?', req.user.id],
     ['UPDATE doctors SET user_id = NULL, is_active = 0 WHERE user_id = ?', req.user.id],
+    ['DELETE FROM alert_devices WHERE user_id = ?', req.user.id],
     ['DELETE FROM users WHERE id = ?', req.user.id],
   ]);
   res.json({ message: 'Account deleted' });

@@ -7,6 +7,7 @@ import bcrypt from 'bcryptjs';
 import db, { findUserIdByEmail, parseJson } from '../db.js';
 import { authenticate, requireAdmin } from '../middleware/auth.js';
 import { noStore } from '../middleware/security.js';
+import { alertDoctor } from '../utils/alerts.js';
 import { translateObject } from '../utils/translator.js';
 import * as v from '../utils/validate.js';
 
@@ -367,9 +368,14 @@ router.get('/consultations', async (req, res) => {
     FROM consultations c
     LEFT JOIN users u ON c.user_id = u.id
     LEFT JOIN doctors d ON c.doctor_id = d.id
-    ORDER BY c.scheduled_at DESC
+    ORDER BY c.status = 'pending' DESC, c.scheduled_at DESC
   `).all();
   res.json({ consultations });
+});
+
+// How many bookings wait for an answer. Asked for often, so it stays small.
+router.get('/consultations/pending', async (req, res) => {
+  res.json(await db.prepare("SELECT COUNT(*) AS pending FROM consultations WHERE status = 'pending'").get());
 });
 
 router.put('/consultations/:id/status', async (req, res) => {
@@ -380,7 +386,11 @@ router.put('/consultations/:id/status', async (req, res) => {
     meetingLink = v.optionalString(b.meeting_link, 'Meeting link', { max: 500 });
     if (!/^https:\/\//i.test(meetingLink)) throw v.badRequest('Meeting link must start with https://');
   }
+  const before = await db.prepare('SELECT status, doctor_id FROM consultations WHERE id = ?').get(req.params.id);
   await updateRow('consultations', req.params.id, { status, meeting_link: meetingLink }, { touch: true, label: 'Consultation' });
+  // The doctor hears about a visit that is now on, or no longer on.
+  const calledOff = status === 'cancelled' && before.status === 'confirmed';
+  if (before.status !== status && (status === 'confirmed' || calledOff)) await alertDoctor(before.doctor_id);
   res.json({ message: 'Consultation updated' });
 });
 

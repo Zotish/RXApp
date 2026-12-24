@@ -368,6 +368,29 @@ body:has(.stage) { overflow: hidden; }
 .map-pin svg { width: 14px; height: 14px; transform: rotate(45deg); }
 .map-pin b { font: 700 11px/1 var(--font-body); transform: rotate(45deg); }
 
+/* Nearby's map view: the map fills the screen and the list panel slides over it (MapWithList.jsx).
+   .mapstage scrolls and stops at three places: resting (--peek), half and full. The map takes no room and stays put. */
+.mapview { position: absolute; inset: 0; padding-top: 10px; display: flex; flex-direction: column; }
+.mapview > .inlinebar { flex: none; padding: 0 18px 6px; }
+.mapstage { --full: 100%; --peek: 120px; position: relative; flex: 1; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; scroll-snap-type: y mandatory; scrollbar-width: none; }
+.mapstage::-webkit-scrollbar { display: none; }
+.map.full { position: sticky; top: 0; z-index: 0; height: var(--full); margin: 0 0 calc(var(--full) * -1); border-radius: 0; }
+.mapgap { position: relative; z-index: 1; height: calc(100% - var(--peek)); pointer-events: none; }
+.maphalf { position: absolute; top: calc(50% - var(--peek) / 2); width: 1px; height: 1px; }
+.mapsheet { position: relative; z-index: 1; min-height: 100%; padding: 0 18px 8px; border-radius: 18px 18px 0 0; background: #fff; box-shadow: 0 -2px 16px #163d2629; }
+.mapgap, .maphalf, .mapsheet { scroll-snap-align: start; scroll-snap-stop: always; }
+.mapsheet-head { position: sticky; top: 0; z-index: 1; margin: 0 -18px; padding: 0 18px 2px; border-radius: inherit; background: #fff; }
+.mapsheet-head::after { content: ''; position: absolute; inset: 100% 0 auto; height: 10px; background: linear-gradient(#fff, #fff0); pointer-events: none; }
+.phone .mapsheet-handle { width: 100%; height: 24px; display: grid; place-items: center; }
+.mapsheet-handle::before { content: ''; width: 38px; height: 4px; border-radius: 4px; background: #c6d1c9; }
+.mapsheet-head .label { margin: 0 0 4px; font-size: 13px; }
+.mapsheet-head .label > span { color: var(--ink); font-size: 14px; font-weight: 650; }
+.mapsheet-head .mutedline { margin: 0 0 6px; }
+.mapbuttons { position: absolute; right: 12px; bottom: 14px; display: flex; flex-direction: column; gap: 10px; pointer-events: auto; }
+.mapbuttons > * { border-radius: 12px; background: #fff; box-shadow: 0 1px 7px #163d2638; }
+.phone .mapbuttons button { width: 42px; height: 42px; display: grid; place-items: center; color: var(--deep); }
+.phone .mapbuttons > button { border-radius: 50%; color: var(--green); }
+
 /* ---------- body areas ---------- */
 .body-layout { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 6px; }
 .body-layout > svg { width: 100%; height: 210px; }
@@ -444,7 +467,7 @@ body:has(.stage) { overflow: hidden; }
 
 /* ---------- small phones ---------- */
 @media (max-width: 360px) {
-  .phone-header, .screen { padding-inline: 15px; }
+  .phone-header, .screen, .mapview > .inlinebar { padding-inline: 15px; }
   .phone .navbtn { font-size: 10px; }
   .plain-status { font-size: 11px; }
   .phone .follow-row { gap: 6px; }

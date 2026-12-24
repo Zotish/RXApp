@@ -56,11 +56,25 @@ Where data lives:
 - **Sample data** (sample patients, follow-ups and doctors) appears in development and when `VITE_SAMPLE_DATA=true`.
   A production build starts empty.
 
+## Bookings
+
+1. A signed-in person books a doctor. It appears as *Pending* under **Admin → Consultations**, with their note and the
+   video link.
+2. The admin changes it to *Confirmed*. The person and the doctor now both see **Join video visit** under
+   **Profile → Appointments**. The doctor signs in with the email and password typed in **Add Doctor**.
+3. Calls run on meet.jit.si, which starts a call only when someone signs in there: the doctor taps **Log-in** on the call
+   page and uses Google. The patient needs no account.
+
+**Booking alerts** tell admins about a new booking, and doctors about a confirmed or cancelled visit, even while Veda is
+closed. Each person switches them on once per phone or computer: admins in **Consultations**, doctors in
+**Appointments**. On an iPhone, Veda must be on the Home Screen first. The message itself is empty and the device shows
+its own text, so no patient details pass through Google or Apple (`server/utils/alerts.js`, `public/booking-alerts.js`).
+
 ## Environment variables
 
 | Variable | Required | Notes |
 | --- | --- | --- |
-| `JWT_SECRET` | **Yes in production** | Random string, 32+ characters. The API refuses to start in production without it. |
+| `JWT_SECRET` | **Yes in production** | Random string, 32+ characters. The API refuses to start in production without it. Also signs booking alerts. |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | **Yes in production** | Admin account created on first start (no default admin in production). |
 | `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` | **Yes on Vercel** | The online database. Vercel adds both when you connect Turso to the project. Leave them empty on your computer. |
 | `DATABASE_PATH` | No | Where the SQLite file lives when Turso is not used. Default `server/veda.db`. |

@@ -57,6 +57,7 @@ const config = {
   isProduction,
   isServerless,
   port: Number(env.PORT) || 3001,
+  siteUrl: `https://${env.VERCEL_PROJECT_PRODUCTION_URL || 'localhost'}`,
   jwtSecret: resolveJwtSecret(),
   jwtExpiresIn: env.JWT_EXPIRES_IN || '7d',
   database: resolveDatabase(),

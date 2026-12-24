@@ -4,8 +4,9 @@
 import { Router } from 'express';
 import { v4 as uuidv4 } from 'uuid';
 import db, { parseJson } from '../db.js';
-import { authenticate, optionalAuthenticate } from '../middleware/auth.js';
+import { authenticate, isDoctor, optionalAuthenticate, requireDoctor } from '../middleware/auth.js';
 import { noStore, rateLimit } from '../middleware/security.js';
+import { addDevice, alertAdmins, alertDoctor, alertKey } from '../utils/alerts.js';
 import * as v from '../utils/validate.js';
 // Shared with the web app: antibiotics are listed without doses (prescription only).
 import { redactAntibioticDoses } from '../../src/features/conditions/prescriptionOnly.js';
@@ -165,34 +166,52 @@ router.post('/consultations', authenticate, bookingLimiter, async (req, res) => 
 
   await db.prepare('INSERT INTO analytics (event_type, event_data, user_id) VALUES (?, ?, ?)')
     .run('consultation_booked', JSON.stringify({ doctor_id: doctorId }), req.user.id);
+  await alertAdmins();
 
   // The video link is only shared once the clinic confirms (see /consultations/my).
   res.status(201).json({ message: 'Consultation requested', id });
 });
 
-// GET /api/public/consultations/my
+// GET /api/public/consultations/my — the person's own bookings and, for a doctor, the ones patients made with them
 router.get('/consultations/my', authenticate, noStore, async (req, res) => {
-  const consultations = await db.prepare(`
-    SELECT c.id, c.doctor_id, c.status, c.scheduled_at, c.duration_minutes, c.notes, c.prescription,
+  const me = req.user.id;
+  const rows = await db.prepare(`
+    SELECT c.id, c.user_id, c.doctor_id, c.status, c.scheduled_at, c.duration_minutes, c.notes, c.prescription,
       CASE WHEN c.status IN ('confirmed', 'in_progress') THEN c.meeting_link END AS meeting_link,
-      c.created_at, c.updated_at, d.name AS doctor_name, d.specialization
+      c.created_at, c.updated_at, d.name AS doctor_name, d.specialization, p.name AS patient_name
     FROM consultations c
     LEFT JOIN doctors d ON c.doctor_id = d.id
-    WHERE c.user_id = ?
+    LEFT JOIN users p ON c.user_id = p.id
+    WHERE c.user_id = ? OR c.doctor_id IN (SELECT id FROM doctors WHERE user_id = ?)
     ORDER BY c.scheduled_at DESC
-  `).all(req.user.id);
+  `).all(me, isDoctor(req.user) ? me : null);
+  const consultations = rows.map(({ user_id: bookedBy, patient_name: patient, ...c }) => (
+    bookedBy === me ? { ...c, as_doctor: false } : { ...c, as_doctor: true, patient_name: patient }
+  ));
   res.json({ consultations });
 });
 
 // PUT /api/public/consultations/:id/cancel
 router.put('/consultations/:id/cancel', authenticate, async (req, res) => {
-  const row = await db.prepare('SELECT status FROM consultations WHERE id = ? AND user_id = ?').get(req.params.id, req.user.id);
+  const row = await db.prepare('SELECT status, doctor_id FROM consultations WHERE id = ? AND user_id = ?').get(req.params.id, req.user.id);
   if (!row) throw v.notFound('Consultation not found');
   if (!['pending', 'confirmed'].includes(row.status)) {
     throw v.badRequest('Only upcoming consultations can be cancelled');
   }
   await db.prepare(`UPDATE consultations SET status = 'cancelled', updated_at = datetime('now') WHERE id = ?`).run(req.params.id);
+  if (row.status === 'confirmed') await alertDoctor(row.doctor_id);
   res.json({ message: 'Consultation cancelled' });
+});
+
+// GET /api/public/alerts — what a browser needs to receive booking alerts
+router.get('/alerts', authenticate, requireDoctor, noStore, (req, res) => {
+  res.json({ key: alertKey() });
+});
+
+// POST /api/public/alerts — send booking alerts to this device from now on
+router.post('/alerts', authenticate, requireDoctor, writeLimiter, async (req, res) => {
+  await addDevice(req.user.id, v.requiredString(req.body?.endpoint, 'Device address', { max: 1000 }));
+  res.status(201).json({ message: 'Alerts are on for this device' });
 });
 
 // GET /api/public/history — the signed-in user's symptom checks

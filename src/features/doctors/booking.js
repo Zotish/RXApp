@@ -36,3 +36,6 @@ export function sortAppointments(list, now = new Date()) {
   const past = list.filter((a) => !isUpcoming(a, now)).sort((a, b) => at(b) - at(a));
   return [...next, ...past];
 }
+
+/** On a phone the call page would first ask to install its own app; this setting opens the call straight away. */
+export const joinLink = (link) => (link?.startsWith('https://meet.jit.si/') && !link.includes('#') ? `${link}#config.deeplinking.disabled=true` : link || '');

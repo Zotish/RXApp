@@ -20,6 +20,8 @@ const SHAPES = {
   settings: <><circle cx="12" cy="12" r="3" /><path d="m10 3-.7 2.5-2 .9L5 5l-2 3 2 2v3l-2 2 2 3 2.3-1.4 2 .9L10 21h4l.7-3.5 2-.9L19 18l2-3-2-2v-3l2-2-2-3-2.3 1.4-2-.9L14 3z" /></>,
   info: <><circle cx="12" cy="12" r="9" /><path d="M12 11v6m0-10h.01" /></>,
   plus: <path d="M12 5v14M5 12h14" />,
+  minus: <path d="M5 12h14" />,
+  locate: <><circle cx="12" cy="12" r="6.5" /><circle cx="12" cy="12" r="2" fill="currentColor" /><path d="M12 2.5v3m0 13v3M2.5 12h3m13 0h3" /></>,
   bookmark: <path d="M6 3h12v18l-6-4-6 4z" />,
   video: <><rect x="3" y="6" width="13" height="12" rx="2" /><path d="m16 10 5-3v10l-5-3" /></>,
   directions: <path d="m3 11 18-8-8 18-2-8z" />,

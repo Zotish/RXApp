@@ -105,6 +105,7 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2,ico}'],
         cleanupOutdatedCaches: true,
+        importScripts: ['/booking-alerts.js'],
         // Opening an API address in the browser shows the API's answer, not the app.
         navigateFallbackDenylist: [/^\/api\//],
         runtimeCaching: [

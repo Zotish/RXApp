@@ -9,6 +9,7 @@ import VoiceAssistant from './components/VoiceAssistant/VoiceAssistant';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { VoiceProvider } from './context/VoiceContext';
 import CheckSync from './features/conditions/CheckSync';
+import BookingAlertsSync from './features/doctors/BookingAlertsSync';
 import { LanguageProvider, useLang } from './i18n/LanguageContext';
 import Home from './pages/Home/Home';
 import { Loading } from './ui/kit';
@@ -193,6 +194,7 @@ export default function App() {
               <LanguageSync />
               <AlertRunner />
               <CheckSync />
+              <BookingAlertsSync />
               <a className="skip-link" href="#main-content">{language === 'bn' ? 'মূল অংশে যান' : 'Skip to content'}</a>
               <Routes>
                 <Route path="/admin" element={<Suspense fallback={null}><AdminPanel /></Suspense>} />

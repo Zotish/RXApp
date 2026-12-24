@@ -1,7 +1,10 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, Stethoscope, Pill, UserCog, Activity, ShieldPlus, Users, Calendar, Plus, X, Edit, Trash2, FileText } from 'lucide-react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { LayoutDashboard, Stethoscope, Pill, UserCog, Activity, ShieldPlus, Users, Calendar, Plus, X, Edit, Trash2, FileText, Video, Copy, Check } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { joinLink } from '../../features/doctors/booking.js';
+import { useBookingAlerts } from '../../features/doctors/useBookingAlerts.js';
+import usePendingBookings from '../../features/doctors/usePendingBookings.js';
 import { adminAPI } from '../../services/api';
 import { formatDate, formatDateTime } from '../../utils/format';
 import './Admin.css';
@@ -18,10 +21,45 @@ const SECTIONS = [
   { id: 'analytics', label: 'Analytics', icon: <FileText size={18}/> },
 ];
 
+/** A notice on this phone or computer for each new booking, even while Veda is closed. */
+function AlertSwitch({ onProblem }) {
+  const { supported, on, busy, change } = useBookingAlerts();
+  const onChange = async (e) => {
+    const problem = await change(e.target.checked);
+    onProblem(problem === 'blocked' ? 'Notifications are blocked. Allow them for this site in your browser settings, then try again.'
+      : problem ? 'Alerts could not be changed. Please try again.' : '');
+  };
+  return (
+    <label className="admin-alerts">
+      <input type="checkbox" checked={on} disabled={busy || !supported} onChange={onChange} />
+      {!supported ? 'This browser cannot show booking alerts' : busy ? 'Please wait…' : 'Alert me about new bookings'}
+    </label>
+  );
+}
+
+/** The video link: to open, or to send to someone. */
+function VideoLink({ link }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(link);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch { window.prompt('Copy this link:', link); }
+  };
+  return (
+    <div className="admin-actions admin-video">
+      <a className="admin-btn-sm" href={link} target="_blank" rel="noopener noreferrer"><Video size={13}/>Open video</a>
+      <button className="admin-btn-sm" onClick={copy}>{copied ? <Check size={13}/> : <Copy size={13}/>}{copied ? 'Copied' : 'Copy link'}</button>
+    </div>
+  );
+}
+
 export default function AdminPanel() {
   const { user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
-  const [section, setSection] = useState('dashboard');
+  const [params] = useSearchParams();
+  const [section, setSection] = useState(() => SECTIONS.find(s => s.id === params.get('section'))?.id || 'dashboard');
   const [stats, setStats] = useState(null);
   const [data, setData] = useState([]);
   const [modal, setModal] = useState(null);
@@ -29,6 +67,8 @@ export default function AdminPanel() {
   const [error, setError] = useState('');
   const [pageError, setPageError] = useState('');
   const [saving, setSaving] = useState(false);
+  const { count: waiting, refresh: countWaiting } = usePendingBookings();
+  const newBookings = section === 'consultations' ? waiting : 0;
 
   const loadSection = useCallback(async () => {
     setPageError('');
@@ -60,7 +100,7 @@ export default function AdminPanel() {
     if (!user || user.role !== 'admin') { navigate('/login'); return; }
     const timer = setTimeout(() => loadSection(), 0);
     return () => clearTimeout(timer);
-  }, [user, authLoading, navigate, loadSection]);
+  }, [user, authLoading, navigate, loadSection, newBookings]); // a new booking also refreshes the open list
 
   const handleSave = async () => {
     setSaving(true);
@@ -146,6 +186,7 @@ export default function AdminPanel() {
         {SECTIONS.map(s => (
           <button key={s.id} className={`admin-nav-item ${section===s.id?'active':''}`} onClick={()=>{setSection(s.id);setData([]);}} id={`admin-nav-${s.id}`}>
             {s.icon} {s.label}
+            {s.id === 'consultations' && waiting > 0 && <span className="admin-count" aria-label={`${waiting} waiting`}>{waiting}</span>}
           </button>
         ))}
       </aside>
@@ -257,15 +298,16 @@ export default function AdminPanel() {
         {/* CONSULTATIONS */}
         {section === 'consultations' && (
           <>
-            <div className="admin-page-header"><h1 className="admin-page-title">Consultations</h1></div>
+            <div className="admin-page-header"><h1 className="admin-page-title">Consultations</h1><AlertSwitch onProblem={setPageError}/></div>
             {data.length === 0 ? <div className="empty-state"><p>No consultations yet.</p></div> :
             <div className="admin-table-wrapper"><table className="admin-table"><thead><tr><th>Patient</th><th>Doctor</th><th>Date</th><th>Status</th><th>Actions</th></tr></thead>
             <tbody>{data.map(c=>(
-              <tr key={c.id}><td>{c.user_name||c.user_email}</td><td>{c.doctor_name}</td><td>{formatDateTime(c.scheduled_at)}</td>
+              <tr key={c.id}><td>{c.user_name||c.user_email}{c.notes && <p className="admin-note">{c.notes}</p>}</td><td>{c.doctor_name}</td><td>{formatDateTime(c.scheduled_at)}</td>
               <td><span className={`status-pill status-${c.status}`}>{c.status.replace('_',' ')}</span></td>
-              <td><select className="admin-inline-select" value={c.status} aria-label="Change status" onChange={e=>adminAPI.updateConsultationStatus(c.id,e.target.value).then(loadSection).catch(err=>setPageError(err.message))}>
+              <td><select className="admin-inline-select" value={c.status} aria-label="Change status" onChange={e=>adminAPI.updateConsultationStatus(c.id,e.target.value).then(()=>{loadSection();countWaiting();}).catch(err=>setPageError(err.message))}>
                 <option value="pending">Pending</option><option value="confirmed">Confirmed</option><option value="in_progress">In progress</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option>
-              </select></td></tr>
+              </select>
+              {c.meeting_link && ['pending','confirmed','in_progress'].includes(c.status) && <VideoLink link={joinLink(c.meeting_link)}/>}</td></tr>
             ))}</tbody></table></div>}
           </>
         )}

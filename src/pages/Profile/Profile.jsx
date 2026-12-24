@@ -2,6 +2,7 @@
 import { useRef, useState } from 'react';
 import { Navigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import usePendingBookings from '../../features/doctors/usePendingBookings.js';
 import { useLang } from '../../i18n/LanguageContext';
 import { authAPI } from '../../services/api';
 import { squarePhoto } from '../../utils/photo.js';
@@ -13,6 +14,8 @@ import useGoBack from '../../ui/useGoBack.js';
 export function Profile() {
   const { t } = useLang();
   const { user } = useAuth();
+  const { count: waiting } = usePendingBookings();
+  const waitingText = waiting === 1 ? t('1 new booking') : t('{n} new bookings', { n: waiting });
   return (
     <>
       <h1 className="sr-only">{t('Profile')}</h1>
@@ -30,7 +33,9 @@ export function Profile() {
         <Row lead="settings" label={t('Privacy & settings')} to="/settings" />
         <Row lead="doctor" label={t('Chamber workspace')} to="/chamber" />
         <Row lead="info" label={t('About Veda')} to="/about" />
-        {user?.role === 'admin' && <Row lead="shield" label={t('Admin')} to="/admin" />}
+        {user?.role === 'admin' && (
+          <Row lead="shield" label={t('Admin')} sub={waiting ? waitingText : ''} to={waiting ? '/admin?section=consultations' : '/admin'} />
+        )}
       </div>
     </>
   );

@@ -4,6 +4,7 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { useLang } from '../../i18n/LanguageContext';
 import { groupPins } from './hospitals.js';
+import { showArea } from './showArea.js';
 
 const CIRCLE = { color: '#729f86', weight: 1.4, fillColor: '#5e997c', fillOpacity: 0.1 };
 const YOU = { color: '#fff', weight: 2, fillColor: '#175c4b', fillOpacity: 1 };
@@ -50,14 +51,23 @@ function Pins({ places, onPick }) {
   });
 }
 
-/** Shows the whole search circle, or centres on a place. */
-function View({ center, radiusKm, zoom }) {
+let leftView = null; // the big map's last position, for coming back from a hospital's page
+
+function View({ center, radiusKm, zoom, remember }) {
   const map = useMap();
   const [lat, lon] = center;
+  const area = `${lat},${lon},${radiusKm}`;
+  useMapEvents({ moveend: () => { if (remember) leftView = { area, center: map.getCenter(), zoom: map.getZoom() }; } });
   useEffect(() => {
-    if (radiusKm) map.fitBounds(L.latLng(lat, lon).toBounds(radiusKm * 2000), { padding: [6, 6], animate: false });
-    else map.setView([lat, lon], zoom, { animate: false });
-  }, [map, lat, lon, radiusKm, zoom]);
+    if (remember && leftView?.area === area) map.setView(leftView.center, leftView.zoom, { animate: false });
+    else showArea(map, { center: [lat, lon], radiusKm, zoom });
+  }, [map, lat, lon, radiusKm, zoom, remember, area]);
+  // The space for the map changes when the voice bar opens or the phone is turned.
+  useEffect(() => {
+    const watcher = new ResizeObserver(() => map.invalidateSize({ pan: false }));
+    watcher.observe(map.getContainer());
+    return () => watcher.disconnect();
+  }, [map]);
   return null;
 }
 
@@ -74,18 +84,27 @@ function Zoom() {
   );
 }
 
-export default function HospitalMap({ center, radiusKm = null, zoom = 13, places, you, onPick, small = false }) {
+function Touches({ onTouched }) {
+  useMapEvents({ click: onTouched, dragstart: onTouched });
+  return null;
+}
+
+/** `small`: on a hospital's own page. `full`: behind the list panel, which brings its own buttons (MapWithList). */
+export default function HospitalMap({
+  center, radiusKm = null, zoom = 13, places, you, onPick, small = false, full = false, onReady, onTouched,
+}) {
   const { t } = useLang();
   return (
-    <div className={`map${small ? ' small' : ''}`} role="region" aria-label={t('Hospital map')}>
-      <MapContainer center={center} zoom={zoom} zoomControl={false} attributionControl={false} scrollWheelZoom={false}>
+    <div className={`map${small ? ' small' : ''}${full ? ' full' : ''}`} role="region" aria-label={t('Hospital map')}>
+      <MapContainer ref={onReady} center={center} zoom={zoom} zoomControl={false} attributionControl={false} scrollWheelZoom={full}>
         <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
         {/* Before View: it must already be listening when View sets the first zoom. */}
         <Pins places={places} onPick={onPick} />
-        <View center={center} radiusKm={radiusKm} zoom={zoom} />
+        <View center={center} radiusKm={radiusKm} zoom={zoom} remember={full} />
         {radiusKm && <Circle center={center} radius={radiusKm * 1000} pathOptions={CIRCLE} interactive={false} />}
         {you && <CircleMarker center={you} radius={6} pathOptions={YOU} interactive={false} />}
-        <Zoom />
+        {onTouched && <Touches onTouched={onTouched} />}
+        {!full && <Zoom />}
       </MapContainer>
       <a className="maplabel" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a>
     </div>

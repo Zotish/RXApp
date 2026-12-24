@@ -5,6 +5,7 @@ import { useCare } from '../../care/CareContext';
 import { toggleFacility } from '../../care/careStore.js';
 import { DIVISIONS } from '../../data/divisions.js';
 import HospitalMap from '../../features/nearby/HospitalMap';
+import MapWithList from '../../features/nearby/MapWithList';
 import {
   RADII_KM, directionsUrl, phoneNumbers, savedById, telHref,
 } from '../../features/nearby/hospitals.js';
@@ -57,15 +58,15 @@ export function Nearby() {
   const [choosing, setChoosing] = useState(false);
   const [calling, setCalling] = useState(false);
   const { area, division, radiusKm, ready, listed, location, status, usingDefault, knowsWhere, showDistance } = useHospitals();
-  const onMap = params.get('view') === 'map';
+  const onMap = params.get('view') !== 'list';
 
   useEffect(startHospitals, []);
 
   const open = useCallback((place) => navigate(`/nearby/${encodeURIComponent(place.id)}`, { state: { place } }), [navigate]);
-  const show = (view) => setParams(view === 'map' ? { view } : {}, { replace: true });
+  const show = useCallback((view) => setParams(view === 'list' ? { view } : {}, { replace: true }), [setParams]);
   const pick = (next) => { setChoosing(false); chooseArea(next); };
 
-  // Voice: "hospitals in Mirpur", "my location", "call", "map", "999".
+  // Voice: "hospitals in Mirpur", "my location", "call", "map", "list", "999".
   useEffect(() => {
     const onPlace = (e) => {
       const said = (e.detail?.location || '').toLowerCase();
@@ -79,7 +80,8 @@ export function Nearby() {
       const has = (...words) => words.some((w) => said.includes(w));
       if (has('999', '৯৯৯', 'অ্যাম্বুলেন্স', 'ambulance', 'জরুরি', 'emergency')) setCalling(true);
       else if (has('কল', 'call', 'ফোন', 'ডিরেকশন', 'direction') && listed[0]) open(listed[0]);
-      else if (has('ম্যাপ', 'map')) setParams({ view: 'map' }, { replace: true });
+      else if (has('ম্যাপ', 'মানচিত্র', 'map')) show('map');
+      else if (has('তালিকা', 'লিস্ট', 'list')) show('list');
     };
     window.addEventListener('voice-hospital-location', onPlace);
     window.addEventListener('voice-show-all-hospitals', onAll);
@@ -89,7 +91,7 @@ export function Nearby() {
       window.removeEventListener('voice-show-all-hospitals', onAll);
       window.removeEventListener('voice-page-command', onCommand);
     };
-  }, [listed, open, setParams]);
+  }, [listed, open, show]);
 
   const picked = DIVISIONS.some((d) => d.id === area);
   const areaLabel = radiusKm
@@ -99,59 +101,68 @@ export function Nearby() {
       : divisionName(division);
   const center = radiusKm || !division ? location : division.center;
 
-  return (
-    <>
-      <h1 className="sr-only">{t('Nearby hospitals')}</h1>
-      <div className="inlinebar">
-        <button type="button" className="quietselect" aria-haspopup="dialog" onClick={() => setChoosing(true)}>
-          <Icon name="pin" size={17} />{areaLabel}<Icon name="down" size={15} />
-        </button>
-        <div className="segment" role="group" aria-label={t('Hospital view')}>
-          <button type="button" className={onMap ? undefined : 'active'} aria-pressed={!onMap} onClick={() => show('list')}>{t('List')}</button>
-          <button type="button" className={onMap ? 'active' : undefined} aria-pressed={onMap} onClick={() => show('map')}>{t('Map')}</button>
-        </div>
+  const topRow = (
+    <div className="inlinebar">
+      <button type="button" className="quietselect" aria-haspopup="dialog" onClick={() => setChoosing(true)}>
+        <Icon name="pin" size={17} />{areaLabel}<Icon name="down" size={15} />
+      </button>
+      <div className="segment" role="group" aria-label={t('Hospital view')}>
+        <button type="button" className={onMap ? undefined : 'active'} aria-pressed={!onMap} onClick={() => show('list')}>{t('List')}</button>
+        <button type="button" className={onMap ? 'active' : undefined} aria-pressed={onMap} onClick={() => show('map')}>{t('Map')}</button>
       </div>
-
-      {!ready && <Loading>{t('Finding your location…')}</Loading>}
-      {ready && onMap && center && (
-        <HospitalMap
-          key={radiusKm ? 'near' : 'division'} center={center} radiusKm={radiusKm} zoom={8}
-          places={listed} you={knowsWhere ? location : null} onPick={open}
-        />
+    </div>
+  );
+  const locationOff = !picked && usingDefault && (
+    <p className="mutedline">
+      {t('Location is off, so central Dhaka is shown.')}{' '}
+      <button type="button" className="inline-link" onClick={retryLocation}>{t('Try again')}</button>
+    </p>
+  );
+  const count = listed.length > 0 && (
+    <span className="label" role="status">
+      <span>{listed.length === 1 ? t('1 place') : t('{n} places', { n: listed.length })}</span>
+      {status === 'loading' && ` · ${t('Updating…')}`}
+      {status === 'failed' && ` · ${t('Live update failed')}`}
+    </span>
+  );
+  const results = (
+    <>
+      {listed.length > 0 && (
+        <div className="list flush">
+          {listed.map((h) => (
+            <Row key={h.id} bold label={h.name} sub={showDistance ? `${type(h)} · ${distance(h.km)}` : type(h)} onClick={() => open(h)} />
+          ))}
+        </div>
       )}
-      {ready && !picked && usingDefault && (
-        <p className="mutedline">
-          {t('Location is off, so central Dhaka is shown.')}{' '}
-          <button type="button" className="inline-link" onClick={retryLocation}>{t('Try again')}</button>
-        </p>
+      {!listed.length && status === 'loading' && <Loading>{t('Finding hospitals…')}</Loading>}
+      {!listed.length && status === 'failed' && (
+        <div><Empty>{t('Could not load hospitals')}</Empty><Button variant="secondary" icon="refresh" onClick={retryHospitals}>{t('Try again')}</Button></div>
       )}
-
-      {ready && listed.length > 0 && (
-        <>
-          <span className="label" role="status">
-            {listed.length === 1 ? t('1 place') : t('{n} places', { n: listed.length })}
-            {status === 'loading' && ` · ${t('Updating…')}`}
-            {status === 'failed' && ` · ${t('Live update failed')}`}
-          </span>
-          <div className="list flush">
-            {listed.map((h) => (
-              <Row key={h.id} bold label={h.name} sub={showDistance ? `${type(h)} · ${distance(h.km)}` : type(h)} onClick={() => open(h)} />
-            ))}
-          </div>
-        </>
-      )}
-      {ready && !listed.length && status === 'loading' && <Loading>{t('Finding hospitals…')}</Loading>}
-      {ready && !listed.length && status === 'failed' && (
-        <><Empty>{t('Could not load hospitals')}</Empty><Button variant="secondary" icon="refresh" onClick={retryHospitals}>{t('Try again')}</Button></>
-      )}
-      {ready && !listed.length && ['done', 'idle'].includes(status) && (
+      {!listed.length && ['done', 'idle'].includes(status) && (
         <Empty>{radiusKm ? t('No hospitals within {n} km', { n: num(radiusKm) }) : t('No hospitals found in this division')}</Empty>
       )}
-      <Button variant="plainlink" icon="bookmark" to="/saved">{t('Saved care')}</Button>
+    </>
+  );
+  const savedLink = <Button variant="plainlink" icon="bookmark" to="/saved">{t('Saved care')}</Button>;
+
+  return (
+    <div className={onMap ? 'mapview' : undefined}>
+      <h1 className="sr-only">{t('Nearby hospitals')}</h1>
+      {topRow}
+      {!ready && <Loading>{t('Finding your location…')}</Loading>}
+      {ready && onMap && center && (
+        <MapWithList
+          key={radiusKm ? 'near' : 'division'} center={center} radiusKm={radiusKm} zoom={8}
+          places={listed} you={knowsWhere ? location : null} onPick={open} head={<>{count}{locationOff}</>}
+        >
+          {results}{savedLink}
+        </MapWithList>
+      )}
+      {!onMap && <>{ready && <>{locationOff}{count}{results}</>}{savedLink}</>}
 
       {choosing && <AreaSheet area={area} onPick={pick} onClose={() => setChoosing(false)} />}
       {calling && <EmergencySheet onClose={() => setCalling(false)} />}
-    </>
+    </div>
   );
 }
 

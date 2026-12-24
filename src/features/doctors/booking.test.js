@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bookingDays, canCancel, isUpcoming, monthLabel, parseSlot, sortAppointments } from './booking.js';
+import { bookingDays, canCancel, isUpcoming, joinLink, monthLabel, parseSlot, sortAppointments } from './booking.js';
 
 const NOW = new Date('2026-12-14T09:00:00');
 
@@ -34,4 +34,11 @@ test('soonest upcoming first, then the most recent past ones', () => {
   const at = (id, day, status = 'confirmed') => ({ id, status, when: new Date(`${day}T10:00:00`) });
   const sorted = sortAppointments([at('old', '2026-12-01'), at('later', '2026-12-20'), at('soon', '2026-12-15'), at('recent', '2026-12-10'), at('off', '2026-12-16', 'cancelled')], NOW);
   assert.deepEqual(sorted.map((a) => a.id), ['soon', 'later', 'off', 'recent', 'old']);
+});
+
+test('video links open the call itself, and only our own service gets the setting', () => {
+  assert.equal(joinLink('https://meet.jit.si/veda-1'), 'https://meet.jit.si/veda-1#config.deeplinking.disabled=true');
+  assert.equal(joinLink('https://meet.jit.si/veda-1#lang=bn'), 'https://meet.jit.si/veda-1#lang=bn');
+  assert.equal(joinLink('https://zoom.example/j/1'), 'https://zoom.example/j/1');
+  assert.deepEqual([joinLink(null), joinLink('')], ['', '']);
 });

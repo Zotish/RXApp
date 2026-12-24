@@ -14,7 +14,7 @@
     "build": "vite build",
     "lint": "eslint .",
     "test": "node --test \"server/tests/*.test.js\" \"src/**/*.test.js\" && npm run test:turso",
-    "test:turso": "VEDA_TEST_TURSO=1 node --test \"server/tests/{admin,auth,public}.test.js\"",
+    "test:turso": "VEDA_TEST_TURSO=1 node --test \"server/tests/{admin,auth,bookings,public}.test.js\"",
     "preview": "vite preview"
   },
   "dependencies": {

@@ -107,6 +107,8 @@ export const publicAPI = {
   bookConsultation: (data) => apiFetch('/public/consultations', { method: 'POST', body: data }),
   cancelConsultation: (id) => apiFetch(`/public/consultations/${encodeURIComponent(id)}/cancel`, { method: 'PUT' }),
   getMyConsultations: () => apiFetch('/public/consultations/my'),
+  getAlertKey: () => apiFetch('/public/alerts'),
+  addAlertDevice: (endpoint) => apiFetch('/public/alerts', { method: 'POST', body: { endpoint } }),
   getMyHistory: () => apiFetch('/public/history'),
   clearMyHistory: () => apiFetch('/public/history', { method: 'DELETE' }),
 };
@@ -142,6 +144,7 @@ export const adminAPI = {
   updateUserPlan: (key, plan) => apiFetch(`/admin/users/${id(key)}/plan`, { method: 'PUT', body: { plan } }),
 
   getConsultations: () => apiFetch('/admin/consultations'),
+  getPendingCount: () => apiFetch('/admin/consultations/pending'),
   updateConsultationStatus: (key, status, meeting_link) =>
     apiFetch(`/admin/consultations/${id(key)}/status`, { method: 'PUT', body: { status, meeting_link } }),
 

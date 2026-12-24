@@ -79,6 +79,18 @@
   border-right: 3px solid var(--color-accent-primary);
 }
 
+.admin-count {
+  min-width: 20px;
+  margin-left: auto;
+  padding: 1px 6px;
+  border-radius: var(--radius-full);
+  background: var(--color-accent-primary);
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-align: center;
+}
+
 /* --- Main Content --- */
 .admin-main {
   flex: 1;
@@ -441,3 +453,10 @@
   border-radius: 50%;
   animation: spin .8s linear infinite;
 }
+
+/* Consultations: the patient's note, the video link and the alert switch */
+.admin-note { margin-top: 4px; color: var(--color-text-muted); font-size: .8rem; line-height: 1.45; white-space: pre-line; overflow-wrap: anywhere; }
+.admin-video { margin-top: 8px; }
+.admin-video .admin-btn-sm { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.admin-alerts { display: inline-flex; align-items: center; gap: 8px; color: var(--color-text-secondary); font-size: .88rem; cursor: pointer; }
+.admin-alerts input { width: 18px; height: 18px; accent-color: var(--color-accent-primary); cursor: inherit; }

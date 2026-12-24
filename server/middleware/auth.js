@@ -60,8 +60,10 @@ export function requireAdmin(req, res, next) {
   next();
 }
 
+export const isDoctor = (user) => user?.role === 'doctor' || user?.role === 'admin';
+
 export function requireDoctor(req, res, next) {
-  if (req.user?.role !== 'doctor' && req.user?.role !== 'admin') {
+  if (!isDoctor(req.user)) {
     return res.status(403).json({ error: 'Doctor access required' });
   }
   next();
