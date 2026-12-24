@@ -79,6 +79,35 @@ clinic confirms or cancels theirs, even while Veda is closed. Each person switch
 admins in **Consultations**, everyone else in **Appointments**. On an iPhone, Veda must be on the Home Screen first. The message itself is empty and the device shows
 its own text, so no patient details pass through Google or Apple (`server/utils/alerts.js`, `public/booking-alerts.js`).
 
+## Hospitals (Nearby)
+
+Nearby shows places from three sides (`src/features/nearby`):
+
+1. **The country's list**, `src/data/hospitalsBangladesh.js`: about 2,600 hospitals and clinics in all 64 districts,
+   each with its division, district and upazila. It is a file of its own (about 230 KB) that loads when Nearby opens
+   and is kept by the offline cache, so Nearby also works without a connection. It is made from the *Bangladesh Health
+   Facilities (OpenStreetMap Export)* of the Humanitarian OpenStreetMap Team. © OpenStreetMap contributors; the list
+   is under the Open Database License, apart from the rest of this repository. The map has no phone numbers, and
+   villages are mapped less well than towns.
+2. **Veda's own Dhaka hospitals**, `src/data/bangladeshHospitals.js`: 35 entries. Their positions were taken from
+   OpenStreetMap in December 2026; two are not on the map, are placed roughly and are marked in the file (Directions
+   searches for them by name). Their phone numbers were read on each hospital's own site, or for four government
+   hospitals in the health directorate's registry, on 24 December 2026; each entry names the page in `source` and
+   the day in `checked`. Nobody has called them. Three hospitals show no number because none could be confirmed.
+   Before changing a number, read it on the official page and update `checked` and `source`.
+3. **The live map search** (Overpass), when it answers: it adds phone numbers and places newer than the list.
+   When it does not answer, nothing is said, because the list is already shown.
+
+To renew the list, download the GeoJSON zip from <https://data.humdata.org/dataset/hotosm_bgd_health_facilities>,
+unpack it and run
+
+```bash
+node scripts/build-hospitals.mjs path/to/health_facilities.geojson
+```
+
+Read what it prints (what was left out, and which map entries it took for the saved Dhaka hospitals), then run
+`npm test`. What counts as a hospital or clinic, and how names are tidied, is in `src/features/nearby/placeRules.js`.
+
 ## Forgotten passwords
 
 Veda sends no email, so it cannot mail a reset link. **Forgot password?** on the sign-in page tells the person to ask the

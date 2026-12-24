@@ -198,6 +198,9 @@ body:has(.stage) { overflow: hidden; }
   overflow-wrap: anywhere;
 }
 .phone .listrow:hover { background: #f5f8f5; }
+/* Nearby can list hundreds of places (a city centre, a whole division). The first forty rows are laid out as always;
+   the rest only when they come near the screen, so the list arrives without the phone standing still. */
+.phone[data-screen="near"] .list.flush .listrow:nth-child(n+41) { content-visibility: auto; contain-intrinsic-size: auto 56px; }
 .listrow b { font-weight: 650; }
 .listrow .copy { flex: 1; min-width: 0; }
 .listrow .sub { display: block; margin-top: 3px; color: var(--muted); font-size: 12.5px; font-weight: 400; line-height: 1.3; }

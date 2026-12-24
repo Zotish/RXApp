@@ -1,16 +1,17 @@
 /* Nearby: hospitals as a list or on the map, one hospital's details, and saved care. */
-import { useCallback, useEffect, useState } from 'react';
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useCare } from '../../care/CareContext';
 import { toggleFacility } from '../../care/careStore.js';
 import { DIVISIONS } from '../../data/divisions.js';
+import { countryPlace } from '../../features/nearby/country.js';
 import HospitalMap from '../../features/nearby/HospitalMap';
 import MapWithList from '../../features/nearby/MapWithList';
 import {
-  RADII_KM, directionsUrl, phoneNumbers, placeName, savedById, telHref,
+  RADII_KM, directionsUrl, freshPlace, phoneNumbers, placeName, savedById, telHref,
 } from '../../features/nearby/hospitals.js';
 import {
-  chooseArea, retryHospitals, retryLocation, showMatching, startHospitals, useHospitals,
+  chooseArea, retryHospitals, retryLocation, showMatching, startHospitals, useHospitals, wantCountry,
 } from '../../features/nearby/useHospitals.js';
 import { useLang } from '../../i18n/LanguageContext';
 import EmergencySheet from '../../ui/EmergencySheet';
@@ -30,6 +31,19 @@ function usePlaceText() {
   const nameOf = (h) => placeName(h.name_bn ? h : { ...h, name_bn: savedById(h.id)?.name_bn }, bn);
   return { type, distance, divisionName, nameOf };
 }
+
+/** The rows of the list, apart from the page: a city centre or a whole division has hundreds of them, and they are
+    not built again each time something else on the page changes. */
+const PlaceRows = memo(function PlaceRows({ places, showDistance, onOpen }) {
+  const { type, distance, nameOf } = usePlaceText();
+  return (
+    <div className="list flush">
+      {places.map((h) => (
+        <Row key={h.id} bold label={nameOf(h)} sub={showDistance ? `${type(h)} · ${distance(h.km)}` : type(h)} onClick={() => onOpen(h)} />
+      ))}
+    </div>
+  );
+});
 
 function AreaSheet({ area, onPick, onClose }) {
   const { t } = useLang();
@@ -54,17 +68,21 @@ function AreaSheet({ area, onPick, onClose }) {
 
 export function Nearby() {
   const { t, bn, num } = useLang();
-  const { type, distance, divisionName, nameOf } = usePlaceText();
+  const { divisionName } = usePlaceText();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [choosing, setChoosing] = useState(false);
   const [calling, setCalling] = useState(false);
   const { area, division, radiusKm, ready, listed, location, status, usingDefault, knowsWhere, showDistance } = useHospitals();
   const onMap = params.get('view') !== 'list';
+  // A new list is drawn a moment after the rest of the page, in pieces, so a slow phone keeps answering meanwhile.
+  const fresh = useMemo(() => ({ places: listed, showDistance }), [listed, showDistance]);
+  const drawn = useDeferredValue(fresh);
 
   useEffect(startHospitals, []);
 
-  const open = useCallback((place) => navigate(`/nearby/${encodeURIComponent(place.id)}`, { state: { place } }), [navigate]);
+  // A distance that was measured from a division's main city is not carried along: it is not the person's distance.
+  const open = useCallback((place) => navigate(`/nearby/${encodeURIComponent(place.id)}`, { state: { place: showDistance ? place : { ...place, km: undefined } } }), [navigate, showDistance]);
   const show = useCallback((view) => setParams(view === 'list' ? { view } : {}, { replace: true }), [setParams]);
   const pick = (next) => { setChoosing(false); chooseArea(next); };
 
@@ -129,13 +147,7 @@ export function Nearby() {
   );
   const results = (
     <>
-      {listed.length > 0 && (
-        <div className="list flush">
-          {listed.map((h) => (
-            <Row key={h.id} bold label={nameOf(h)} sub={showDistance ? `${type(h)} · ${distance(h.km)}` : type(h)} onClick={() => open(h)} />
-          ))}
-        </div>
-      )}
+      {listed.length > 0 && drawn.places.length > 0 && <PlaceRows places={drawn.places} showDistance={drawn.showDistance} onOpen={open} />}
       {!listed.length && status === 'loading' && <Loading>{t('Finding hospitals…')}</Loading>}
       {!listed.length && status === 'failed' && (
         <div><Empty>{t('Could not load hospitals')}</Empty><Button variant="secondary" icon="refresh" onClick={retryHospitals}>{t('Try again')}</Button></div>
@@ -146,6 +158,8 @@ export function Nearby() {
     </>
   );
   const savedLink = <Button variant="plainlink" icon="bookmark" to="/saved">{t('Saved care')}</Button>;
+  // The map carries this credit itself; the list shows the same places without the map.
+  const credit = <a className="mutedline" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a>;
 
   return (
     <div className={onMap ? 'mapview' : undefined}>
@@ -160,7 +174,7 @@ export function Nearby() {
           {results}{savedLink}
         </MapWithList>
       )}
-      {!onMap && <>{ready && <>{locationOff}{count}{results}</>}{savedLink}</>}
+      {!onMap && <>{ready && <>{locationOff}{count}{results}</>}{savedLink}{ready && listed.length > 0 && credit}</>}
 
       {choosing && <AreaSheet area={area} onPick={pick} onClose={() => setChoosing(false)} />}
       {calling && <EmergencySheet onClose={() => setCalling(false)} />}
@@ -174,17 +188,23 @@ export function HospitalDetail() {
   const { t } = useLang();
   const { type, distance, divisionName, nameOf } = usePlaceText();
   const { care, change } = useCare();
-  const { places, division, location, knowsWhere } = useHospitals();
+  const { places, division, location, knowsWhere, country } = useHospitals();
   const showToast = useToast();
   const [calling, setCalling] = useState(false);
 
-  const live = places.find((h) => h.id === id);
-  const place = live || state?.place || care.savedFacilities.find((h) => h.id === id) || savedById(id);
-  if (!place) return <Navigate to="/nearby" replace />;
+  // Opened by its address (a saved link, a reload): the place is looked up in the country's list.
+  useEffect(() => { wantCountry().catch(() => {}); }, []);
+
+  // The freshest entry gives the name and the position; a copy carried here or saved earlier may still know a phone number.
+  const listed = places.find((h) => h.id === id);
+  const fresh = listed || savedById(id) || countryPlace(id);
+  const copy = state?.place || care.savedFacilities.find((h) => h.id === id);
+  const place = freshPlace(fresh, copy, Boolean(savedById(id)));
+  if (!place) return ['idle', 'loading'].includes(country) ? <Loading>{t('Loading…')}</Loading> : <Navigate to="/nearby" replace />;
 
   const saved = care.savedFacilities.some((h) => h.id === place.id);
   const numbers = phoneNumbers(place);
-  const where = place.address || (live && division ? divisionName(division) : '');
+  const where = place.address || place.area || (listed && division ? divisionName(division) : '');
   const toggleSaved = () => {
     const facility = { ...place };
     delete facility.km; // depends on where the person is now

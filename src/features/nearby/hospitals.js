@@ -6,6 +6,7 @@
 import bangladeshHospitals from '../../data/bangladeshHospitals.js';
 import { divisionFromTags, divisionHospitalQuery, myDivisionQuery, nearestDivision } from '../../data/divisions.js';
 import { HOSPITAL_NAMES_BN } from '../../data/hospitalNamesBn.js';
+import { isCarePlace, plainName, splitScripts, tidyName } from './placeRules.js';
 
 export const RADII_KM = [1, 2, 3, 4, 5];
 export const MAX_KM = RADII_KM[RADII_KM.length - 1];
@@ -29,6 +30,23 @@ export const savedWithin = (center, km) => bangladeshHospitals.filter((h) => dis
 // The saved list only covers Dhaka city, so "closest division headquarters" places each entry correctly.
 export const savedInDivision = (division) => bangladeshHospitals
   .filter((h) => nearestDivision([h.lat, h.lon]).id === division.id).map(savedEntry);
+/** The saved hospital a map entry stands for, or null: within 400 m of it and named with one of its words (`aka`). */
+export function savedFor(place) {
+  const name = plainName(`${place.name} ${place.name_bn || ''}`);
+  return bangladeshHospitals.find((h) => distanceKm([place.lat, place.lon], [h.lat, h.lon]) < 0.4 && h.aka.some((word) => name.includes(word))) || null;
+}
+
+/**
+ * Are two map entries one place? The same name within 400 m, or one name inside the other within 250 m
+ * ("NITOR" buildings, a hospital and its gate). A shared name alone is not enough: "City Hospital" stands in many towns.
+ */
+export function samePlace(a, b) {
+  const km = distanceKm([a.lat, a.lon], [b.lat, b.lon]);
+  if (km >= 0.4) return false;
+  const names = (h) => [plainName(h.name), plainName(h.name_bn)].filter(Boolean);
+  return names(a).some((x) => names(b).some((y) => x === y || (km < 0.25 && Math.min(x.length, y.length) >= 10 && (x.includes(y) || y.includes(x)))));
+}
+
 export const savedById = (id) => {
   const match = bangladeshHospitals.find((h) => `bd-${h.id}` === id);
   return match ? savedEntry(match) : null;
@@ -52,20 +70,35 @@ function addressOf(tags = {}) {
   return [street, tags['addr:suburb'], tags['addr:city'] || tags['addr:district']].filter(Boolean).join(', ');
 }
 
-/** OpenStreetMap elements → places. Entries without a position are dropped. */
+/**
+ * The names a map entry gives a place: one for English, and its Bangla one when the map has it.
+ * `name`, `en` and `bn` are the map's name, name:en and name:bn; any of them may hold both scripts at once.
+ */
+export function namesOf({ name, en, bn }) {
+  const [main, english, bangla] = [name, en, bn].map(splitScripts);
+  const latin = tidyName(english.latin || main.latin || bangla.latin);
+  const own = tidyName(bangla.bangla || main.bangla || english.bangla);
+  return { name: latin.name || own.name, name_bn: latin.name && own.name ? own.name : null, rest: latin.rest || own.rest };
+}
+
+/** OpenStreetMap elements → places. Entries without a position or a name, and ones that are no place of care, are dropped. */
 export const toPlaces = (elements) => elements
   .filter((el) => el.type !== 'area')
-  .map((el) => ({
-    id: `osm-${el.type?.[0] || 'n'}${el.id}`,
-    name: el.tags?.name || (el.tags?.amenity === 'clinic' ? 'Clinic' : 'Hospital'),
-    name_bn: el.tags?.['name:bn'] || null,
-    lat: el.lat ?? el.center?.lat,
-    lon: el.lon ?? el.center?.lon,
-    phone: el.tags?.phone || el.tags?.['contact:phone'] || null,
-    address: addressOf(el.tags),
-    type: el.tags?.amenity === 'clinic' ? 'clinic' : 'hospital',
-  }))
-  .filter((h) => h.lat && h.lon);
+  .map((el) => {
+    const tags = el.tags || {};
+    const { name, name_bn, rest } = namesOf({ name: tags.name, en: tags['name:en'], bn: tags['name:bn'] });
+    return {
+      id: `osm-${el.type?.[0] || 'n'}${el.id}`,
+      name,
+      name_bn,
+      lat: el.lat ?? el.center?.lat,
+      lon: el.lon ?? el.center?.lon,
+      phone: tags.phone || tags['contact:phone'] || null,
+      address: addressOf(tags) || rest,
+      type: tags.amenity === 'clinic' ? 'clinic' : 'hospital',
+    };
+  })
+  .filter((h) => h.lat && h.lon && isCarePlace(h.name) && isCarePlace(h.name_bn || h.name));
 
 export async function fetchNearby([lat, lon], signal) {
   const around = `(around:${MAX_KM * 1000},${lat},${lon})`;
@@ -84,19 +117,23 @@ export async function fetchMyDivision(point, signal) {
   return { division: guess, places: await fetchDivision(guess, signal) };
 }
 
-/** Adds live map results to the saved list, skipping places that are already listed. */
-export function mergePlaces(saved, live) {
-  const merged = saved.map((h) => ({ ...h }));
+/**
+ * Adds live map results to the places already listed. A result that is already there (the same map entry, a saved
+ * hospital under the map's name for it, or the same name on the same spot) only fills in what was missing.
+ */
+export function mergePlaces(known, live) {
+  const merged = known.map((h) => ({ ...h }));
+  const byId = new Map(merged.map((h) => [h.id, h]));
   for (const place of live) {
-    const name = place.name.toLowerCase();
-    const known = merged.find((m) =>
-      distanceKm([place.lat, place.lon], [m.lat, m.lon]) < 0.5 ||
-      m.name.toLowerCase() === name ||
-      (name.length > 4 && m.name.toLowerCase().includes(name)));
-    if (!known) merged.push(place);
-    else {
-      known.phone ||= place.phone;
-      known.address ||= place.address;
+    const saved = savedFor(place);
+    const twin = byId.get(place.id) || (saved ? byId.get(`bd-${saved.id}`) : merged.find((m) => samePlace(m, place)));
+    if (twin) {
+      twin.phone ||= place.phone;
+      twin.address ||= place.address;
+      twin.name_bn ||= place.name_bn;
+    } else if (!saved) { // a saved hospital that is outside this list stays outside it
+      merged.push(place);
+      byId.set(place.id, place);
     }
   }
   return merged;
@@ -120,6 +157,19 @@ export function groupPins(places, at, gap) {
 export const telHref = (number) => `tel:${String(number).replace(/[^\d+]/g, '')}`;
 
 /** Every number listed for a place, each shown once. */
+const NUMBER_FIELDS = ['phone', 'emergency', 'ambulance', 'helpline'];
+/**
+ * The entry for a hospital's own page. `fresh` is what the app knows now; `copy` is an older one (carried over from
+ * the list, or saved by the person) that may still know a phone number or an address the fresh one lacks.
+ * For one of Veda's own hospitals (`own`) every number comes from the app as it is now: a copy saved under an older
+ * version can hold numbers that have since been corrected or taken out.
+ */
+export function freshPlace(fresh, copy, own = false) {
+  if (!fresh || !copy) return fresh || copy || null;
+  const numbers = own ? Object.fromEntries(NUMBER_FIELDS.map((field) => [field, fresh[field]])) : null;
+  return { ...copy, ...fresh, phone: fresh.phone || copy.phone, address: fresh.address || copy.address, ...numbers };
+}
+
 export function phoneNumbers(place) {
   const seen = new Set();
   return [
@@ -132,4 +182,5 @@ export function phoneNumbers(place) {
   }).map(([label, number]) => ({ label, number }));
 }
 
-export const directionsUrl = (h) => `https://www.google.com/maps/dir/?api=1&destination=${h.lat},${h.lon}`;
+/** Directions go to the place's position; for the few whose position is only roughly known, to a search for `find`. */
+export const directionsUrl = (h) => `https://www.google.com/maps/dir/?api=1&destination=${h.find ? encodeURIComponent(h.find) : `${h.lat},${h.lon}`}`;

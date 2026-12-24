@@ -19,17 +19,24 @@ const pin = (inside) => L.divIcon({
   iconAnchor: [14, 30], // the tip of the drop
 });
 const PIN = pin(ICON);
+const numberPins = new Map(); // one icon for each number, so a pin is not built again each time the map is drawn
+const numberPin = (text) => numberPins.get(text) || numberPins.set(text, pin(`<b>${text}</b>`)).get(text);
+const CROWD = 80; // a longer list (a city centre, a whole division) only gets pins where the map is looking
 
 /** One pin per place; places that would overlap share a pin with their number, which zooms in. */
 function Pins({ places, onPick }) {
   const map = useMap();
   const { t, num, bn } = useLang();
-  const [zoom, setZoom] = useState(() => map.getZoom());
-  useMapEvents({ zoomend: () => setZoom(map.getZoom()) });
-  const groups = useMemo(
-    () => groupPins(places, (h) => map.project([h.lat, h.lon], zoom), zoom >= CLOSEST_ZOOM ? 0 : PIN_GAP),
-    [map, places, zoom],
-  );
+  const look = () => ({ zoom: map.getZoom(), bounds: map.getBounds().pad(0.25) });
+  const [view, setView] = useState(look);
+  const moved = () => setView(look()); // "moveend" also follows every zoom
+  useMapEvents({ moveend: moved, resize: moved });
+  const { zoom } = view;
+  const bounds = places.length > CROWD ? view.bounds : null;
+  const groups = useMemo(() => {
+    const seen = bounds ? places.filter((h) => bounds.contains([h.lat, h.lon])) : places;
+    return groupPins(seen, (h) => map.project([h.lat, h.lon], zoom), zoom >= CLOSEST_ZOOM ? 0 : PIN_GAP);
+  }, [map, places, zoom, bounds]);
   return groups.map((group) => {
     const [first] = group;
     if (group.length === 1) {
@@ -44,7 +51,7 @@ function Pins({ places, onPick }) {
     const zoomIn = () => map.fitBounds(group.map((h) => [h.lat, h.lon]), { padding: [36, 36], maxZoom: CLOSEST_ZOOM });
     return (
       <Marker
-        key={`${first.id}+${group.length}`} position={[first.lat, first.lon]} icon={pin(`<b>${num(group.length)}</b>`)}
+        key={`${first.id}+${group.length}`} position={[first.lat, first.lon]} icon={numberPin(num(group.length))}
         title={label} alt={label} eventHandlers={{ click: zoomIn }}
       />
     );

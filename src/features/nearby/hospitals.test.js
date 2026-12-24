@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import bangladeshHospitals from '../../data/bangladeshHospitals.js';
 import {
-  distanceKm, groupPins, mergePlaces, phoneNumbers, radiusOf, savedById, savedMatching, savedWithin, telHref, toPlaces,
+  directionsUrl, distanceKm, freshPlace, groupPins, mergePlaces, namesOf, phoneNumbers, radiusOf, samePlace, savedById, savedFor, savedMatching, savedWithin, telHref, toPlaces,
 } from './hospitals.js';
 
 const DHAKA = [23.8103, 90.4125];
@@ -29,26 +30,106 @@ test('saved hospitals can be looked up by distance, id and name', () => {
 
 test('OpenStreetMap results become places, with an address when there is one', () => {
   const places = toPlaces([
-    { type: 'node', id: 1, lat: 23, lon: 90, tags: { amenity: 'clinic', 'addr:housenumber': '5', 'addr:street': 'Road 2', 'addr:city': 'Dhaka' } },
-    { type: 'way', id: 1, center: { lat: 24, lon: 90 }, tags: { amenity: 'hospital', name: 'City Hospital', 'contact:phone': '123' } },
+    { type: 'node', id: 1, lat: 23, lon: 90, tags: { amenity: 'clinic', name: 'Road 2 Clinic', 'addr:housenumber': '5', 'addr:street': 'Road 2', 'addr:city': 'Dhaka' } },
+    { type: 'way', id: 1, center: { lat: 24, lon: 90 }, tags: { amenity: 'hospital', name: 'City Hospital, Hospital, Station Rd, Bogura', 'contact:phone': '123' } },
     { type: 'area', id: 3, tags: { name: 'Dhaka Division' } },
-    { type: 'node', id: 4, tags: { amenity: 'hospital' } },
+    { type: 'node', id: 4, tags: { amenity: 'hospital', name: 'No Position Hospital' } },
+    { type: 'node', id: 5, lat: 23, lon: 90, tags: { amenity: 'clinic' } },
+    { type: 'node', id: 6, lat: 23, lon: 90, tags: { amenity: 'hospital', name: 'Upazila Veterinary Hospital' } },
+    { type: 'node', id: 7, lat: 23, lon: 90, tags: { amenity: 'hospital', name: 'ABC Eye Hospital এবিসি চক্ষু হাসপাতাল' } },
   ]);
-  assert.equal(places.length, 2);
-  assert.deepEqual([places[0].name, places[0].address, places[0].type], ['Clinic', '5 Road 2, Dhaka', 'clinic']);
-  assert.deepEqual([places[1].name, places[1].phone], ['City Hospital', '123']);
+  assert.deepEqual(places.map((p) => p.name), ['Road 2 Clinic', 'City Hospital', 'ABC Eye Hospital'], 'no position, no name and animal hospitals are left out');
+  assert.deepEqual([places[0].address, places[0].type], ['5 Road 2, Dhaka', 'clinic']);
+  assert.deepEqual([places[1].phone, places[1].address], ['123', 'Station Rd, Bogura'], 'what followed the name is the address');
+  assert.equal(places[2].name_bn, 'এবিসি চক্ষু হাসপাতাল');
   assert.notEqual(places[0].id, places[1].id, 'a node and a way may share a number');
 });
 
-test('live results do not repeat saved hospitals, but fill in what is missing', () => {
-  const saved = [{ id: 'bd-a', name: 'City Hospital', lat: 23, lon: 90, phone: null }];
-  const merged = mergePlaces(saved, [
-    { id: 'osm-1', name: 'City Hospital', lat: 23.5, lon: 90.5, phone: '999', address: 'Road 1' },
-    { id: 'osm-2', name: 'Other', lat: 25, lon: 91 },
+test('the map\'s three name boxes give one English and one Bangla name', () => {
+  assert.deepEqual(namesOf({ name: 'কুড়িগ্রাম সদর হাসপাতাল', en: 'Kurigram Sadar Hospital' }), { name: 'Kurigram Sadar Hospital', name_bn: 'কুড়িগ্রাম সদর হাসপাতাল', rest: '' });
+  assert.deepEqual(namesOf({ name: 'একতা ক্লিনিক' }), { name: 'একতা ক্লিনিক', name_bn: null, rest: '' }, 'a Bangla-only name is shown as it is');
+  assert.deepEqual(namesOf({ en: 'Mithapukur Health Complex মিঠাপুকুর স্বাস্থ্য কমপ্লেক্স' }), { name: 'Mithapukur Health Complex', name_bn: 'মিঠাপুকুর স্বাস্থ্য কমপ্লেক্স', rest: '' });
+  assert.deepEqual(namesOf({}), { name: '', name_bn: null, rest: '' });
+});
+
+test('a map entry is recognised as a saved hospital by place and name together', () => {
+  const dmch = savedById('bd-dmch');
+  assert.equal(savedFor({ name: 'Dhaka Medical College Hospital', lat: dmch.lat + 0.001, lon: dmch.lon })?.id, 'dmch');
+  assert.equal(savedFor({ name: 'ঢাকা মেডিকেল কলেজ হাসপাতাল', lat: dmch.lat, lon: dmch.lon })?.id, 'dmch');
+  assert.equal(savedFor({ name: 'Arafat General Hospital', lat: dmch.lat, lon: dmch.lon }), null, 'a neighbour is another hospital');
+  assert.equal(savedFor({ name: 'Dhaka Medical College Hospital', lat: dmch.lat + 0.02, lon: dmch.lon }), null, '2 km away it is not that hospital');
+});
+
+test('two entries are one place only when name and spot agree', () => {
+  const a = { name: 'City Hospital', lat: 23, lon: 90 };
+  assert.equal(samePlace(a, { name: 'CITY HOSPITAL', lat: 23.002, lon: 90 }), true);
+  assert.equal(samePlace(a, { name: 'City Hospital', lat: 23.5, lon: 90.5 }), false, 'the same name in another town');
+  assert.equal(samePlace(a, { name: 'Other Clinic', lat: 23, lon: 90 }), false);
+  assert.equal(samePlace({ name: 'National Institute of Ophthalmology', lat: 23, lon: 90 }, { name: 'National Institute of Ophthalmology & Hospital (NIOH)', lat: 23.001, lon: 90 }), true);
+  assert.equal(samePlace({ name: 'X', name_bn: 'সিটি হাসপাতাল', lat: 23, lon: 90 }, { name: 'সিটি হাসপাতাল', lat: 23.001, lon: 90 }), true, 'the Bangla name counts too');
+});
+
+test('live results do not repeat what is listed, and never lend a phone number to another hospital', () => {
+  const known = [
+    { id: 'osm-n1', name: 'City Hospital', lat: 23, lon: 90, phone: null },
+    { id: 'osm-n2', name: 'Rahman Clinic', lat: 23.001, lon: 90, phone: null },
+  ];
+  const merged = mergePlaces(known, [
+    { id: 'osm-n1', name: 'City Hospital Ltd', lat: 23, lon: 90, phone: '111', address: 'Road 1' },
+    { id: 'osm-w9', name: 'Rahman Clinic', lat: 23.0012, lon: 90, phone: '222' },
+    { id: 'osm-n3', name: 'Karim Clinic', lat: 23.0005, lon: 90, phone: '333' },
+    { id: 'osm-n4', name: 'City Hospital', lat: 23.5, lon: 90.5, phone: '444' },
   ]);
-  assert.deepEqual(merged.map((m) => m.id), ['bd-a', 'osm-2']);
-  assert.deepEqual([merged[0].phone, merged[0].address], ['999', 'Road 1']);
-  assert.equal(saved[0].phone, null, 'the saved list is not changed');
+  assert.deepEqual(merged.map((m) => m.id), ['osm-n1', 'osm-n2', 'osm-n3', 'osm-n4']);
+  assert.deepEqual(merged.map((m) => m.phone), ['111', '222', '333', '444'], 'each number stays with its own place');
+  assert.equal(merged[0].address, 'Road 1');
+  assert.equal(known[0].phone, null, 'the list given is not changed');
+});
+
+test('a live result that is a saved hospital fills in its address and nothing else', () => {
+  const square = savedById('bd-square');
+  const merged = mergePlaces([square], [{ id: 'osm-w1', name: 'Square Hospitals', lat: square.lat, lon: square.lon, phone: '000', address: '18/F Panthapath' }]);
+  assert.deepEqual(merged.map((m) => m.id), ['bd-square']);
+  assert.deepEqual([merged[0].phone, merged[0].address], [square.phone, '18/F Panthapath']);
+  assert.deepEqual(mergePlaces([], [{ id: 'osm-w1', name: 'Square Hospitals', lat: square.lat, lon: square.lon }]), [], 'a saved hospital that is not in this list stays out of it');
+});
+
+test("a hospital's page takes the numbers of Veda's own hospitals from the app as it is now", () => {
+  const now = { id: 'bd-x', name: 'X Hospital', phone: '10616', lat: 1, lon: 2 };
+  const savedLongAgo = { id: 'bd-x', name: 'X', phone: '02-111', emergency: '02-111', ambulance: '02-222', address: 'Old Road', km: 1.2 };
+  const shown = freshPlace(now, savedLongAgo, true);
+  assert.deepEqual(phoneNumbers(shown).map((n) => n.number), ['10616'], 'numbers that were taken out do not come back from an old copy');
+  assert.deepEqual([shown.name, shown.address, shown.km], ['X Hospital', 'Old Road', 1.2]);
+  assert.equal(phoneNumbers(freshPlace({ ...now, phone: undefined }, savedLongAgo, true)).length, 0);
+  // Any other place: an older copy may still know a phone number the map no longer sends.
+  assert.equal(freshPlace({ id: 'osm-n1', name: 'Y', phone: null }, { id: 'osm-n1', name: 'Y', phone: '01711-000000' }).phone, '01711-000000');
+  assert.equal(freshPlace(null, savedLongAgo), savedLongAgo);
+  assert.equal(freshPlace(now, undefined), now);
+  assert.equal(freshPlace(null, undefined), null);
+});
+
+test("Veda's own hospitals: every number is well formed and says where it was read", () => {
+  // A short code (10616), a mobile (01…, 11 digits), an internet phone (09…, 11 digits) or a Dhaka land line (02 and 8 or 9 digits).
+  const wellFormed = /^(1\d{4}|01[3-9]\d{8}|09\d{9}|02\d{8,9})$/;
+  let without = 0;
+  for (const h of bangladeshHospitals) {
+    const numbers = phoneNumbers(h);
+    for (const { number } of numbers) assert.match(number.replace(/\D/g, ''), wellFormed, `${h.id}: ${number}`);
+    if (numbers.length) {
+      assert.match(h.checked || '', /^\d{4}-\d\d-\d\d$/, `${h.id} has a number but no day it was checked`);
+      assert.match(h.source || '', /^https?:\/\/\S+$/, `${h.id} has a number but no page it was read on`);
+    } else {
+      without += 1;
+    }
+    assert.ok(numbers.length < 4 || new Set(numbers.map((n) => n.number)).size === numbers.length, h.id);
+  }
+  assert.ok(without <= 3, 'most hospitals have a confirmed number');
+});
+
+test('directions go to the position, or to a search when the position is only roughly known', () => {
+  assert.equal(directionsUrl({ lat: 23.75, lon: 90.38 }), 'https://www.google.com/maps/dir/?api=1&destination=23.75,90.38');
+  assert.equal(directionsUrl({ lat: 1, lon: 2, find: 'Khidmah Hospital, Khilgaon' }), 'https://www.google.com/maps/dir/?api=1&destination=Khidmah%20Hospital%2C%20Khilgaon');
+  assert.equal(bangladeshHospitals.filter((h) => h.find).length, 2);
 });
 
 test('each phone number is listed once', () => {
