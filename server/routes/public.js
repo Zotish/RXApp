@@ -4,12 +4,13 @@
 import { Router } from 'express';
 import { v4 as uuidv4 } from 'uuid';
 import db, { parseJson } from '../db.js';
-import { authenticate, isDoctor, optionalAuthenticate, requireDoctor } from '../middleware/auth.js';
+import { authenticate, isDoctor, optionalAuthenticate } from '../middleware/auth.js';
 import { noStore, rateLimit } from '../middleware/security.js';
 import { addDevice, alertAdmins, alertDoctor, alertKey } from '../utils/alerts.js';
 import * as v from '../utils/validate.js';
-// Shared with the web app: antibiotics are listed without doses (prescription only).
+// Shared with the web app: antibiotics are listed without doses (prescription only), and when a doctor can be booked.
 import { redactAntibioticDoses } from '../../src/features/conditions/prescriptionOnly.js';
+import { OPEN_STATUSES, isDoctorSlot } from '../../src/features/doctors/schedule.js';
 
 const router = Router();
 
@@ -25,7 +26,9 @@ const bookingLimiter = rateLimit({
 const parseCondition = (c) => ({
   ...c,
   primary_care: parseJson(c.primary_care, []),
+  primary_care_bn: parseJson(c.primary_care_bn, []),
   when_to_see_doctor: parseJson(c.when_to_see_doctor, []),
+  when_to_see_doctor_bn: parseJson(c.when_to_see_doctor_bn, []),
   prevention_tips: parseJson(c.prevention_tips, []),
   match_symptoms: parseJson(c.match_symptoms, []),
   translations: parseJson(c.translations, null),
@@ -142,27 +145,43 @@ router.post('/analytics', writeLimiter, async (req, res) => {
 // ============= Signed-in routes =============
 
 // POST /api/public/consultations — request a consultation
+const OPEN = OPEN_STATUSES.map((status) => `'${status}'`).join(', ');
+
+// GET /api/public/doctors/:id/taken — the times that can no longer be booked (no names)
+router.get('/doctors/:id/taken', noStore, async (req, res) => {
+  const rows = await db.prepare(`
+    SELECT scheduled_at FROM consultations WHERE doctor_id = ? AND status IN (${OPEN}) AND scheduled_at > ?
+  `).all(req.params.id, new Date().toISOString());
+  res.json({ taken: rows.map((r) => r.scheduled_at) });
+});
+
 router.post('/consultations', authenticate, bookingLimiter, async (req, res) => {
   const body = req.body || {};
   const doctorId = v.requiredString(body.doctor_id, 'Doctor', { max: 64 });
   const scheduledAt = v.futureDate(body.scheduled_at, 'Date and time');
   const notes = v.optionalString(body.notes, 'Notes', { max: 1000 }) || null;
 
-  const doctor = await db.prepare('SELECT id FROM doctors WHERE id = ? AND is_active = 1').get(doctorId);
+  const doctor = await db.prepare('SELECT id, user_id, available_days, available_hours FROM doctors WHERE id = ? AND is_active = 1').get(doctorId);
   if (!doctor) throw v.notFound('This doctor is not available');
+  if (doctor.user_id === req.user.id) throw v.badRequest('You cannot book a visit with yourself');
+  if (!isDoctorSlot(doctor, new Date(scheduledAt))) throw v.badRequest('The doctor does not see patients at that time. Please choose another time.');
 
   const id = uuidv4();
   const meetingLink = `https://meet.jit.si/veda-${uuidv4().replace(/-/g, '')}`;
-  // One statement, so tapping "Book" twice at the same moment cannot book the same time twice.
+  // One statement, so two people (or one person tapping twice) can never get the same time with a doctor.
   const { changes } = await db.prepare(`
     INSERT INTO consultations (id, user_id, doctor_id, scheduled_at, notes, meeting_link)
     SELECT ?, ?, ?, ?, ?, ?
     WHERE NOT EXISTS (
-      SELECT 1 FROM consultations
-      WHERE user_id = ? AND doctor_id = ? AND scheduled_at = ? AND status IN ('pending', 'confirmed')
+      SELECT 1 FROM consultations WHERE doctor_id = ? AND scheduled_at = ? AND status IN (${OPEN})
     )
-  `).run(id, req.user.id, doctorId, scheduledAt, notes, meetingLink, req.user.id, doctorId, scheduledAt);
-  if (!changes) throw v.conflict('You already have a booking with this doctor at that time');
+  `).run(id, req.user.id, doctorId, scheduledAt, notes, meetingLink, doctorId, scheduledAt);
+  if (!changes) {
+    const mine = await db.prepare(`
+      SELECT 1 FROM consultations WHERE user_id = ? AND doctor_id = ? AND scheduled_at = ? AND status IN (${OPEN})
+    `).get(req.user.id, doctorId, scheduledAt);
+    throw v.conflict(mine ? 'You already have a booking with this doctor at that time' : 'That time has just been taken. Please choose another time.');
+  }
 
   await db.prepare('INSERT INTO analytics (event_type, event_data, user_id) VALUES (?, ?, ?)')
     .run('consultation_booked', JSON.stringify({ doctor_id: doctorId }), req.user.id);
@@ -204,12 +223,12 @@ router.put('/consultations/:id/cancel', authenticate, async (req, res) => {
 });
 
 // GET /api/public/alerts — what a browser needs to receive booking alerts
-router.get('/alerts', authenticate, requireDoctor, noStore, (req, res) => {
+router.get('/alerts', authenticate, noStore, (req, res) => {
   res.json({ key: alertKey() });
 });
 
 // POST /api/public/alerts — send booking alerts to this device from now on
-router.post('/alerts', authenticate, requireDoctor, writeLimiter, async (req, res) => {
+router.post('/alerts', authenticate, writeLimiter, async (req, res) => {
   await addDevice(req.user.id, v.requiredString(req.body?.endpoint, 'Device address', { max: 1000 }));
   res.status(201).json({ message: 'Alerts are on for this device' });
 });

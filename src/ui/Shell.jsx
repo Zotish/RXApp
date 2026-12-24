@@ -30,6 +30,23 @@ function useScrollMemory(ref) {
   }, [ref, key, type]);
 }
 
+const SITE_TITLE = typeof document === 'undefined' ? '' : document.title;
+
+/** The browser tab, the phone's app switcher and screen readers name a page by its heading, which may arrive after loading. */
+function usePageTitle(ref) {
+  useEffect(() => {
+    const name = () => {
+      const heading = ref.current.querySelector('h1')?.textContent.trim();
+      const title = heading ? `${heading} – Veda` : SITE_TITLE;
+      if (document.title !== title) document.title = title;
+    };
+    name();
+    const watcher = new MutationObserver(name);
+    watcher.observe(ref.current, { childList: true, subtree: true, characterData: true });
+    return () => { watcher.disconnect(); document.title = SITE_TITLE; };
+  }, [ref]);
+}
+
 export default function Shell({ top, aboveTabs, overlay, children }) {
   const { t } = useLang();
   const { user, logout } = useAuth();
@@ -39,6 +56,7 @@ export default function Shell({ top, aboveTabs, overlay, children }) {
   const { pathname, search } = useLocation();
   const screenRef = useRef(null);
   useScrollMemory(screenRef);
+  usePageTitle(screenRef);
 
   const screen = screenFor(pathname);
   // A condition's age and guidance steps live on the same path as the list.

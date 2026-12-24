@@ -1,7 +1,7 @@
 /* Typed or spoken commands → where to go. Plain data so it can be tested.
    Checked in order, so more specific phrases come first. */
 import { firstAidGuides } from '../../data/firstAidGuides.js';
-import { conditionName, findExactCondition, norm, searchable, searchConditions } from '../conditions/conditionSearch.js';
+import { aliasesOf, conditionName, findExactCondition, norm, searchable, searchConditions } from '../conditions/conditionSearch.js';
 
 const ROUTES = [
   [/follow.?up|ফলো.?আপ/, '/follow-ups'],
@@ -47,7 +47,7 @@ export function conditionIn(sentence) {
   const said = norm(sentence);
   let best = null;
   for (const condition of searchable()) {
-    const names = [condition.name, condition.translations?.bn?.name, ...(condition.matchSymptoms || [])]
+    const names = [condition.name, condition.translations?.bn?.name, ...aliasesOf(condition)]
       .map((name) => norm(name).replaceAll('_', ' ')).filter((name) => name.length > 2);
     for (const name of names) {
       // Whole words in English; Bangla adds endings to a word ("জ্বরের").
@@ -84,6 +84,34 @@ export function ageIn(text) {
 }
 
 const contains = (said, name) => said.includes(norm(name));
+const spaced = (said) => ` ${said.replace(/[^\p{L}\p{M}\d]+/gu, ' ')} `;
+
+/** Words that mean a call for help, not a screen: "ambulance", "999", "emergency". */
+const EMERGENCY = word(/999|৯৯৯|ambulance|emergency|অ্যাম্বুলেন্স|এম্বুলেন্স|জরুরি|জরুরী/);
+export const isEmergency = (text) => EMERGENCY.test(norm(text));
+
+/* Other words for a first-aid guide. English ones must be whole words, so "heartburn" is not a burn. */
+const GUIDE_WORDS = {
+  choking: ['choke', 'choked', 'গলায় আটকে'],
+  bleeding: ['bleeding', 'bleed', 'রক্তপাত', 'রক্তক্ষরণ', 'রক্ত পড়'],
+  drowning: ['drown', 'drowned', 'ডুবে'],
+  electric_shock: ['electrocuted', 'electric current', 'কারেন্ট'],
+  snake_bite: ['snake', 'সাপ'],
+  heatstroke: ['heatstroke'],
+  seizure: ['seizure', 'fits', 'convulsion'],
+  burns: ['burn', 'burnt', 'burned', 'scald', 'পোড়া', 'পুড়ে'],
+  fracture: ['fracture', 'হাড় ভেঙ'],
+  fainting: ['faint', 'fainted', 'অজ্ঞান'],
+};
+
+/** The first-aid guide these words ask for, or null. */
+export function guideNamed(text) {
+  const said = norm(text);
+  if (!said) return null;
+  const inWords = spaced(said);
+  return firstAidGuides.find((g) => contains(said, g.title) || contains(said, g.translations.bn.title)
+    || (GUIDE_WORDS[g.id] || []).some((w) => (/[a-z]/.test(w) ? inWords.includes(` ${w} `) : said.includes(norm(w))))) || null;
+}
 
 /** Where a command leads: a screen, a first-aid guide, or a search for a condition. */
 export function destinationFor(text) {
@@ -91,9 +119,10 @@ export function destinationFor(text) {
   if (!said) return null;
   const screen = screenForCommand(said);
   if (screen) return screen;
-  const guide = firstAidGuides.find((g) => contains(said, g.title) || contains(said, g.translations.bn.title));
+  const guide = guideNamed(said);
   if (guide) return `/first-aid/${guide.id}`;
-  const condition = conditionNamed(said);
+  // One condition, by its name or inside a sentence ("I have a fever"); otherwise whatever the search finds.
+  const condition = conditionNamed(said) || (searchConditions(said, { limit: 1 }).length ? null : conditionIn(said));
   if (!condition && !searchConditions(said, { limit: 1 }).length) return null;
   const words = condition ? conditionName(condition, /[\u0980-\u09ff]/.test(said) ? 'bn' : 'en') : said;
   return `/symptom-checker?q=${encodeURIComponent(words)}`;

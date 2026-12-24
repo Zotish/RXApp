@@ -460,3 +460,15 @@
 .admin-video .admin-btn-sm { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 .admin-alerts { display: inline-flex; align-items: center; gap: 8px; color: var(--color-text-secondary); font-size: .88rem; cursor: pointer; }
 .admin-alerts input { width: 18px; height: 18px; accent-color: var(--color-accent-primary); cursor: inherit; }
+
+/* Explanations under a heading or inside a form, the days a doctor sits, and the small new-password form */
+.admin-hint { max-width: 760px; margin: 0 0 var(--space-md); color: var(--color-text-muted); font-size: .85rem; line-height: 1.5; }
+.admin-form-grid .admin-hint { margin: -4px 0 var(--space-md); }
+.admin-page-note { margin-bottom: var(--space-md); }
+.admin-label { display: block; margin-bottom: 6px; color: var(--color-text-secondary); font-size: .8rem; font-weight: 600; letter-spacing: .5px; text-transform: uppercase; }
+.admin-days { display: flex; flex-wrap: wrap; gap: 8px; }
+.admin-field .admin-days label { display: inline-flex; align-items: center; gap: 6px; margin: 0; padding: 7px 12px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); color: var(--color-text-primary); font-size: .88rem; font-weight: 500; letter-spacing: 0; text-transform: none; cursor: pointer; }
+.admin-field .admin-days input { width: 16px; height: 16px; padding: 0; accent-color: var(--color-accent-primary); }
+.admin-modal-small { max-width: 460px; }
+.admin-actions .admin-btn-sm, td > .admin-btn-sm { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.admin-inline-select:disabled { opacity: .55; cursor: not-allowed; }

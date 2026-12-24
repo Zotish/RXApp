@@ -1,6 +1,6 @@
 /* My health: the hub, today's tasks, journal, visit preparation, saved checks and reminders. */
 import { useState } from 'react';
-import { Navigate, useParams } from 'react-router-dom';
+import { Navigate, useParams, useSearchParams } from 'react-router-dom';
 import { useCare } from '../../care/CareContext';
 import * as store from '../../care/careStore.js';
 import { askForNotifications } from '../../care/notifications.js';
@@ -188,7 +188,7 @@ const checkLink = (h) => (h.condition
 
 export function History() {
   const { t, language, day } = useLang();
-  const { history, loading, reload } = useHistory();
+  const { history, loading, unreachable, reload } = useHistory();
   const clearHistory = useClearHistory();
   const showToast = useToast();
   const [asking, setAsking] = useState(false);
@@ -215,8 +215,9 @@ export function History() {
           />
         ))}
         {loading && !history.length && <Loading>{t('Loading…')}</Loading>}
-        {!loading && !history.length && <Empty>{t('No saved checks yet')}</Empty>}
+        {!loading && !history.length && <Empty>{unreachable ? t('Could not load your saved checks') : t('No saved checks yet')}</Empty>}
       </div>
+      {unreachable && <><Button variant="secondary" icon="refresh" onClick={reload}>{t('Try again')}</Button><div className="sp12" /></>}
       <Button variant="secondary" icon="file" to="/report">{t('Health report')}</Button>
       {history.length > 0 && <Button variant="plainlink" onClick={() => setAsking(true)}>{t('Clear history')}</Button>}
       {asking && (
@@ -268,9 +269,7 @@ export function Report() {
 
 export function Reminders() {
   const { t, time } = useLang();
-  const { care, change } = useCare();
-  const showToast = useToast();
-  const [removing, setRemoving] = useState(null);
+  const { care } = useCare();
   const reminders = store.owned(care.reminders, care);
   return (
     <>
@@ -278,7 +277,7 @@ export function Reminders() {
       <div className="list">
         {reminders.map((r) => (
           <Row
-            key={r.id} bold lead="bell" label={t(r.name)} onClick={() => setRemoving(r)}
+            key={r.id} bold lead="bell" label={t(r.name)} to={`/reminders/new?id=${encodeURIComponent(r.id)}`}
             sub={[r.times.map((x) => time(x)).join(', '), r.detail].filter(Boolean).join(' · ')}
           />
         ))}
@@ -288,43 +287,59 @@ export function Reminders() {
       <div className="list">
         <Row lead="volume" label={t('Voice alerts')} sub={care.voiceAlerts.enabled ? t('Enabled') : t('Off')} to="/settings/voice-alerts" />
       </div>
-      {removing && (
-        <Sheet title={t('Remove reminder?')} onClose={() => setRemoving(null)}>
-          <p className="smallnote lead">{t(removing.name)}</p>
-          <Button onClick={() => { change(store.removeReminder, removing.id); setRemoving(null); showToast(t('Reminder removed')); }}>{t('Remove')}</Button>
-        </Sheet>
-      )}
     </>
   );
 }
 
+/** Adds a reminder, or with ?id=… changes or removes one that exists. */
 export function ReminderNew() {
   const { t } = useLang();
-  const { change } = useCare();
+  const { care, change } = useCare();
   const showToast = useToast();
   const goBack = useGoBack('/reminders');
-  const [name, setName] = useState(() => t('Follow up with doctor'));
-  const [at, setAt] = useState('09:00');
+  const [params] = useSearchParams();
+  const editing = store.owned(care.reminders, care).find((r) => r.id === params.get('id'));
+  const [name, setName] = useState(() => editing?.name || t('Follow up with doctor'));
+  const [times, setTimes] = useState(() => editing?.times || ['09:00']);
   const [error, setError] = useState('');
+  const [removing, setRemoving] = useState(false);
 
   const save = async (e) => {
     e.preventDefault();
-    if (!name.trim() || !at) { setError(t('Enter a name and a time.')); return; }
-    change(store.addReminder, { id: store.newId('rem'), name: name.trim(), times: [at] });
+    if (!name.trim() || times.some((at) => !at)) { setError(t('Enter a name and a time.')); return; }
+    const sorted = [...times].sort();
+    if (editing) change(store.updateReminder, editing.id, { name: name.trim(), times: sorted });
+    else change(store.addReminder, { id: store.newId('rem'), name: name.trim(), times: sorted });
     goBack();
+    if (editing) { showToast(t('Reminder updated')); return; }
     const allowed = await askForNotifications();
     showToast(allowed ? t('Reminder saved') : t('Reminder saved. Allow notifications in your browser to be alerted.'));
+  };
+  const remove = () => {
+    change(store.removeReminder, editing.id);
+    goBack();
+    showToast(t('Reminder removed'));
   };
 
   return (
     <form onSubmit={save}>
-      <Title>{t('Add reminder')}</Title>
+      <Title>{editing ? t('Edit reminder') : t('Add reminder')}</Title>
       <Field label={t('Reminder')} value={name} maxLength={120} onChange={(e) => setName(e.target.value)} />
-      <Field label={t('Time')} type="time" value={at} onChange={(e) => setAt(e.target.value)} />
+      {times.map((at, i) => (
+        // The times of one reminder have no name of their own, and their number never changes on this screen.
+        <Field key={i} label={t('Time')} type="time" value={at} onChange={(e) => setTimes((all) => all.map((x, n) => (n === i ? e.target.value : x)))} />
+      ))}
       <FormError>{error}</FormError>
       <div className="sp18" />
       <Button type="submit">{t('Save')}</Button>
       <p className="smallnote">{t('Repeats every day. Alerts work while Veda is open.')}</p>
+      {editing && <Button variant="plainlink" onClick={() => setRemoving(true)}>{t('Remove reminder')}</Button>}
+      {removing && editing && ( // once removed it is gone, a moment before this screen closes
+        <Sheet title={t('Remove reminder?')} onClose={() => setRemoving(false)}>
+          <p className="smallnote lead">{t(editing.name)}</p>
+          <Button onClick={remove}>{t('Remove')}</Button>
+        </Sheet>
+      )}
     </form>
   );
 }

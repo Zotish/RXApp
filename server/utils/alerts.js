@@ -35,13 +35,21 @@ function signingKeys() {
 /** The public half, which a browser needs to sign up. */
 export const alertKey = () => signingKeys().publicKey;
 
+const MAX_DEVICES = 8;
+
 export async function addDevice(userId, endpoint) {
   if (!isPushService(endpoint)) throw badRequest('This browser is not supported');
   // One line per device: it follows whoever signed in on it last.
   await db.prepare(`
     INSERT INTO alert_devices (endpoint, user_id) VALUES (?, ?)
-    ON CONFLICT(endpoint) DO UPDATE SET user_id = excluded.user_id
+    ON CONFLICT(endpoint) DO UPDATE SET user_id = excluded.user_id, created_at = datetime('now')
   `).run(endpoint, userId);
+  // Anyone with an account can sign a device up, so each person keeps only their newest few.
+  await db.prepare(`
+    DELETE FROM alert_devices WHERE user_id = ? AND endpoint NOT IN (
+      SELECT endpoint FROM alert_devices WHERE user_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ${MAX_DEVICES}
+    )
+  `).run(userId, userId);
 }
 
 async function ping(endpoint) {
@@ -82,3 +90,6 @@ export const alertDoctor = (doctorId) => pingAll(`
   JOIN users u ON u.id = a.user_id
   WHERE d.id = ? AND u.role IN ('doctor', 'admin')
 `, doctorId);
+
+/** Their booking was confirmed or called off by the clinic. */
+export const alertPatient = (userId) => pingAll('SELECT endpoint FROM alert_devices WHERE user_id = ?', userId);

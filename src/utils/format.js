@@ -16,7 +16,7 @@ export function parseServerDate(value) {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
-const localeFor = (language) => (language === 'bn' ? 'bn-BD' : 'en-GB');
+const localeFor = (language) => (language === 'bn' ? 'bn-BD-u-nu-beng' : 'en-GB'); // Bangla digits on every phone
 
 export function formatDate(value, language = 'en') {
   const date = parseServerDate(value);

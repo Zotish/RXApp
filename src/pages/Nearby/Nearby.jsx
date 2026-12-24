@@ -7,7 +7,7 @@ import { DIVISIONS } from '../../data/divisions.js';
 import HospitalMap from '../../features/nearby/HospitalMap';
 import MapWithList from '../../features/nearby/MapWithList';
 import {
-  RADII_KM, directionsUrl, phoneNumbers, savedById, telHref,
+  RADII_KM, directionsUrl, phoneNumbers, placeName, savedById, telHref,
 } from '../../features/nearby/hospitals.js';
 import {
   chooseArea, retryHospitals, retryLocation, showMatching, startHospitals, useHospitals,
@@ -26,7 +26,9 @@ function usePlaceText() {
     ? t('{n} m', { n: Math.round(km * 1000) })
     : t('{km} km', { km: num(km, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) }));
   const divisionName = (d) => (bn ? `${d.bn} বিভাগ` : `${d.en} division`);
-  return { type, distance, divisionName };
+  // A place saved before Bangla names existed still gets its Bangla name from the built-in list.
+  const nameOf = (h) => placeName(h.name_bn ? h : { ...h, name_bn: savedById(h.id)?.name_bn }, bn);
+  return { type, distance, divisionName, nameOf };
 }
 
 function AreaSheet({ area, onPick, onClose }) {
@@ -52,7 +54,7 @@ function AreaSheet({ area, onPick, onClose }) {
 
 export function Nearby() {
   const { t, bn, num } = useLang();
-  const { type, distance, divisionName } = usePlaceText();
+  const { type, distance, divisionName, nameOf } = usePlaceText();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [choosing, setChoosing] = useState(false);
@@ -130,7 +132,7 @@ export function Nearby() {
       {listed.length > 0 && (
         <div className="list flush">
           {listed.map((h) => (
-            <Row key={h.id} bold label={h.name} sub={showDistance ? `${type(h)} · ${distance(h.km)}` : type(h)} onClick={() => open(h)} />
+            <Row key={h.id} bold label={nameOf(h)} sub={showDistance ? `${type(h)} · ${distance(h.km)}` : type(h)} onClick={() => open(h)} />
           ))}
         </div>
       )}
@@ -170,7 +172,7 @@ export function HospitalDetail() {
   const { id } = useParams();
   const { state } = useLocation();
   const { t } = useLang();
-  const { type, distance, divisionName } = usePlaceText();
+  const { type, distance, divisionName, nameOf } = usePlaceText();
   const { care, change } = useCare();
   const { places, division, location, knowsWhere } = useHospitals();
   const showToast = useToast();
@@ -192,7 +194,7 @@ export function HospitalDetail() {
 
   return (
     <>
-      <Title>{place.name}</Title>
+      <Title>{nameOf(place)}</Title>
       <div className="mini">{type(place)}{knowsWhere && place.km !== undefined ? ` · ${distance(place.km)}` : ''}</div>
       <div className="sp24" />
       <HospitalMap small center={[place.lat, place.lon]} zoom={15} places={[place]} you={knowsWhere ? location : null} />
@@ -220,7 +222,7 @@ export function HospitalDetail() {
 
 export function SavedCare() {
   const { t } = useLang();
-  const { type } = usePlaceText();
+  const { type, nameOf } = usePlaceText();
   const { care } = useCare();
   return (
     <>
@@ -228,7 +230,7 @@ export function SavedCare() {
       <p className="section-caption">{t('Facilities')}</p>
       <div className="list">
         {care.savedFacilities.map((h) => (
-          <Row key={h.id} bold lead="pin" label={h.name} sub={type(h)} to={`/nearby/${encodeURIComponent(h.id)}`} state={{ place: h }} />
+          <Row key={h.id} bold lead="pin" label={nameOf(h)} sub={type(h)} to={`/nearby/${encodeURIComponent(h.id)}`} state={{ place: h }} />
         ))}
         {!care.savedFacilities.length && <Empty>{t('No saved facilities')}</Empty>}
       </div>

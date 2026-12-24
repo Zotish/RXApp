@@ -29,7 +29,7 @@ function toRow(check, language) {
   };
 }
 
-/** { history, loading, reload } */
+/** { history, loading, unreachable, reload } */
 export function useHistory() {
   const { user } = useAuth();
   const { language } = useLang();
@@ -52,7 +52,8 @@ export function useHistory() {
     const checks = status === 'ready' ? [...care.checks.filter((c) => !c.sent), ...server.checks] : care.checks;
     return checks.map((c) => toRow(c, language));
   }, [status, care.checks, server.checks, language]);
-  return { history, loading: status === 'loading', reload };
+  // Signed in, but the account could not be asked: its checks are not on this device, so the list is not simply empty.
+  return { history, loading: status === 'loading', unreachable: Boolean(userId) && status === 'offline', reload };
 }
 
 /** clear(): deletes every saved check, in the account and on this device. */

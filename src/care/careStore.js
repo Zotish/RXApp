@@ -66,7 +66,7 @@ export function emptyCare() {
     reminders: [], // { id, owner, kind: 'task' | 'medicine', name, times: ['09:00'], detail }
     done: [], // 'YYYY-MM-DD|reminderId|HH:MM', today only
     notes: [], // { id, owner, title, body, date }
-    records: [], // { id, owner, name, kind, date }
+    records: [], // { id, owner, name, kind, date, file?: { name, type, size } }
     visitQuestion: '',
     visitIncluded: ['notes', 'records'],
     checks: [], // { id, condition, name, age, at, sent }: saved symptom checks; `sent` once the account has it
@@ -217,6 +217,12 @@ export function saveMedicineReminders(state, { names, times, detail }) {
   return { ...state, reminders: [...others, ...added] };
 }
 
+export const updateReminder = (state, id, change) => ({
+  ...state,
+  reminders: state.reminders.map((r) => (r.id === id ? { ...r, ...change } : r)),
+  done: state.done.filter((d) => d.split('|')[1] !== id), // its times may have moved, so today starts again
+});
+
 export const removeReminder = (state, id) => ({
   ...state,
   reminders: state.reminders.filter((r) => r.id !== id),
@@ -250,8 +256,17 @@ export function saveNote(state, { id, title, body }, today = isoDay()) {
 }
 export const removeNote = (state, id) => ({ ...state, notes: state.notes.filter((n) => n.id !== id) });
 
-export const addRecord = (state, { id, name, kind, date }) => ({
-  ...state, records: [...state.records, { id, owner: state.activePerson, name, kind, date }],
+/** `file` says what is attached ({ name, type, size }); the photo or file itself is kept apart, see documentFiles.js. */
+export const addRecord = (state, { id, name, kind, date, file = null }) => ({
+  ...state, records: [...state.records, { id, owner: state.activePerson, name, kind, date, ...(file && { file }) }],
+});
+export const setRecordFile = (state, id, file) => ({
+  ...state,
+  records: state.records.map((r) => {
+    if (r.id !== id) return r;
+    const { file: old, ...rest } = r; // eslint-disable-line no-unused-vars
+    return file ? { ...rest, file } : rest;
+  }),
 });
 export const removeRecord = (state, id) => ({ ...state, records: state.records.filter((r) => r.id !== id) });
 

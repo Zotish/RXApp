@@ -3,7 +3,7 @@ import { Circle, CircleMarker, MapContainer, Marker, TileLayer, useMap, useMapEv
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { useLang } from '../../i18n/LanguageContext';
-import { groupPins } from './hospitals.js';
+import { groupPins, placeName } from './hospitals.js';
 import { showArea } from './showArea.js';
 
 const CIRCLE = { color: '#729f86', weight: 1.4, fillColor: '#5e997c', fillOpacity: 0.1 };
@@ -23,7 +23,7 @@ const PIN = pin(ICON);
 /** One pin per place; places that would overlap share a pin with their number, which zooms in. */
 function Pins({ places, onPick }) {
   const map = useMap();
-  const { t, num } = useLang();
+  const { t, num, bn } = useLang();
   const [zoom, setZoom] = useState(() => map.getZoom());
   useMapEvents({ zoomend: () => setZoom(map.getZoom()) });
   const groups = useMemo(
@@ -35,7 +35,7 @@ function Pins({ places, onPick }) {
     if (group.length === 1) {
       return (
         <Marker
-          key={first.id} position={[first.lat, first.lon]} icon={PIN} title={first.name} alt={first.name}
+          key={first.id} position={[first.lat, first.lon]} icon={PIN} title={placeName(first, bn)} alt={placeName(first, bn)}
           eventHandlers={onPick ? { click: () => onPick(first) } : undefined}
         />
       );

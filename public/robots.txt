@@ -1,0 +1,4 @@
+# Veda is still being tested, so search engines are asked to stay out.
+# At launch, replace the last line with "Allow: /".
+User-agent: *
+Disallow: /

@@ -1,25 +1,22 @@
 /* Booking rules (no React): which days and times are offered, and how a chosen
-   time travels in the address as at=YYYY-MM-DDTHH:MM (local time). */
-import { addDays, isoDay } from '../../care/careStore.js';
+   time travels in the address as at=YYYY-MM-DDTHH:MM (Bangladesh time). */
+import { bookingDays, dhakaDay, slotInstant } from './schedule.js';
 
-export const SLOTS = ['10:00', '10:30', '11:00', '15:00', '15:30', '16:00'];
-export const DAYS_OFFERED = 5;
-
-/** The next days, starting tomorrow so every time offered is still ahead. */
-export const bookingDays = (today = isoDay()) => Array.from({ length: DAYS_OFFERED }, (_, i) => addDays(today, i + 1));
+export { bookingDays };
 
 /** Reads at=… from the address. Returns null when it is malformed or already past. */
 export function parseSlot(at, now = new Date()) {
   const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})$/.exec(at || '');
   if (!match) return null;
-  const when = new Date(`${at}:00`);
-  if (Number.isNaN(when.getTime()) || isoDay(when) !== match[1] || when <= now) return null;
+  const when = slotInstant(match[1], match[2]);
+  // 31 February rolls over into March, so the day it lands on must be the day that was written.
+  if (Number.isNaN(when.getTime()) || dhakaDay(when) !== match[1] || when <= now) return null;
   return { date: match[1], time: match[2], when };
 }
 
 /** "December 2026", or "December 2026 – January 2027" when the days cross into a new month. */
 export function monthLabel(days, language = 'en') {
-  const name = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString(language === 'bn' ? 'bn-BD' : 'en-GB', { month: 'long', year: 'numeric' });
+  const name = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString(language === 'bn' ? 'bn-BD-u-nu-beng' : 'en-GB', { month: 'long', year: 'numeric' });
   const [first, last] = [name(days[0]), name(days[days.length - 1])];
   return first === last ? first : `${first} – ${last}`;
 }

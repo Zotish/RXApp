@@ -2,9 +2,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useCare } from '../../care/CareContext';
-import { addBooking, newId, toggleDoctor } from '../../care/careStore.js';
+import { addBooking, addDays, newId, toggleDoctor } from '../../care/careStore.js';
 import { useAuth } from '../../context/AuthContext';
-import { SLOTS, bookingDays, monthLabel, parseSlot } from '../../features/doctors/booking.js';
+import { bookingDays, monthLabel, parseSlot } from '../../features/doctors/booking.js';
+import { WEEK, isDoctorSlot, parseDays, parseHours, slotInstant, slotsFor } from '../../features/doctors/schedule.js';
 import { useDoctors } from '../../features/doctors/useDoctors';
 import { useLang } from '../../i18n/LanguageContext';
 import { publicAPI } from '../../services/api';
@@ -99,11 +100,28 @@ const useFee = () => {
   return (doctor) => (doctor.consultation_fee > 0 ? `৳${num(doctor.consultation_fee)}` : t('On request'));
 };
 
+const A_SATURDAY = '2026-12-26'; // to name the days of the week in the person's language
+
+/** "Sat – Thu · 6:00 PM – 9:00 PM", from the days and hours the clinic set for a doctor. */
+const useAvailability = () => {
+  const { t, day, time } = useLang();
+  return (doctor) => {
+    const days = parseDays(doctor.available_days);
+    const hours = parseHours(doctor.available_hours);
+    if (!days && !hours) return '';
+    const name = (code) => day(addDays(A_SATURDAY, WEEK.indexOf(code)), { weekday: 'short' });
+    const inARow = days && days.length > 2 && WEEK.indexOf(days.at(-1)) - WEEK.indexOf(days[0]) === days.length - 1;
+    const when = !days || days.length === WEEK.length ? t('Every day') : inARow ? `${name(days[0])} – ${name(days.at(-1))}` : days.map(name).join(', ');
+    return hours ? `${when} · ${time(hours.from)} – ${time(hours.to)}` : when;
+  };
+};
+
 export function DoctorDetail() {
   const { t, num } = useLang();
   const { care, change } = useCare();
   const showToast = useToast();
   const fee = useFee();
+  const availability = useAvailability();
   return (
     <WithDoctor>
       {(d) => {
@@ -117,7 +135,7 @@ export function DoctorDetail() {
             {d.qualification && <Detail label={t('Qualification')}>{d.qualification}</Detail>}
             {d.experience_years > 0 && <Detail label={t('Experience')}>{t('{n}+ years', { n: d.experience_years })}</Detail>}
             {d.rating > 0 && <Detail label={t('Rating')}>{num(d.rating, { maximumFractionDigits: 1, minimumFractionDigits: 1 })}</Detail>}
-            {(d.available_days || d.available_hours) && <Detail label={t('Available')}>{[d.available_days, d.available_hours].filter(Boolean).join(' · ')}</Detail>}
+            {availability(d) && <Detail label={t('Available')}>{availability(d)}</Detail>}
             {d.bio && <Section title={t('About')}><p>{d.bio}</p></Section>}
             <div className="sp18" />
             <Button to={doctorPath(d.id, '/schedule')}>{t('Book appointment')}</Button>
@@ -133,47 +151,65 @@ export function DoctorDetail() {
 }
 
 export function Schedule() {
+  return <WithDoctor>{(d) => <ScheduleFor d={d} />}</WithDoctor>;
+}
+
+/** The doctor's next days and their times; a time someone else already has cannot be chosen. */
+function ScheduleFor({ d }) {
   const { t, language, day, time, num } = useLang();
   const { user } = useAuth();
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const [days] = useState(() => bookingDays());
+  const [days] = useState(() => bookingDays(undefined, d));
+  const slots = slotsFor(d);
   const chosen = parseSlot(params.get('at'));
   const [date, setDate] = useState(days.includes(chosen?.date) ? chosen.date : days[0]);
-  const [slot, setSlot] = useState(SLOTS.includes(chosen?.time) ? chosen.time : SLOTS[0]);
+  const [picked, setPicked] = useState(chosen?.time);
+  const [taken, setTaken] = useState(() => (d.sample ? new Set() : null)); // null until the server has answered
 
+  useEffect(() => {
+    if (d.sample) return undefined;
+    let current = true;
+    const known = (list) => { if (current) setTaken(new Set(list)); };
+    // Without an answer every time stays open; the server still refuses one that is gone.
+    publicAPI.getTakenTimes(d.id).then((data) => known(data.taken || [])).catch(() => known([]));
+    return () => { current = false; };
+  }, [d.id, d.sample]);
+
+  if (!days.length) {
+    return <><Title>{t('Choose a time')}</Title><Empty>{t('No times to book yet')}</Empty><Button variant="secondary" to={PATH}>{t('Find a doctor')}</Button></>;
+  }
+  const isFree = (s) => !taken?.has(slotInstant(date, s).toISOString());
+  const free = slots.filter(isFree);
+  const slot = free.includes(picked) ? picked : free[0];
+
+  const next = () => {
+    const at = `at=${date}T${slot}`;
+    const review = doctorPath(d.id, `/review?${at}`);
+    navigate(doctorPath(d.id, `/schedule?${at}`), { replace: true }); // going back keeps the choice
+    navigate(d.sample || user ? review : `/login?redirect=${encodeURIComponent(review)}`);
+  };
   return (
-    <WithDoctor>
-      {(d) => {
-        const next = () => {
-          const at = `at=${date}T${slot}`;
-          const review = doctorPath(d.id, `/review?${at}`);
-          navigate(doctorPath(d.id, `/schedule?${at}`), { replace: true }); // going back keeps the choice
-          navigate(d.sample || user ? review : `/login?redirect=${encodeURIComponent(review)}`);
-        };
-        return (
-          <>
-            <Title>{t('Choose a time')}</Title>
-            <span className="label">{monthLabel(days, language)}</span>
-            <div className="dategrid" role="group" aria-label={t('Date')}>
-              {days.map((iso) => (
-                <button key={iso} type="button" className={iso === date ? 'active' : undefined} aria-pressed={iso === date} aria-label={day(iso)} onClick={() => setDate(iso)}>
-                  <span>{day(iso, { weekday: 'short' })}</span><strong>{num(iso.slice(8))}</strong>
-                </button>
-              ))}
-            </div>
-            <span className="label">{t('Time')}</span>
-            <div className="slotgrid" role="group" aria-label={t('Time')}>
-              {SLOTS.map((s) => (
-                <button key={s} type="button" className={s === slot ? 'active' : undefined} aria-pressed={s === slot} onClick={() => setSlot(s)}>{time(s)}</button>
-              ))}
-            </div>
-            <div className="sp24" />
-            <Button onClick={next}>{t('Continue')}</Button>
-          </>
-        );
-      }}
-    </WithDoctor>
+    <>
+      <Title>{t('Choose a time')}</Title>
+      <span className="label">{monthLabel(days, language)}</span>
+      <div className="dategrid" role="group" aria-label={t('Date')}>
+        {days.map((iso) => (
+          <button key={iso} type="button" className={iso === date ? 'active' : undefined} aria-pressed={iso === date} aria-label={day(iso)} onClick={() => setDate(iso)}>
+            <span>{day(iso, { weekday: 'short' })}</span><strong>{num(iso.slice(8))}</strong>
+          </button>
+        ))}
+      </div>
+      <span className="label">{t('Time')}</span>
+      <div className="slotgrid" role="group" aria-label={t('Time')}>
+        {slots.map((s) => (
+          <button key={s} type="button" disabled={!isFree(s)} className={s === slot ? 'active' : undefined} aria-pressed={s === slot} onClick={() => setPicked(s)}>{time(s)}</button>
+        ))}
+      </div>
+      {!free.length && <p className="smallnote">{t('No free time on this day. Choose another day.')}</p>}
+      <div className="sp24" />
+      <Button disabled={!slot || !taken} onClick={next}>{t('Continue')}</Button>
+    </>
   );
 }
 
@@ -215,7 +251,7 @@ export function Review() {
 
   return (
     <WithDoctor>
-      {(d) => (slot ? (
+      {(d) => (slot && (d.sample || isDoctorSlot(d, slot.when)) ? (
         <>
           <Title>{t('Review booking')}</Title>
           <div className="person booking-with">
@@ -230,7 +266,8 @@ export function Review() {
             as="textarea" label={t('What is it about? (optional)')} value={notes} maxLength={1000}
             placeholder={t('e.g. fever and cough for 3 days')} onChange={(e) => setNotes(e.target.value)}
           />
-          <FormError>{error}</FormError>
+          <FormError>{t(error)}</FormError>
+          {error && <Button variant="secondary" to={doctorPath(d.id, '/schedule')}>{t('Choose another time')}</Button>}
           <Button disabled={sending} onClick={() => confirm(d)}>
             {sending ? t('Sending…') : d.sample ? t('Confirm demo booking') : t('Confirm booking')}
           </Button>

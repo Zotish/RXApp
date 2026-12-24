@@ -36,6 +36,7 @@ export function Profile() {
         {user?.role === 'admin' && (
           <Row lead="shield" label={t('Admin')} sub={waiting ? waitingText : ''} to={waiting ? '/admin?section=consultations' : '/admin'} />
         )}
+        {user && <Row lead="logout" label={t('Sign out')} onClick={() => window.dispatchEvent(new CustomEvent('veda-logout'))} />}
       </div>
     </>
   );

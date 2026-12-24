@@ -1,25 +1,43 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { LayoutDashboard, Stethoscope, Pill, UserCog, Activity, ShieldPlus, Users, Calendar, Plus, X, Edit, Trash2, FileText, Video, Copy, Check } from 'lucide-react';
+import { LayoutDashboard, Stethoscope, UserCog, ShieldPlus, Users, Calendar, Plus, X, Edit, Eye, EyeOff, FileText, KeyRound, Video, Copy, Check } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { joinLink } from '../../features/doctors/booking.js';
+import { WEEK, parseDays, parseHours } from '../../features/doctors/schedule.js';
 import { useBookingAlerts } from '../../features/doctors/useBookingAlerts.js';
 import usePendingBookings from '../../features/doctors/usePendingBookings.js';
 import { adminAPI } from '../../services/api';
 import { formatDate, formatDateTime } from '../../utils/format';
 import './Admin.css';
 
+/* `one` names a single entry, for "Add doctor" and "Edit doctor". */
 const SECTIONS = [
   { id: 'dashboard', label: 'Dashboard', icon: <LayoutDashboard size={18}/> },
-  { id: 'conditions', label: 'Conditions', icon: <Stethoscope size={18}/> },
-  { id: 'symptoms', label: 'Symptoms', icon: <Activity size={18}/> },
-  { id: 'medicines', label: 'Medicines', icon: <Pill size={18}/> },
-  { id: 'doctors', label: 'Doctors', icon: <UserCog size={18}/> },
+  { id: 'conditions', label: 'Conditions', one: 'condition', icon: <Stethoscope size={18}/> },
+  { id: 'doctors', label: 'Doctors', one: 'doctor', icon: <UserCog size={18}/> },
   { id: 'users', label: 'Users', icon: <Users size={18}/> },
   { id: 'consultations', label: 'Consultations', icon: <Calendar size={18}/> },
-  { id: 'firstaid', label: 'First Aid', icon: <ShieldPlus size={18}/> },
+  { id: 'firstaid', label: 'First Aid', one: 'first-aid guide', icon: <ShieldPlus size={18}/> },
   { id: 'analytics', label: 'Analytics', icon: <FileText size={18}/> },
 ];
+
+const DAY_NAMES = { sat: 'Sat', sun: 'Sun', mon: 'Mon', tue: 'Tue', wed: 'Wed', thu: 'Thu', fri: 'Fri' };
+const CLOSED = ['completed', 'cancelled']; // a booking in one of these states cannot be changed any more
+const lines = (text) => String(text || '').split('\n').map((line) => line.trim()).filter(Boolean);
+const hour = (hhmm) => {
+  const [h, m] = hhmm.split(':').map(Number);
+  return new Date(2026, 0, 1, h, m).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+};
+
+/** "Sat–Thu · 6:00 PM – 9:00 PM", or what patients are offered while nothing is set. */
+function sits(doctor) {
+  const days = parseDays(doctor.available_days);
+  const hours = parseHours(doctor.available_hours);
+  const inARow = days && days.length > 2 && WEEK.indexOf(days.at(-1)) - WEEK.indexOf(days[0]) === days.length - 1;
+  const when = !days || days.length === WEEK.length ? 'Every day'
+    : inARow ? `${DAY_NAMES[days[0]]}–${DAY_NAMES[days.at(-1)]}` : days.map((d) => DAY_NAMES[d]).join(', ');
+  return `${when} · ${hours ? `${hour(hours.from)} – ${hour(hours.to)}` : 'usual times'}`;
+}
 
 /** A notice on this phone or computer for each new booking, even while Veda is closed. */
 function AlertSwitch({ onProblem }) {
@@ -55,6 +73,15 @@ function VideoLink({ link }) {
   );
 }
 
+/** Shown to patients, or hidden from them. Hiding keeps the entry and everything booked with it. */
+function ShownSwitch({ shown, onChange }) {
+  return (
+    <button className="admin-btn-sm" onClick={onChange} title={shown ? 'Hide from the app' : 'Show in the app'}>
+      {shown ? <EyeOff size={13}/> : <Eye size={13}/>}{shown ? 'Hide' : 'Show'}
+    </button>
+  );
+}
+
 export default function AdminPanel() {
   const { user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
@@ -66,6 +93,7 @@ export default function AdminPanel() {
   const [form, setForm] = useState({});
   const [error, setError] = useState('');
   const [pageError, setPageError] = useState('');
+  const [pageNote, setPageNote] = useState('');
   const [saving, setSaving] = useState(false);
   const { count: waiting, refresh: countWaiting } = usePendingBookings();
   const newBookings = section === 'consultations' ? waiting : 0;
@@ -77,10 +105,6 @@ export default function AdminPanel() {
         const d = await adminAPI.getDashboard(); setStats(d);
       } else if (section === 'conditions') {
         const d = await adminAPI.getConditions(); setData(d.conditions || []);
-      } else if (section === 'symptoms') {
-        const d = await adminAPI.getSymptoms(); setData(d.symptoms || []);
-      } else if (section === 'medicines') {
-        const d = await adminAPI.getMedicines(); setData(d.medicines || []);
       } else if (section === 'doctors') {
         const d = await adminAPI.getDoctors(); setData(d.doctors || []);
       } else if (section === 'users') {
@@ -102,78 +126,110 @@ export default function AdminPanel() {
     return () => clearTimeout(timer);
   }, [user, authLoading, navigate, loadSection, newBookings]); // a new booking also refreshes the open list
 
+  const openSection = (id) => { setSection(id); setData([]); setPageNote(''); };
+  const openAdd = () => { setForm({}); setModal('form'); setError(''); };
+  const closeModal = () => setModal(null);
+  const fail = (err) => setPageError(err.message);
+
   const handleSave = async () => {
     setSaving(true);
     try {
       setError('');
       if (section === 'conditions') {
-        const payload = { ...form, primary_care: form.primary_care_text?.split('\n').filter(Boolean), when_to_see_doctor: form.when_to_see_doctor_text?.split('\n').filter(Boolean), prevention_tips: form.prevention_tips_text?.split('\n').filter(Boolean), match_symptoms: form.match_symptoms_text?.split(',').map(s=>s.trim()).filter(Boolean) };
+        const payload = {
+          name: form.name, name_bn: form.name_bn || '', description: form.description || '', description_bn: form.description_bn || '',
+          primary_care: lines(form.primary_care_text), primary_care_bn: lines(form.primary_care_bn_text),
+          when_to_see_doctor: lines(form.when_to_see_doctor_text), when_to_see_doctor_bn: lines(form.when_to_see_doctor_bn_text),
+          match_symptoms: String(form.match_symptoms_text || '').split(',').map(s => s.trim()).filter(Boolean),
+        };
         if (form._editing) await adminAPI.updateCondition(form.id, payload);
         else await adminAPI.createCondition(payload);
-      } else if (section === 'symptoms') {
-        if (form._editing) await adminAPI.updateSymptom(form.id, form);
-        else await adminAPI.createSymptom(form);
-      } else if (section === 'medicines') {
-        if (form._editing) await adminAPI.updateMedicine(form.id, form);
-        else await adminAPI.createMedicine(form);
       } else if (section === 'doctors') {
-        if (form._editing) await adminAPI.updateDoctor(form.id, form);
-        else await adminAPI.createDoctor(form);
+        const { hours_from: from, hours_to: to } = form;
+        const payload = {
+          name: form.name, email: form.email, specialization: form.specialization || '', qualification: form.qualification || '',
+          experience_years: form.experience_years ?? '', consultation_fee: form.consultation_fee ?? '', bio: form.bio || '',
+          available_days: form.available_days || '', available_hours: from || to ? `${from || ''}-${to || ''}` : '',
+        };
+        if (form._editing) await adminAPI.updateDoctor(form.id, payload);
+        else await adminAPI.createDoctor({ ...payload, password: form.password });
       } else if (section === 'firstaid') {
-        const payload = { ...form, steps: form.steps_text?.split('\n').filter(Boolean) };
+        const payload = { title: form.title, title_bn: form.title_bn || '', urgency: form.urgency || 'moderate', steps: lines(form.steps_text), steps_bn: lines(form.steps_bn_text) };
         if (form._editing) await adminAPI.updateFirstAid(form.id, payload);
         else await adminAPI.createFirstAid(payload);
       }
-      setModal(null); setForm({}); loadSection();
+      closeModal(); setForm({}); loadSection();
     } catch (err) { setError(err.message); }
     finally { setSaving(false); }
-  };
-
-  const handleDelete = async (id) => {
-    if (!window.confirm('Deactivate this item? It will be hidden from users.')) return;
-    try {
-      if (section === 'conditions') await adminAPI.deleteCondition(id);
-      else if (section === 'symptoms') await adminAPI.deleteSymptom(id);
-      else if (section === 'medicines') await adminAPI.deleteMedicine(id);
-      loadSection();
-    } catch (err) { setPageError(err.message); }
   };
 
   const openEdit = (item) => {
     const f = { ...item, _editing: true };
     if (section === 'conditions') {
       f.primary_care_text = (item.primary_care||[]).join('\n');
+      f.primary_care_bn_text = (item.primary_care_bn||[]).join('\n');
       f.when_to_see_doctor_text = (item.when_to_see_doctor||[]).join('\n');
-      f.prevention_tips_text = (item.prevention_tips||[]).join('\n');
+      f.when_to_see_doctor_bn_text = (item.when_to_see_doctor_bn||[]).join('\n');
       f.match_symptoms_text = (item.match_symptoms||[]).join(', ');
     }
-    if (section === 'firstaid') { f.steps_text = (item.steps||[]).join('\n'); }
+    if (section === 'doctors') {
+      const hours = parseHours(item.available_hours);
+      f.available_days = (parseDays(item.available_days) || []).join(',');
+      f.hours_from = hours?.from || '';
+      f.hours_to = hours?.to || '';
+    }
+    if (section === 'firstaid') { f.steps_text = (item.steps||[]).join('\n'); f.steps_bn_text = (item.steps_bn||[]).join('\n'); }
     setForm(f); setModal('form'); setError('');
   };
 
+  /** Hides an entry from the app or brings it back. Nothing is deleted. */
+  const toggleShown = async (item, what) => {
+    if (item.is_active && !window.confirm(`Hide this ${what} from the app? Nothing is deleted, and you can show it again.`)) return;
+    const update = { conditions: adminAPI.updateCondition, doctors: adminAPI.updateDoctor, firstaid: adminAPI.updateFirstAid }[section];
+    try { await update(item.id, { is_active: !item.is_active }); loadSection(); } catch (err) { fail(err); }
+  };
+
+  const changeStatus = async (c, status) => {
+    const sure = { cancelled: 'Cancel this booking? The patient is told, and it cannot be reopened.', completed: 'Mark this visit as completed? It cannot be reopened.' }[status];
+    if (sure && !window.confirm(sure)) return;
+    try { await adminAPI.updateConsultationStatus(c.id, status); loadSection(); countWaiting(); } catch (err) { fail(err); }
+  };
+
+  const savePassword = async () => {
+    setSaving(true);
+    try {
+      setError('');
+      await adminAPI.resetUserPassword(form.id, form.password || '');
+      setPageNote(`New password saved for ${form.name || form.email}. Tell them yourself; Veda does not send it.`);
+      closeModal(); setForm({});
+    } catch (err) { setError(err.message); }
+    finally { setSaving(false); }
+  };
+
+  const set = (key) => (e) => setForm(p => ({ ...p, [key]: e.target.value }));
   const F = (key, label, type='text', full=false) => (
     <div className={`admin-field ${full?'admin-form-full':''}`} key={key}>
-      <label>{label}</label>
+      <label htmlFor={`admin-${key}`}>{label}</label>
       {type === 'textarea' ? (
-        <textarea value={form[key]||''} onChange={e=>setForm(p=>({...p,[key]:e.target.value}))} rows={4}/>
+        <textarea id={`admin-${key}`} value={form[key]||''} onChange={set(key)} rows={4}/>
       ) : type === 'select-urgency' ? (
-        <select value={form[key]||'moderate'} onChange={e=>setForm(p=>({...p,[key]:e.target.value}))}>
+        <select id={`admin-${key}`} value={form[key]||'moderate'} onChange={set(key)}>
           <option value="low">Low</option><option value="moderate">Moderate</option><option value="high">High</option><option value="critical">Critical</option>
         </select>
-      ) : type === 'select-severity' ? (
-        <select value={form[key]||'mild'} onChange={e=>setForm(p=>({...p,[key]:e.target.value}))}>
-          <option value="mild">Mild</option><option value="moderate">Moderate</option><option value="severe">Severe</option><option value="critical">Critical</option>
-        </select>
       ) : (
-        <input type={type} value={form[key]||''} onChange={e=>setForm(p=>({...p,[key]:e.target.value}))}/>
+        <input id={`admin-${key}`} type={type} value={form[key]??''} onChange={set(key)} step={type === 'time' ? 1800 : undefined}/>
       )}
     </div>
   );
+  const chosenDays = parseDays(form.available_days) || [];
+  const toggleDay = (day) => setForm(p => ({ ...p, available_days: WEEK.filter(d => (d === day ? !chosenDays.includes(d) : chosenDays.includes(d))).join(',') }));
 
   if (authLoading) {
     return <div className="admin-page"><div className="loader-spinner" aria-label="Loading admin panel" /></div>;
   }
   if (!user || user.role !== 'admin') return null;
+
+  const modalTitle = `${form._editing ? 'Edit' : 'Add'} ${SECTIONS.find(x => x.id === section)?.one || ''}`;
 
   return (
     <div className="admin-page" id="admin-page">
@@ -184,7 +240,7 @@ export default function AdminPanel() {
       <aside className="admin-sidebar">
         <div className="admin-sidebar-title">Admin Panel</div>
         {SECTIONS.map(s => (
-          <button key={s.id} className={`admin-nav-item ${section===s.id?'active':''}`} onClick={()=>{setSection(s.id);setData([]);}} id={`admin-nav-${s.id}`}>
+          <button key={s.id} className={`admin-nav-item ${section===s.id?'active':''}`} onClick={()=>openSection(s.id)} id={`admin-nav-${s.id}`}>
             {s.icon} {s.label}
             {s.id === 'consultations' && waiting > 0 && <span className="admin-count" aria-label={`${waiting} waiting`}>{waiting}</span>}
           </button>
@@ -193,6 +249,7 @@ export default function AdminPanel() {
 
       <main className="admin-main">
         {pageError && <div className="notice notice-error admin-page-error" role="alert"><p>{pageError}</p></div>}
+        {pageNote && !pageError && <div className="notice admin-page-note" role="status"><p>{pageNote}</p></div>}
         {/* DASHBOARD */}
         {section === 'dashboard' && stats && (
           <>
@@ -204,7 +261,7 @@ export default function AdminPanel() {
                 { label:'Consultations', value:stats.stats.totalConsultations },
                 { label:'Pending', value:stats.stats.pendingConsultations },
                 { label:'Symptom checks', value:stats.stats.totalChecks },
-                { label:'Conditions', value:stats.stats.totalConditions },
+                { label:'Conditions added here', value:stats.stats.totalConditions },
               ].map((item) => (
                 <div key={item.label} className="stat-card">
                   <div className="stat-value">{item.value}</div>
@@ -214,9 +271,9 @@ export default function AdminPanel() {
             </div>
             {stats.recentUsers?.length > 0 && (
               <div className="admin-table-wrapper">
-                <table className="admin-table"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Plan</th><th>Joined</th></tr></thead>
+                <table className="admin-table"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Joined</th></tr></thead>
                 <tbody>{stats.recentUsers.map(u=>(
-                  <tr key={u.id}><td>{u.name}</td><td>{u.email}</td><td>{u.role}</td><td>{u.subscription_plan}</td><td>{formatDate(u.created_at)}</td></tr>
+                  <tr key={u.id}><td>{u.name}</td><td>{u.email}</td><td>{u.role}</td><td>{formatDate(u.created_at)}</td></tr>
                 ))}</tbody></table>
               </div>
             )}
@@ -227,40 +284,22 @@ export default function AdminPanel() {
         {section === 'conditions' && (
           <>
             <div className="admin-page-header">
-              <h1 className="admin-page-title">Conditions / Diseases</h1>
-              <button className="admin-btn-add" onClick={()=>{setForm({});setModal('form');setError('');}}><Plus size={16}/>Add Condition</button>
+              <h1 className="admin-page-title">Conditions</h1>
+              <button className="admin-btn-add" onClick={openAdd}><Plus size={16}/>Add Condition</button>
             </div>
-            <div className="admin-table-wrapper"><table className="admin-table"><thead><tr><th>ID</th><th>Name</th><th>Name (BN)</th><th>Severity</th><th>Symptoms</th><th>Status</th><th>Actions</th></tr></thead>
+            <p className="admin-hint">
+              Veda&rsquo;s 29 built-in conditions and their medicines come with the app and are not listed here.
+              A condition you add appears in the app&rsquo;s symptom search, with your guidance and no medicines.
+              To add warning signs to a built-in condition, add one here with exactly the same name (for example &ldquo;Dengue Fever&rdquo;)
+              and fill in &ldquo;When to see a doctor&rdquo;: those lines then show on its page under &ldquo;When to seek care&rdquo;.
+            </p>
+            {data.length === 0 ? <div className="empty-state"><p>Nothing added yet.</p></div> :
+            <div className="admin-table-wrapper"><table className="admin-table"><thead><tr><th>Name</th><th>Name (BN)</th><th>Guidance</th><th>Warning signs</th><th>In the app</th><th>Actions</th></tr></thead>
             <tbody>{data.map(c=>(
-              <tr key={c.id}><td>{c.id}</td><td><strong>{c.name}</strong></td><td>{c.name_bn||'—'}</td><td><span className={`severity-badge severity-${c.severity}`}>{c.severity}</span></td><td>{(c.match_symptoms||[]).length}</td><td><span className={`admin-badge ${c.is_active?'badge-active':'badge-inactive'}`}>{c.is_active?'Active':'Off'}</span></td>
-              <td><div className="admin-actions"><button className="admin-btn-sm" onClick={()=>openEdit(c)}><Edit size={12}/></button><button className="admin-btn-sm danger" onClick={()=>handleDelete(c.id)}><Trash2 size={12}/></button></div></td></tr>
-            ))}</tbody></table></div>
-          </>
-        )}
-
-        {/* SYMPTOMS */}
-        {section === 'symptoms' && (
-          <>
-            <div className="admin-page-header"><h1 className="admin-page-title">Symptoms</h1>
-              <button className="admin-btn-add" onClick={()=>{setForm({});setModal('form');setError('');}}><Plus size={16}/>Add Symptom</button></div>
-            <div className="admin-table-wrapper"><table className="admin-table"><thead><tr><th>ID</th><th>Icon</th><th>Label</th><th>Label (BN)</th><th>Category</th><th>Emergency</th><th>Actions</th></tr></thead>
-            <tbody>{data.map(s=>(
-              <tr key={s.id}><td>{s.id}</td><td>{s.icon}</td><td>{s.label}</td><td>{s.label_bn||'—'}</td><td>{s.category}</td><td>{s.is_emergency?'Yes':'—'}</td>
-              <td><div className="admin-actions"><button className="admin-btn-sm" onClick={()=>openEdit(s)}><Edit size={12}/></button><button className="admin-btn-sm danger" onClick={()=>handleDelete(s.id)}><Trash2 size={12}/></button></div></td></tr>
-            ))}</tbody></table></div>
-          </>
-        )}
-
-        {/* MEDICINES */}
-        {section === 'medicines' && (
-          <>
-            <div className="admin-page-header"><h1 className="admin-page-title">Medicines</h1>
-              <button className="admin-btn-add" onClick={()=>{setForm({});setModal('form');setError('');}}><Plus size={16}/>Add Medicine</button></div>
-            <div className="admin-table-wrapper"><table className="admin-table"><thead><tr><th>Name</th><th>Generic</th><th>Category</th><th>Adults Dose</th><th>OTC</th><th>Actions</th></tr></thead>
-            <tbody>{data.map(m=>(
-              <tr key={m.id}><td><strong>{m.name}</strong></td><td>{m.generic_name||'—'}</td><td>{m.category||'—'}</td><td>{m.dosage_adults||'—'}</td><td>{m.is_otc?'Yes':'No'}</td>
-              <td><div className="admin-actions"><button className="admin-btn-sm" onClick={()=>openEdit(m)}><Edit size={12}/></button><button className="admin-btn-sm danger" onClick={()=>handleDelete(m.id)}><Trash2 size={12}/></button></div></td></tr>
-            ))}</tbody></table></div>
+              <tr key={c.id}><td><strong>{c.name}</strong></td><td>{c.name_bn||'—'}</td><td>{(c.primary_care||[]).length}</td><td>{(c.when_to_see_doctor||[]).length}</td>
+              <td><span className={`admin-badge ${c.is_active?'badge-active':'badge-inactive'}`}>{c.is_active?'Shown':'Hidden'}</span></td>
+              <td><div className="admin-actions"><button className="admin-btn-sm" onClick={()=>openEdit(c)} aria-label={`Edit ${c.name}`}><Edit size={12}/></button><ShownSwitch shown={Boolean(c.is_active)} onChange={()=>toggleShown(c, 'condition')}/></div></td></tr>
+            ))}</tbody></table></div>}
           </>
         )}
 
@@ -268,11 +307,12 @@ export default function AdminPanel() {
         {section === 'doctors' && (
           <>
             <div className="admin-page-header"><h1 className="admin-page-title">Doctors</h1>
-              <button className="admin-btn-add" onClick={()=>{setForm({});setModal('form');setError('');}}><Plus size={16}/>Add Doctor</button></div>
-            <div className="admin-table-wrapper"><table className="admin-table"><thead><tr><th>Name</th><th>Specialization</th><th>Experience</th><th>Fee</th><th>Rating</th><th>Actions</th></tr></thead>
+              <button className="admin-btn-add" onClick={openAdd}><Plus size={16}/>Add Doctor</button></div>
+            <div className="admin-table-wrapper"><table className="admin-table"><thead><tr><th>Name</th><th>Specialization</th><th>Experience</th><th>Fee</th><th>Sees patients</th><th>In the app</th><th>Actions</th></tr></thead>
             <tbody>{data.map(d=>(
-              <tr key={d.id}><td><strong>{d.name}</strong></td><td>{d.specialization}</td><td>{d.experience_years}y</td><td>{d.consultation_fee > 0 ? `৳${d.consultation_fee}` : '—'}</td><td>{d.rating > 0 ? Number(d.rating).toFixed(1) : '—'}</td>
-              <td><button className="admin-btn-sm" onClick={()=>openEdit(d)}><Edit size={12}/></button></td></tr>
+              <tr key={d.id}><td><strong>{d.name}</strong><p className="admin-note">{d.email}</p></td><td>{d.specialization||'—'}</td><td>{d.experience_years > 0 ? `${d.experience_years} y` : '—'}</td><td>{d.consultation_fee > 0 ? `৳${d.consultation_fee}` : '—'}</td><td>{sits(d)}</td>
+              <td><span className={`admin-badge ${d.is_active?'badge-active':'badge-inactive'}`}>{d.is_active?'Shown':'Hidden'}</span></td>
+              <td><div className="admin-actions"><button className="admin-btn-sm" onClick={()=>openEdit(d)} aria-label={`Edit ${d.name}`}><Edit size={12}/></button><ShownSwitch shown={Boolean(d.is_active)} onChange={()=>toggleShown(d, 'doctor')}/></div></td></tr>
             ))}</tbody></table></div>
           </>
         )}
@@ -281,16 +321,15 @@ export default function AdminPanel() {
         {section === 'users' && (
           <>
             <div className="admin-page-header"><h1 className="admin-page-title">Users</h1></div>
-            <div className="admin-table-wrapper"><table className="admin-table"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Plan</th><th>Joined</th></tr></thead>
+            <p className="admin-hint">Someone who forgot their password asks you. Set a new one here and tell them yourself.</p>
+            <div className="admin-table-wrapper"><table className="admin-table"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Joined</th><th>Actions</th></tr></thead>
             <tbody>{data.map(u=>(
               <tr key={u.id}><td>{u.name}</td><td>{u.email}</td>
-              <td><select className="admin-inline-select" value={u.role} aria-label={`Role for ${u.email}`} onChange={e=>adminAPI.updateUserRole(u.id,e.target.value).then(loadSection).catch(err=>setPageError(err.message))}>
+              <td><select className="admin-inline-select" value={u.role} aria-label={`Role for ${u.email}`} onChange={e=>adminAPI.updateUserRole(u.id,e.target.value).then(loadSection).catch(fail)}>
                 <option value="user">User</option><option value="doctor">Doctor</option><option value="admin">Admin</option>
               </select></td>
-              <td><select className="admin-inline-select" value={u.subscription_plan||'free'} aria-label={`Plan for ${u.email}`} onChange={e=>adminAPI.updateUserPlan(u.id,e.target.value).then(loadSection).catch(err=>setPageError(err.message))}>
-                <option value="free">Free</option><option value="basic">Basic</option><option value="premium">Premium</option>
-              </select></td>
-              <td>{formatDate(u.created_at)}</td></tr>
+              <td>{formatDate(u.created_at)}</td>
+              <td>{u.id !== user.id && <button className="admin-btn-sm" onClick={()=>{setForm({ id:u.id, name:u.name, email:u.email, password:'' });setModal('password');setError('');setPageNote('');}}><KeyRound size={13}/>New password</button>}</td></tr>
             ))}</tbody></table></div>
           </>
         )}
@@ -304,10 +343,10 @@ export default function AdminPanel() {
             <tbody>{data.map(c=>(
               <tr key={c.id}><td>{c.user_name||c.user_email}{c.notes && <p className="admin-note">{c.notes}</p>}</td><td>{c.doctor_name}</td><td>{formatDateTime(c.scheduled_at)}</td>
               <td><span className={`status-pill status-${c.status}`}>{c.status.replace('_',' ')}</span></td>
-              <td><select className="admin-inline-select" value={c.status} aria-label="Change status" onChange={e=>adminAPI.updateConsultationStatus(c.id,e.target.value).then(()=>{loadSection();countWaiting();}).catch(err=>setPageError(err.message))}>
+              <td><select className="admin-inline-select" value={c.status} disabled={CLOSED.includes(c.status)} aria-label="Change status" onChange={e=>changeStatus(c, e.target.value)}>
                 <option value="pending">Pending</option><option value="confirmed">Confirmed</option><option value="in_progress">In progress</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option>
               </select>
-              {c.meeting_link && ['pending','confirmed','in_progress'].includes(c.status) && <VideoLink link={joinLink(c.meeting_link)}/>}</td></tr>
+              {c.meeting_link && !CLOSED.includes(c.status) && <VideoLink link={joinLink(c.meeting_link)}/>}</td></tr>
             ))}</tbody></table></div>}
           </>
         )}
@@ -316,12 +355,15 @@ export default function AdminPanel() {
         {section === 'firstaid' && (
           <>
             <div className="admin-page-header"><h1 className="admin-page-title">First Aid Guides</h1>
-              <button className="admin-btn-add" onClick={()=>{setForm({});setModal('form');setError('');}}><Plus size={16}/>Add Guide</button></div>
-            <div className="admin-table-wrapper"><table className="admin-table"><thead><tr><th>Icon</th><th>Title</th><th>Urgency</th><th>Steps</th><th>Actions</th></tr></thead>
+              <button className="admin-btn-add" onClick={openAdd}><Plus size={16}/>Add Guide</button></div>
+            <p className="admin-hint">Veda&rsquo;s ten built-in guides come with the app and are not listed here. A guide you add appears in the app&rsquo;s First aid list after them.</p>
+            {data.length === 0 ? <div className="empty-state"><p>Nothing added yet.</p></div> :
+            <div className="admin-table-wrapper"><table className="admin-table"><thead><tr><th>Title</th><th>Title (BN)</th><th>Urgency</th><th>Steps</th><th>In the app</th><th>Actions</th></tr></thead>
             <tbody>{data.map(g=>(
-              <tr key={g.id}><td>{g.icon}</td><td><strong>{g.title}</strong></td><td><span className={`firstaid-card-urgency urgency-${g.urgency}`}>{g.urgency}</span></td><td>{(g.steps||[]).length}</td>
-              <td><button className="admin-btn-sm" onClick={()=>openEdit(g)}><Edit size={12}/></button></td></tr>
-            ))}</tbody></table></div>
+              <tr key={g.id}><td><strong>{g.title}</strong></td><td>{g.title_bn||'—'}</td><td><span className={`firstaid-card-urgency urgency-${g.urgency}`}>{g.urgency}</span></td><td>{(g.steps||[]).length}</td>
+              <td><span className={`admin-badge ${g.is_active?'badge-active':'badge-inactive'}`}>{g.is_active?'Shown':'Hidden'}</span></td>
+              <td><div className="admin-actions"><button className="admin-btn-sm" onClick={()=>openEdit(g)} aria-label={`Edit ${g.title}`}><Edit size={12}/></button><ShownSwitch shown={Boolean(g.is_active)} onChange={()=>toggleShown(g, 'guide')}/></div></td></tr>
+            ))}</tbody></table></div>}
           </>
         )}
 
@@ -342,28 +384,61 @@ export default function AdminPanel() {
 
       {/* FORM MODAL */}
       {modal === 'form' && (
-        <div className="admin-modal-overlay" onClick={()=>setModal(null)}>
+        <div className="admin-modal-overlay" onClick={closeModal}>
           <div className="admin-modal" onClick={e=>e.stopPropagation()}>
             <div className="modal-head">
-              <h3>{form._editing ? 'Edit' : 'Add'} {SECTIONS.find(x=>x.id===section)?.label.toLowerCase()}</h3>
-              <button type="button" className="modal-close" onClick={()=>setModal(null)} aria-label="Close"><X size={18}/></button>
+              <h3>{modalTitle}</h3>
+              <button type="button" className="modal-close" onClick={closeModal} aria-label="Close"><X size={18}/></button>
             </div>
             {error && <div className="notice notice-error" role="alert"><p>{error}</p></div>}
             <div className="admin-form-grid">
               {section === 'conditions' && (<>
-                {F('name','Name (EN)')}{F('name_bn','Name (BN)')}{F('name_hi','Name (HI)')}{F('severity','Severity','select-severity')}{F('category','Category')}
+                {F('name','Name (EN)')}{F('name_bn','Name (BN)')}
                 {F('description','Description (EN)','textarea',true)}{F('description_bn','Description (BN)','textarea',true)}
-                {F('primary_care_text','Primary Care (one per line)','textarea',true)}{F('when_to_see_doctor_text','When to See Doctor (one per line)','textarea',true)}
-                {F('prevention_tips_text','Prevention Tips (one per line)','textarea',true)}{F('match_symptoms_text','Matching Symptoms (comma-separated)','text',true)}{F('min_match','Min Matches','number')}
+                {F('primary_care_text','General guidance (EN, one per line)','textarea',true)}{F('primary_care_bn_text','General guidance (BN, one per line)','textarea',true)}
+                {F('when_to_see_doctor_text','When to see a doctor (EN, one per line)','textarea',true)}{F('when_to_see_doctor_bn_text','When to see a doctor (BN, one per line)','textarea',true)}
+                {F('match_symptoms_text','Search words (comma-separated)','text',true)}
+                <p className="admin-hint admin-form-full">Bangla readers see the Bangla lines you type here; where you leave them empty, they see the English ones.</p>
               </>)}
-              {section === 'symptoms' && (<>{F('id','ID')}{F('label','Label (EN)')}{F('label_bn','Label (BN)')}{F('label_hi','Label (HI)')}{F('category','Category')}{F('icon','Icon (emoji)')}{F('body_region','Body Region')}</>)}
-              {section === 'medicines' && (<>{F('name','Brand Name')}{F('generic_name','Generic Name')}{F('category','Category')}{F('dosage_adults','Adults Dosage')}{F('dosage_children','Children Dosage')}{F('side_effects','Side Effects','textarea',true)}{F('contraindications','Contraindications','textarea',true)}{F('description','Description','textarea',true)}</>)}
-              {section === 'doctors' && (<>{F('name','Full Name')}{F('email','Email','email')}{!form._editing&&F('password','Password','password')}{F('specialization','Specialization')}{F('qualification','Qualification')}{F('experience_years','Experience (years)','number')}{F('consultation_fee','Fee (৳)','number')}{F('bio','Bio','textarea',true)}</>)}
-              {section === 'firstaid' && (<>{F('title','Title (EN)')}{F('title_bn','Title (BN)')}{F('icon','Icon (emoji)')}{F('urgency','Urgency','select-urgency')}{F('steps_text','Steps (one per line)','textarea',true)}</>)}
+              {section === 'doctors' && (<>
+                {F('name','Full Name')}{F('email','Email (they sign in with it)','email')}{!form._editing&&F('password','Password','password')}{F('specialization','Specialization')}{F('qualification','Qualification')}{F('experience_years','Experience (years)','number')}{F('consultation_fee','Fee (৳)','number')}
+                <div className="admin-field admin-form-full" role="group" aria-labelledby="admin-days-label">
+                  <span className="admin-label" id="admin-days-label">Days the doctor sees patients</span>
+                  <div className="admin-days">
+                    {WEEK.map((d) => <label key={d}><input type="checkbox" checked={chosenDays.includes(d)} onChange={()=>toggleDay(d)}/>{DAY_NAMES[d]}</label>)}
+                  </div>
+                </div>
+                {F('hours_from','From','time')}{F('hours_to','Until','time')}
+                <p className="admin-hint admin-form-full">Patients can book a 30-minute visit on these days between these hours (Bangladesh time). Leave the days and hours empty to offer every day at 10:00, 10:30, 11:00, 3:00, 3:30 and 4:00.</p>
+                {F('bio','Bio','textarea',true)}
+              </>)}
+              {section === 'firstaid' && (<>{F('title','Title (EN)')}{F('title_bn','Title (BN)')}{F('urgency','Urgency','select-urgency')}{F('steps_text','Steps (EN, one per line)','textarea',true)}{F('steps_bn_text','Steps (BN, one per line)','textarea',true)}</>)}
             </div>
             <div className="modal-actions admin-modal-actions">
-              <button type="button" className="btn btn-secondary" onClick={()=>setModal(null)}>Cancel</button>
+              <button type="button" className="btn btn-secondary" onClick={closeModal}>Cancel</button>
               <button type="button" className="btn btn-primary" onClick={handleSave} disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* NEW PASSWORD */}
+      {modal === 'password' && (
+        <div className="admin-modal-overlay" onClick={closeModal}>
+          <div className="admin-modal admin-modal-small" onClick={e=>e.stopPropagation()}>
+            <div className="modal-head">
+              <h3>New password for {form.name || form.email}</h3>
+              <button type="button" className="modal-close" onClick={closeModal} aria-label="Close"><X size={18}/></button>
+            </div>
+            {error && <div className="notice notice-error" role="alert"><p>{error}</p></div>}
+            <div className="admin-field">
+              <label htmlFor="admin-new-password">New password (at least 8 characters)</label>
+              <input id="admin-new-password" type="text" autoComplete="off" autoCapitalize="none" spellCheck={false} value={form.password||''} onChange={set('password')}/>
+            </div>
+            <p className="admin-hint">They are signed out on every device and sign in with this password. They can change it under Privacy &amp; settings.</p>
+            <div className="modal-actions admin-modal-actions">
+              <button type="button" className="btn btn-secondary" onClick={closeModal}>Cancel</button>
+              <button type="button" className="btn btn-primary" onClick={savePassword} disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
             </div>
           </div>
         </div>

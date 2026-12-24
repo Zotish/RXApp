@@ -65,6 +65,8 @@ test('dates and times read naturally in both languages', () => {
   assert.match(formatDay('2026-12-16', 'bn'), /১৬/);
   assert.equal(formatDay('Sample entry', 'bn'), 'নমুনা');
   assert.equal(formatTime('14:00'), '2:00 PM');
-  assert.match(formatTime('14:00', 'bn'), /২:০০/);
+  assert.equal(formatTime('14:00', 'bn'), 'দুপুর ২:০০');
+  const bangla = { '00:30': 'রাত ১২:৩০', '03:17': 'রাত ৩:১৭', '09:05': 'সকাল ৯:০৫', '12:00': 'দুপুর ১২:০০', '16:30': 'বিকেল ৪:৩০', '18:00': 'সন্ধ্যা ৬:০০', '21:00': 'রাত ৯:০০' };
+  for (const [time, text] of Object.entries(bangla)) assert.equal(formatTime(time, 'bn'), text, time);
   assert.equal(formatTime('soon'), 'soon');
 });

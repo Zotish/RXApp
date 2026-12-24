@@ -20,7 +20,7 @@ const STATUS = {
 
 const FULL_DAY = { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' };
 
-/** For doctors: be told when a booking with them is confirmed or called off. */
+/** Be told when a booking is confirmed or called off, even while Veda is closed. */
 function AlertSwitch() {
   const { t } = useLang();
   const showToast = useToast();
@@ -41,7 +41,7 @@ export function Appointments() {
   return (
     <>
       <Title>{t('Appointments')}</Title>
-      {isDoctor && <AlertSwitch />}
+      {user && <AlertSwitch />}
       <div className="list">
         {appointments.map((a) => (
           <Row

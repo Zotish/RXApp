@@ -7,9 +7,11 @@ import bcrypt from 'bcryptjs';
 import db, { findUserIdByEmail, parseJson } from '../db.js';
 import { authenticate, requireAdmin } from '../middleware/auth.js';
 import { noStore } from '../middleware/security.js';
-import { alertDoctor } from '../utils/alerts.js';
+import { alertDoctor, alertPatient } from '../utils/alerts.js';
 import { translateObject } from '../utils/translator.js';
 import * as v from '../utils/validate.js';
+// Shared with the web app, so the admin panel, the booking screen and the API agree on a doctor's times.
+import { parseDays, parseHours } from '../../src/features/doctors/schedule.js';
 
 const router = Router();
 
@@ -85,7 +87,9 @@ router.get('/dashboard', async (req, res) => {
 const parseCondition = (c) => ({
   ...c,
   primary_care: parseJson(c.primary_care, []),
+  primary_care_bn: parseJson(c.primary_care_bn, []),
   when_to_see_doctor: parseJson(c.when_to_see_doctor, []),
+  when_to_see_doctor_bn: parseJson(c.when_to_see_doctor_bn, []),
   prevention_tips: parseJson(c.prevention_tips, []),
   match_symptoms: parseJson(c.match_symptoms, []),
   translations: parseJson(c.translations, null),
@@ -107,6 +111,9 @@ router.post('/conditions', async (req, res) => {
 
   const primaryCare = v.stringList(b.primary_care, 'Primary care') || [];
   const whenToSee = v.stringList(b.when_to_see_doctor, 'When to see a doctor') || [];
+  // The Bangla lines are typed by the clinic, so nothing a machine translated is shown as medical advice.
+  const primaryCareBn = v.stringList(b.primary_care_bn, 'Primary care (BN)') || [];
+  const whenToSeeBn = v.stringList(b.when_to_see_doctor_bn, 'When to see a doctor (BN)') || [];
   const prevention = v.stringList(b.prevention_tips, 'Prevention tips') || [];
   const matchSymptoms = v.stringList(b.match_symptoms, 'Matching symptoms', { maxItems: 100, maxLength: 120 }) || [];
   const description = v.optionalString(b.description, 'Description', { max: 4000 }) || null;
@@ -121,8 +128,9 @@ router.post('/conditions', async (req, res) => {
 
   await insertOrConflict(() => db.prepare(`
     INSERT INTO conditions (id, name, name_bn, severity, category, description, description_bn,
-      primary_care, when_to_see_doctor, prevention_tips, match_symptoms, min_match, translations)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      primary_care, when_to_see_doctor, prevention_tips, match_symptoms, min_match, translations,
+      primary_care_bn, when_to_see_doctor_bn)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     id, name,
     v.optionalString(b.name_bn, 'Name (BN)', { max: 120 }) || null,
@@ -132,7 +140,7 @@ router.post('/conditions', async (req, res) => {
     v.optionalString(b.description_bn, 'Description (BN)', { max: 4000 }) || null,
     JSON.stringify(primaryCare), JSON.stringify(whenToSee), JSON.stringify(prevention), JSON.stringify(matchSymptoms),
     v.optionalNumber(b.min_match, 'Min matches', { min: 1, max: 20, integer: true }) ?? 2,
-    JSON.stringify(translations),
+    JSON.stringify(translations), JSON.stringify(primaryCareBn), JSON.stringify(whenToSeeBn),
   ), 'A condition with this name already exists');
 
   res.status(201).json({ message: 'Condition created', id });
@@ -150,7 +158,9 @@ router.put('/conditions/:id', async (req, res) => {
     description_bn: v.optionalString(b.description_bn, 'Description (BN)', { max: 4000 }),
     description_hi: v.optionalString(b.description_hi, 'Description (HI)', { max: 4000 }),
     primary_care: jsonList(b.primary_care, 'Primary care'),
+    primary_care_bn: jsonList(b.primary_care_bn, 'Primary care (BN)'),
     when_to_see_doctor: jsonList(b.when_to_see_doctor, 'When to see a doctor'),
+    when_to_see_doctor_bn: jsonList(b.when_to_see_doctor_bn, 'When to see a doctor (BN)'),
     prevention_tips: jsonList(b.prevention_tips, 'Prevention tips'),
     match_symptoms: jsonList(b.match_symptoms, 'Matching symptoms', { maxItems: 100, maxLength: 120 }),
     min_match: v.optionalNumber(b.min_match, 'Min matches', { min: 1, max: 20, integer: true }),
@@ -279,14 +289,32 @@ router.get('/doctors', async (req, res) => {
   res.json({ doctors });
 });
 
+const isUnset = (value) => value === null || (typeof value === 'string' && value.trim() === '');
+/** Days as "sat,sun,…". An empty value clears them, which means every day. */
+function availableDays(value) {
+  if (value === undefined) return undefined;
+  if (isUnset(value)) return null;
+  const days = parseDays(value);
+  if (!days) throw v.badRequest('Choose the days from Saturday to Friday');
+  return days.join(',');
+}
+/** Hours as "18:00-21:00". An empty value clears them, which means the usual six times. */
+function availableHours(value) {
+  if (value === undefined) return undefined;
+  if (isUnset(value)) return null;
+  const hours = parseHours(value);
+  if (!hours) throw v.badRequest('Hours need a start and an end on the hour or half hour, with the end after the start');
+  return `${hours.from}-${hours.to}`;
+}
+
 const doctorProfile = (b) => ({
   specialization: v.optionalString(b.specialization, 'Specialization', { max: 120 }),
   qualification: v.optionalString(b.qualification, 'Qualification', { max: 200 }),
   experience_years: v.optionalNumber(b.experience_years, 'Experience', { min: 0, max: 70, integer: true }),
   bio: v.optionalString(b.bio, 'Bio', { max: 2000 }),
   consultation_fee: v.optionalNumber(b.consultation_fee, 'Fee', { min: 0, max: 100000 }),
-  available_days: v.optionalString(b.available_days, 'Available days', { max: 120 }),
-  available_hours: v.optionalString(b.available_hours, 'Available hours', { max: 120 }),
+  available_days: availableDays(b.available_days),
+  available_hours: availableHours(b.available_hours),
 });
 
 router.post('/doctors', async (req, res) => {
@@ -320,11 +348,18 @@ router.post('/doctors', async (req, res) => {
 
 router.put('/doctors/:id', async (req, res) => {
   const b = req.body || {};
-  await updateRow('doctors', req.params.id, {
-    name: b.name === undefined ? undefined : v.requiredString(b.name, 'Name', { max: 120 }),
-    ...doctorProfile(b),
-    is_active: v.optionalBoolean(b.is_active, 'Active'),
-  }, { label: 'Doctor' });
+  const name = b.name === undefined ? undefined : v.requiredString(b.name, 'Name', { max: 120 });
+  const email = b.email === undefined ? undefined : v.email(b.email);
+  const fields = { name, ...doctorProfile(b), is_active: v.optionalBoolean(b.is_active, 'Active') };
+
+  const doctor = await db.prepare('SELECT user_id FROM doctors WHERE id = ?').get(req.params.id);
+  if (!doctor) throw v.notFound('Doctor not found');
+  // The doctor signs in with this email, so it is kept on their account.
+  if (email && doctor.user_id && await findUserIdByEmail(email, doctor.user_id)) {
+    throw v.conflict('An account with this email already exists');
+  }
+  await updateRow('doctors', req.params.id, fields, { label: 'Doctor' });
+  if (doctor.user_id) await updateRow('users', doctor.user_id, { name, email }, { touch: true, label: 'User' });
   res.json({ message: 'Doctor updated' });
 });
 
@@ -349,9 +384,34 @@ async function assertNotLastAdmin(userId, nextRole) {
 
 router.put('/users/:id/role', async (req, res) => {
   const role = v.oneOf(req.body?.role, v.ROLES, 'Role');
-  await assertNotLastAdmin(req.params.id, role);
-  await updateRow('users', req.params.id, { role }, { touch: true, label: 'User' });
+  const { id } = req.params;
+  await assertNotLastAdmin(id, role);
+  await updateRow('users', id, { role }, { touch: true, label: 'User' });
+
+  // A doctor needs a profile to be found and booked; someone who is no longer a doctor leaves the list.
+  if (role === 'doctor') {
+    const { changes } = await db.prepare('UPDATE doctors SET is_active = 1 WHERE user_id = ?').run(id);
+    if (!changes) {
+      const user = await db.prepare('SELECT name FROM users WHERE id = ?').get(id);
+      await db.prepare('INSERT INTO doctors (id, user_id, name) VALUES (?, ?, ?)').run(uuidv4(), id, user.name || 'Doctor');
+    }
+  } else if (role === 'user') {
+    await db.prepare('UPDATE doctors SET is_active = 0 WHERE user_id = ?').run(id);
+  }
   res.json({ message: 'User role updated' });
+});
+
+// A person who forgot their password asks the clinic; the admin sets a new one and tells them.
+router.put('/users/:id/password', async (req, res) => {
+  const password = v.password(req.body?.password, 'New password');
+  if (req.params.id === req.user.id) throw v.badRequest('Change your own password under Privacy & settings');
+  const hashed = await bcrypt.hash(password, 10);
+  // A new token version signs the person out everywhere, so only the new password gets in.
+  const { changes } = await db.prepare(`
+    UPDATE users SET password = ?, token_version = COALESCE(token_version, 0) + 1, updated_at = datetime('now') WHERE id = ?
+  `).run(hashed, req.params.id);
+  if (!changes) throw v.notFound('User not found');
+  res.json({ message: 'Password changed' });
 });
 
 router.put('/users/:id/plan', async (req, res) => {
@@ -386,11 +446,19 @@ router.put('/consultations/:id/status', async (req, res) => {
     meetingLink = v.optionalString(b.meeting_link, 'Meeting link', { max: 500 });
     if (!/^https:\/\//i.test(meetingLink)) throw v.badRequest('Meeting link must start with https://');
   }
-  const before = await db.prepare('SELECT status, doctor_id FROM consultations WHERE id = ?').get(req.params.id);
+  const before = await db.prepare('SELECT status, doctor_id, user_id FROM consultations WHERE id = ?').get(req.params.id);
+  if (!before) throw v.notFound('Consultation not found');
+  // The patient has been told it is over, and its time may already belong to someone else.
+  if (['completed', 'cancelled'].includes(before.status) && status !== before.status) {
+    throw v.badRequest('This booking is closed and cannot be changed');
+  }
   await updateRow('consultations', req.params.id, { status, meeting_link: meetingLink }, { touch: true, label: 'Consultation' });
-  // The doctor hears about a visit that is now on, or no longer on.
-  const calledOff = status === 'cancelled' && before.status === 'confirmed';
-  if (before.status !== status && (status === 'confirmed' || calledOff)) await alertDoctor(before.doctor_id);
+  if (before.status !== status) {
+    // The doctor hears about a visit that is now on, or no longer on; the patient about the clinic's answer.
+    const calledOff = status === 'cancelled' && before.status === 'confirmed';
+    if (status === 'confirmed' || calledOff) await alertDoctor(before.doctor_id);
+    if (status === 'confirmed' || status === 'cancelled') await alertPatient(before.user_id);
+  }
   res.json({ message: 'Consultation updated' });
 });
 
@@ -443,17 +511,19 @@ router.post('/first-aid', async (req, res) => {
     throw v.conflict('A guide with this title already exists');
   }
   const steps = v.stringList(b.steps, 'Steps', { maxItems: 40, maxLength: 600 }) || [];
+  if (!steps.length) throw v.badRequest('Steps are required');
+  const stepsBn = v.stringList(b.steps_bn, 'Steps (BN)', { maxItems: 40, maxLength: 600 }) || [];
   const translations = await translateObject({ title, steps: steps.join('|') });
 
   await insertOrConflict(() => db.prepare(`
-    INSERT INTO first_aid_guides (id, title, title_bn, icon, urgency, steps, translations)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO first_aid_guides (id, title, title_bn, icon, urgency, steps, translations, steps_bn)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     id, title,
     v.optionalString(b.title_bn, 'Title (BN)', { max: 120 }) || null,
     v.optionalString(b.icon, 'Icon', { max: 16 }) || null,
     v.optionalOneOf(urgencyInput(b.urgency), URGENCIES, 'Urgency') || 'moderate',
-    JSON.stringify(steps), JSON.stringify(translations),
+    JSON.stringify(steps), JSON.stringify(translations), JSON.stringify(stepsBn),
   ), 'A guide with this title already exists');
 
   res.status(201).json({ message: 'First aid guide created', id });

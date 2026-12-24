@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { screenFor } from '../../ui/screens.js';
 import { AGE_GROUPS } from '../conditions/conditionSearch.js';
-import { ageIn, conditionIn, conditionNamed, destinationFor, screenForCommand } from './commands.js';
+import { ageIn, conditionIn, conditionNamed, destinationFor, guideNamed, isEmergency, screenForCommand } from './commands.js';
 
 test('commands open the right screen in both languages', () => {
   const cases = {
@@ -67,4 +67,26 @@ test('nonsense is not guessed at', () => {
   assert.equal(destinationFor('qwertyuiop'), null);
   assert.equal(destinationFor('   '), null);
   assert.equal(destinationFor(null), null);
+});
+
+test('a call for help is told apart from everything else', () => {
+  for (const said of ['ambulance', 'call an ambulance', '999', 'Call 999', 'emergency', 'জরুরি', '৯৯৯', 'অ্যাম্বুলেন্স ডাকুন']) assert.equal(isEmergency(said), true, said);
+  for (const said of ['fever', 'first aid', 'hospital', '', null]) assert.equal(isEmergency(said), false, String(said));
+});
+
+test('an injury opens its first-aid guide, not a condition that sounds alike', () => {
+  const cases = { burn: 'burns', 'I burnt my hand': 'burns', 'পুড়ে গেছে': 'burns', snake: 'snake_bite', 'সাপে কামড়েছে': 'snake_bite', bleeding: 'bleeding', 'he fainted': 'fainting', fracture: 'fracture', 'electric shock': 'electric_shock' };
+  for (const [said, id] of Object.entries(cases)) assert.equal(guideNamed(said)?.id, id, said);
+  assert.equal(destinationFor('burn'), '/first-aid/burns');
+  assert.equal(guideNamed('heartburn'), null);
+  assert.equal(destinationFor('heartburn'), '/symptom-checker?q=Gastritis%20%2F%20Acidity');
+  assert.equal(guideNamed('stroke'), null, 'a stroke is not heat stroke');
+});
+
+test('a whole sentence, or Bangla in English letters, still finds the condition', () => {
+  assert.equal(destinationFor('I have a fever'), '/symptom-checker?q=Fever');
+  assert.equal(destinationFor('আমার জ্বর হয়েছে'), `/symptom-checker?q=${encodeURIComponent('জ্বর')}`);
+  assert.equal(destinationFor('amar jor hoyeche'), '/symptom-checker?q=Fever');
+  assert.equal(destinationFor('pet betha'), '/symptom-checker?q=Abdominal%20Pain');
+  assert.equal(destinationFor('my dad is fine'), null);
 });

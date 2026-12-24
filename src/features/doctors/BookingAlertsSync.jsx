@@ -1,4 +1,4 @@
-/* Keeps booking alerts in step with who is signed in: renewed for admins and doctors,
+/* Keeps booking alerts in step with who is signed in: renewed while someone is,
    switched off as soon as they sign out. */
 import { useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';

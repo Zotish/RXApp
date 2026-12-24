@@ -154,6 +154,8 @@ export function DeleteAccount() {
     }
   };
 
+  // The account has just been deleted and Home is opening: no sign-in page that would lead back here.
+  if (busy && !user) return null;
   return (
     <SignedIn path="/settings/delete-account">
       {() => (

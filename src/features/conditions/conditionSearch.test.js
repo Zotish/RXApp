@@ -63,3 +63,21 @@ test('age labels exist in both languages', () => {
   }
   assert.equal(ageLabel('nope', 'en'), '');
 });
+
+test('names come first, and every name with the word is listed', () => {
+  assert.deepEqual(searchConditions('fever').map((c) => c.name), ['Fever', 'Dengue Fever']);
+  assert.deepEqual(searchConditions('pain').map((c) => c.name).sort(), ['Abdominal Pain', 'Knee Joint Pain', 'Low Back Pain (LBP)']);
+  assert.deepEqual(searchConditions('stomach').map((c) => c.name), ['Abdominal Pain'], 'another word is used only when no name fits');
+});
+
+test('Bangla typed in English letters is understood', () => {
+  const cases = { jor: 'Fever', 'pet betha': 'Abdominal Pain', 'matha byatha': 'Headache', kashi: 'Cough', bomi: 'Nausea & Vomiting', 'gola betha': 'Sore Throat', sordi: 'Common Cold', 'patla paykhana': 'Diarrhoea' };
+  for (const [typed, name] of Object.entries(cases)) assert.equal(searchConditions(typed)[0]?.name, name, typed);
+  assert.equal(findExactCondition('Jor').name, 'Fever');
+});
+
+test('a spelling slip is forgiven, a different word is not', () => {
+  const cases = { feverr: 'Fever', hedache: 'Headache', diarrea: 'Diarrhoea', 'matha beta': 'Headache', tonsilitis: 'Acute Tonsillitis', jaundise: 'Jaundice' };
+  for (const [typed, name] of Object.entries(cases)) assert.equal(searchConditions(typed)[0]?.name, name, typed);
+  for (const typed of ['xyz', 'covid', 'qwertyuiop', 'bone', 'cat']) assert.deepEqual(searchConditions(typed), [], typed);
+});

@@ -1,6 +1,6 @@
 import { test, before, after, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer } from './helpers.js';
+import { slotAt, startServer } from './helpers.js';
 
 let t;
 let doctorId;
@@ -132,10 +132,13 @@ describe('consultations', () => {
     const garbage = await t.request('POST', '/public/consultations', { token: u.token, body: { doctor_id: doctorId, scheduled_at: 'tomorrow-ish' } });
     assert.equal(garbage.status, 400);
 
+    const oddTime = await t.request('POST', '/public/consultations', { token: u.token, body: { doctor_id: doctorId, scheduled_at: inHours(30) } });
+    assert.equal(oddTime.status, 400, 'only the times the doctor offers can be booked');
+
     const ghost = await t.request('POST', '/public/consultations', { token: u.token, body: { doctor_id: 'nope', scheduled_at: inHours(24) } });
     assert.equal(ghost.status, 404);
 
-    const when = inHours(30);
+    const when = slotAt(1);
     const ok = await t.request('POST', '/public/consultations', { token: u.token, body: { doctor_id: doctorId, scheduled_at: when, notes: 'Headache' } });
     assert.equal(ok.status, 201);
     assert.equal(ok.body.meetingLink, undefined, 'link is not handed out before confirmation');
@@ -152,7 +155,7 @@ describe('consultations', () => {
 
   test('tapping "Book" twice at the same moment makes one booking', async () => {
     const u = await t.registerUser();
-    const body = { doctor_id: doctorId, scheduled_at: inHours(72) };
+    const body = { doctor_id: doctorId, scheduled_at: slotAt(2) };
     const answers = await Promise.all([1, 2, 3].map(() => t.request('POST', '/public/consultations', { token: u.token, body })));
     assert.deepEqual(answers.map((a) => a.status).sort(), [201, 409, 409]);
     const mine = await t.request('GET', '/public/consultations/my', { token: u.token });
@@ -162,7 +165,7 @@ describe('consultations', () => {
   test('meeting link appears after an admin confirms; users can cancel their own bookings only', async () => {
     const owner = await t.registerUser();
     const other = await t.registerUser();
-    const booked = await t.request('POST', '/public/consultations', { token: owner.token, body: { doctor_id: doctorId, scheduled_at: inHours(48) } });
+    const booked = await t.request('POST', '/public/consultations', { token: owner.token, body: { doctor_id: doctorId, scheduled_at: slotAt(3) } });
 
     const admin = await t.adminToken();
     await t.request('PUT', `/admin/consultations/${booked.body.id}/status`, { token: admin, body: { status: 'confirmed' } });

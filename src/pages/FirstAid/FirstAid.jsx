@@ -7,12 +7,18 @@ import { useVoice } from '../../context/VoiceContext';
 import { firstAidGuides } from '../../data/firstAidGuides.js';
 import { splitStep } from '../../data/guideSteps.js';
 import { getLocalized } from '../../data/medicalData';
+import { useClinicContent } from '../../features/content/useClinicContent.js';
 import { useLang } from '../../i18n/LanguageContext';
 import EmergencySheet from '../../ui/EmergencySheet';
 import { Button, CheckRow, Empty, IconButton, Row, SearchBar, Title } from '../../ui/kit';
 import { useToast } from '../../ui/ToastContext';
 
 const FIRST_SHOWN = 6;
+/** Veda's own guides, then the ones the clinic added in the admin panel. */
+const useGuides = () => {
+  const { guides: added } = useClinicContent();
+  return useMemo(() => [...firstAidGuides, ...added], [added]);
+};
 const isEmergencyWord = (said) => ['999', '৯৯৯', 'জরুরী', 'জরুরি'].some((w) => said.includes(w));
 
 export function FirstAid() {
@@ -21,10 +27,11 @@ export function FirstAid() {
   const [query, setQuery] = useState('');
   const [showAll, setShowAll] = useState(false);
   const [calling, setCalling] = useState(false);
+  const guides = useGuides();
 
   const titleOf = (g) => getLocalized(g, 'title', language);
   const typed = query.trim().toLowerCase();
-  const matches = firstAidGuides.filter((g) => !typed || `${g.title} ${g.translations.bn.title}`.toLowerCase().includes(typed));
+  const matches = guides.filter((g) => !typed || `${g.title} ${g.translations.bn.title}`.toLowerCase().includes(typed));
   const visible = showAll || typed ? matches : matches.slice(0, FIRST_SHOWN);
 
   // Voice: "burns", "choking", "call 999".
@@ -122,7 +129,7 @@ function GuideSteps({ guide }) {
 
 export function Guide() {
   const { id } = useParams();
-  const guide = firstAidGuides.find((g) => g.id === id);
+  const guide = useGuides().find((g) => g.id === id);
   if (!guide) return <Navigate to="/first-aid" replace />;
   return <GuideSteps key={guide.id} guide={guide} />;
 }
@@ -130,7 +137,7 @@ export function Guide() {
 export function OfflineLibrary() {
   const { t, language } = useLang();
   const { care } = useCare();
-  const saved = firstAidGuides.filter((g) => care.savedGuides.includes(g.id));
+  const saved = useGuides().filter((g) => care.savedGuides.includes(g.id));
   return (
     <>
       <Title>{t('Offline library')}</Title>

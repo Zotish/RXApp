@@ -6,7 +6,11 @@ import { useVoice } from '../../context/VoiceContext';
 import { useLang } from '../../i18n/LanguageContext';
 import { safeRedirect } from '../../utils/format';
 import { Button, Field, FormError, PasswordField, Title } from '../../ui/kit';
+import Sheet from '../../ui/Sheet';
 import { useToast } from '../../ui/ToastContext';
+
+/** Shown under "Forgot password?" when set, for example a phone or WhatsApp number. */
+const SUPPORT_CONTACT = (import.meta.env.VITE_SUPPORT_CONTACT || '').trim();
 
 export default function AuthPage() {
   const { t, bn, language } = useLang();
@@ -21,6 +25,7 @@ export default function AuthPage() {
   const [form, setForm] = useState({ name: '', email: '', phone: '', password: '' });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [forgot, setForgot] = useState(false);
   const [voiceField, setVoiceField] = useState(null); // the field the voice assistant is asking for
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
 
@@ -114,11 +119,22 @@ export default function AuthPage() {
         autoComplete={registering ? 'new-password' : 'current-password'} onChange={set('password')}
         hint={registering ? t('At least 8 characters') : undefined}
       />
+      {!registering && <Button variant="plainlink" onClick={() => setForgot(true)}>{t('Forgot password?')}</Button>}
       <FormError>{error}</FormError>
       <div className="sp12" />
       <Button type="submit" disabled={busy}>{busy ? t('Please wait…') : registering ? t('Create account') : t('Sign in')}</Button>
       <div className="sp12" />
-      <Button variant="secondary" to={otherMode()} replace>{registering ? t('I already have an account') : t('Create account')}</Button>
+      {/* A message about one form says nothing about the other. */}
+      <Button variant="secondary" to={otherMode()} replace onClick={() => setError('')}>{registering ? t('I already have an account') : t('Create account')}</Button>
+
+      {forgot && (
+        <Sheet title={t('Forgot password?')} onClose={() => setForgot(false)}>
+          <p className="smallnote lead">{t('Ask the Veda team to set a new password for you.')}</p>
+          {SUPPORT_CONTACT && <p className="smallnote lead">{t('Contact: {contact}', { contact: SUPPORT_CONTACT })}</p>}
+          <p className="smallnote lead">{t('Sign in with it, then change it under Privacy & settings.')}</p>
+          <Button onClick={() => setForgot(false)}>{t('Done')}</Button>
+        </Sheet>
+      )}
     </form>
   );
 }

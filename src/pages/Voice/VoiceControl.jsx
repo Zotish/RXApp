@@ -2,8 +2,9 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useVoice } from '../../context/VoiceContext';
-import { destinationFor } from '../../features/voice/commands.js';
+import { destinationFor, isEmergency } from '../../features/voice/commands.js';
 import { useLang } from '../../i18n/LanguageContext';
+import EmergencySheet from '../../ui/EmergencySheet';
 import Icon from '../../ui/Icon';
 import { Button, Row } from '../../ui/kit';
 import { useToast } from '../../ui/ToastContext';
@@ -17,6 +18,7 @@ export default function VoiceControl() {
   const showToast = useToast();
   const [command, setCommand] = useState('');
   const [supported] = useState(speechSupported);
+  const [calling, setCalling] = useState(false);
 
   const onMic = () => {
     if (!voiceEnabled) toggleVoice();
@@ -34,6 +36,7 @@ export default function VoiceControl() {
   const go = (e) => {
     e.preventDefault();
     if (!command.trim()) { showToast(t('Type a command')); return; }
+    if (isEmergency(command)) { setCalling(true); return; } // "ambulance", "999": the call sheet, at once
     const to = destinationFor(command);
     if (to) navigate(to);
     else showToast(t('Command not recognized'));
@@ -69,6 +72,7 @@ export default function VoiceControl() {
         <Row label={t('Family')} to="/family" />
         <Row label={t('Fever')} to={destinationFor('fever')} />
       </div>
+      {calling && <EmergencySheet onClose={() => setCalling(false)} />}
     </>
   );
 }

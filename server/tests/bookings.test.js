@@ -4,9 +4,9 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import jwt from 'jsonwebtoken';
 import crypto from 'node:crypto';
-import { startServer } from './helpers.js';
+import { dayFromNow, slotAt, startServer } from './helpers.js';
+import { slotInstant } from '../../src/features/doctors/schedule.js';
 
-const inHours = (n) => new Date(Date.now() + n * 3600 * 1000).toISOString();
 const DOCTOR = { name: 'Dr. Amina', email: 'amina@test.local', password: 'Password#123' };
 
 let t;
@@ -22,10 +22,11 @@ before(async () => {
 });
 after(() => t.stop());
 
-let hours = 24;
+let next = 0;
+const request = (patient, body) => t.request('POST', '/public/consultations', { token: patient.token, body });
 async function book(patient, notes) {
-  hours += 1;
-  const res = await t.request('POST', '/public/consultations', { token: patient.token, body: { doctor_id: doctor.id, scheduled_at: inHours(hours), notes } });
+  next += 1;
+  const res = await request(patient, { doctor_id: doctor.id, scheduled_at: slotAt(next), notes });
   assert.equal(res.status, 201);
   return res.body.id;
 }
@@ -82,6 +83,71 @@ describe('the doctor', () => {
   });
 });
 
+describe('times', () => {
+  const taken = async (id = doctor.id) => (await t.request('GET', `/public/doctors/${id}/taken`)).body.taken;
+
+  test('a time belongs to one patient; it is free again once that booking is called off', async () => {
+    const [first, second] = [await t.registerUser(), await t.registerUser()];
+    const body = { doctor_id: doctor.id, scheduled_at: slotAt(200) };
+    const mine = await request(first, body);
+    assert.equal(mine.status, 201);
+    assert.ok((await taken()).includes(body.scheduled_at));
+
+    const theirs = await request(second, body);
+    assert.equal(theirs.status, 409);
+    assert.match(theirs.body.error, /just been taken/);
+    assert.match((await request(first, body)).body.error, /already have a booking/);
+
+    await t.request('PUT', `/public/consultations/${mine.body.id}/cancel`, { token: first.token });
+    assert.ok(!(await taken()).includes(body.scheduled_at));
+    assert.equal((await request(second, body)).status, 201);
+  });
+
+  test('two people asking for one time at the same moment: one gets it', async () => {
+    const people = await Promise.all([1, 2, 3].map(() => t.registerUser()));
+    const body = { doctor_id: doctor.id, scheduled_at: slotAt(201) };
+    const answers = await Promise.all(people.map((p) => request(p, body)));
+    assert.deepEqual(answers.map((a) => a.status).sort(), [201, 409, 409]);
+  });
+
+  test('a doctor with set days and hours is booked only inside them, and never by themself', async () => {
+    const evening = { name: 'Dr. Evening', email: 'evening@test.local', password: 'Password#123', available_days: 'sat, sun,mon,tue,wed,thu', available_hours: '18:00-21:00' };
+    const made = await t.request('POST', '/admin/doctors', { token: admin, body: evening });
+    assert.equal(made.status, 201);
+    const listed = (await t.request('GET', '/public/doctors')).body.doctors.find((d) => d.id === made.body.id);
+    assert.deepEqual([listed.available_days, listed.available_hours], ['sat,sun,mon,tue,wed,thu', '18:00-21:00']);
+
+    const days = Array.from({ length: 7 }, (_, i) => dayFromNow(i + 1));
+    const friday = days.find((d) => new Date(`${d}T00:00:00Z`).getUTCDay() === 5);
+    const open = days.find((d) => d !== friday);
+    const patient = await t.registerUser();
+    const at = (day, time) => request(patient, { doctor_id: made.body.id, scheduled_at: slotInstant(day, time).toISOString() });
+
+    assert.equal((await at(friday, '18:30')).status, 400, 'closed on Friday');
+    assert.equal((await at(open, '10:00')).status, 400, 'not in the morning');
+    assert.equal((await at(open, '21:00')).status, 400, 'the last visit starts at 20:30');
+    assert.equal((await request(patient, { doctor_id: made.body.id, scheduled_at: new Date(slotInstant(open, '18:30').getTime() + 7 * 60000).toISOString() })).status, 400);
+    assert.equal((await at(open, '18:30')).status, 201);
+
+    const self = (await t.request('POST', '/auth/login', { body: evening })).body.token;
+    const own = await t.request('POST', '/public/consultations', { token: self, body: { doctor_id: made.body.id, scheduled_at: slotInstant(open, '19:00').toISOString() } });
+    assert.equal(own.status, 400);
+    assert.match(own.body.error, /yourself/);
+  });
+
+  test('the admin can only save real days and hours, and can clear them', async () => {
+    const put = (body) => t.request('PUT', `/admin/doctors/${doctor.id}`, { token: admin, body });
+    for (const body of [{ available_days: 'funday' }, { available_days: 'Sat–Thu' }, { available_hours: '9-5' }, { available_hours: '18:00-17:00' }, { available_hours: '09:15-10:00' }]) {
+      assert.equal((await put(body)).status, 400, JSON.stringify(body));
+    }
+    assert.equal((await put({ available_days: 'fri,sat', available_hours: '09:00-12:00' })).status, 200);
+    const row = () => t.db.prepare('SELECT available_days, available_hours FROM doctors WHERE id = ?').get(doctor.id);
+    assert.deepEqual({ ...(await row()) }, { available_days: 'sat,fri', available_hours: '09:00-12:00' });
+    assert.equal((await put({ available_days: '', available_hours: '' })).status, 200);
+    assert.deepEqual({ ...(await row()) }, { available_days: null, available_hours: null });
+  });
+});
+
 describe('the admin', () => {
   test('gets the note, the link and the number waiting, with waiting bookings first', async () => {
     const pending = async () => (await t.request('GET', '/admin/consultations/pending', { token: admin })).body;
@@ -100,6 +166,59 @@ describe('the admin', () => {
     const states = consultations.map((c) => c.status === 'pending');
     assert.deepEqual(states, [...states].sort((a, b) => b - a));
     assert.equal((await t.request('GET', '/admin/consultations/pending', { token: doctor.token })).status, 403);
+  });
+});
+
+describe('the admin and accounts', () => {
+  test('a closed booking stays closed', async () => {
+    const id = await book(await t.registerUser());
+    assert.equal((await setStatus(id, 'cancelled')).status, 200);
+    for (const status of ['pending', 'confirmed', 'completed']) assert.equal((await setStatus(id, status)).status, 400, status);
+    assert.equal((await setStatus(id, 'cancelled')).status, 200, 'saying the same again is harmless');
+    assert.equal((await setStatus('no-such-id', 'confirmed')).status, 404);
+  });
+
+  test('making someone a doctor gives them a profile; taking it away hides it', async () => {
+    const person = await t.registerUser({ name: 'Nasrin Akter' });
+    const listed = async () => (await t.request('GET', '/public/doctors')).body.doctors.filter((d) => d.name === 'Nasrin Akter').length;
+    const role = (value) => t.request('PUT', `/admin/users/${person.user.id}/role`, { token: admin, body: { role: value } });
+    assert.equal(await listed(), 0);
+    await role('doctor');
+    assert.equal(await listed(), 1);
+    await role('user');
+    assert.equal(await listed(), 0);
+    await role('doctor');
+    assert.equal(await listed(), 1, 'the same profile comes back, not a second one');
+    await role('user');
+  });
+
+  test('the admin can set a new password for someone who forgot theirs', async () => {
+    const person = await t.registerUser();
+    const reset = (id, password, token = admin) => t.request('PUT', `/admin/users/${id}/password`, { token, body: { password } });
+    assert.equal((await reset(person.user.id, 'short')).status, 400);
+    assert.equal((await reset(person.user.id, 'NewPassword#9', person.token)).status, 403);
+    assert.equal((await reset('no-such-id', 'NewPassword#9')).status, 404);
+    assert.equal((await reset(person.user.id, 'NewPassword#9')).status, 200);
+
+    assert.equal((await t.request('GET', '/auth/me', { token: person.token })).status, 401, 'signed out everywhere');
+    assert.equal((await t.request('POST', '/auth/login', { body: { email: person.user.email, password: person.password } })).status, 401);
+    assert.equal((await t.request('POST', '/auth/login', { body: { email: person.user.email, password: 'NewPassword#9' } })).status, 200);
+
+    const me = (await t.request('GET', '/auth/me', { token: admin })).body.user;
+    assert.equal((await reset(me.id, 'AnotherPass#9')).status, 400, 'their own goes through Privacy & settings');
+  });
+
+  test("a doctor's email and name can be corrected, but not to someone else's email", async () => {
+    const made = await t.request('POST', '/admin/doctors', { token: admin, body: { name: 'Dr. Typo', email: 'tpyo@test.local', password: 'Password#123' } });
+    const put = (body) => t.request('PUT', `/admin/doctors/${made.body.id}`, { token: admin, body });
+    assert.equal((await put({ email: DOCTOR.email })).status, 409);
+    assert.equal((await put({ email: 'not-an-email' })).status, 400);
+    assert.equal((await put({ name: 'Dr. Typo Fixed', email: 'typo@test.local' })).status, 200);
+    const signIn = await t.request('POST', '/auth/login', { body: { email: 'typo@test.local', password: 'Password#123' } });
+    assert.equal(signIn.status, 200);
+    assert.equal(signIn.body.user.name, 'Dr. Typo Fixed');
+    assert.equal((await put({ is_active: false })).status, 200);
+    assert.ok(!(await t.request('GET', '/public/doctors')).body.doctors.some((d) => d.id === made.body.id));
   });
 });
 
@@ -180,11 +299,30 @@ describe('alerts', () => {
     await signUp(admin, at('admin'));
   });
 
-  test('only doctors and admins can sign a device up, and only at a real push service', async () => {
-    const user = await t.registerUser();
+  test('the patient hears when the clinic confirms or calls off their booking', async () => {
+    const patient = await t.registerUser();
+    assert.equal((await signUp(patient.token, at('patient'))).status, 201);
+    const id = await book(patient);
+    await setStatus(id, 'confirmed');
+    await setStatus(id, 'in_progress');
+    assert.deepEqual(pings.map((p) => p.to).sort(), ['admin', 'doctor', 'patient']);
+    pings = [];
+    await setStatus(id, 'cancelled');
+    assert.deepEqual(pings.map((p) => p.to), ['patient'], 'the doctor was told when it was confirmed, the visit was already under way');
+    await t.db.prepare("DELETE FROM alert_devices WHERE endpoint LIKE '%/patient'").run();
+  });
+
+  test('a person keeps only their newest few devices', async () => {
+    const person = await t.registerUser();
+    for (let i = 1; i <= 10; i += 1) assert.equal((await signUp(person.token, at(`phone-${i}`))).status, 201);
+    const kept = (await t.db.prepare('SELECT endpoint FROM alert_devices WHERE user_id = ?').all(person.user.id)).map((d) => Number(d.endpoint.split('-').pop())).sort((a, b) => a - b);
+    assert.deepEqual(kept, [3, 4, 5, 6, 7, 8, 9, 10]);
+    await t.db.prepare('DELETE FROM alert_devices WHERE user_id = ?').run(person.user.id);
+  });
+
+  test('a device is signed up only by someone signed in, and only at a real push service', async () => {
     assert.equal((await signUp(undefined, at('x'))).status, 401);
-    assert.equal((await signUp(user.token, at('x'))).status, 403);
-    assert.equal((await t.request('GET', '/public/alerts', { token: user.token })).status, 403);
+    assert.equal((await t.request('GET', '/public/alerts')).status, 401);
     for (const endpoint of ['https://example.com/a', 'https://fcm.googleapis.com.evil.example/a', 'http://169.254.169.254/latest', 'https://evil.example/?https://fcm.googleapis.com/', '', 7]) {
       assert.equal((await signUp(doctor.token, endpoint)).status, 400, String(endpoint));
     }

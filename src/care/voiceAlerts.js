@@ -37,12 +37,12 @@ export const sampleAlertText = (settings, language) => (settings.private ? PRIVA
 
 const clock = (time, language) => {
   const [h, m] = time.split(':').map(Number);
-  return new Date(2026, 0, 1, h, m).toLocaleTimeString(language === 'bn' ? 'bn-BD' : 'en-US', { hour: 'numeric', minute: '2-digit' });
+  return new Date(2026, 0, 1, h, m).toLocaleTimeString(language === 'bn' ? 'bn-BD-u-nu-beng' : 'en-US', { hour: 'numeric', minute: '2-digit' });
 };
 const dayWord = (days, language) => {
   if (days === 0) return language === 'bn' ? 'আজ' : 'today';
   if (days === 1) return language === 'bn' ? 'আগামীকাল' : 'tomorrow';
-  return language === 'bn' ? `${days.toLocaleString('bn-BD')} দিন পর` : `in ${days} days`;
+  return language === 'bn' ? `${days.toLocaleString('bn-BD-u-nu-beng')} দিন পর` : `in ${days} days`;
 };
 
 const WORDING = {

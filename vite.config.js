@@ -2,10 +2,21 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 
+// WhatsApp and Facebook only show a link's picture when it has a full address. Vercel tells the build which site this is.
+const siteUrl = process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : ''
+const fullAddresses = {
+  name: 'veda-full-addresses',
+  transformIndexHtml: (html) => (siteUrl
+    ? html.replaceAll('content="/og-v2.png"', `content="${siteUrl}/og-v2.png"`)
+      .replace('<meta property="og:type"', `<meta property="og:url" content="${siteUrl}/" />\n    <meta property="og:type"`)
+    : html),
+}
+
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [
     react(),
+    fullAddresses,
     VitePWA({
       registerType: 'autoUpdate',
       injectRegister: 'auto',
@@ -107,7 +118,7 @@ export default defineConfig({
         cleanupOutdatedCaches: true,
         importScripts: ['/booking-alerts.js'],
         // Opening an API address in the browser shows the API's answer, not the app.
-        navigateFallbackDenylist: [/^\/api\//],
+        navigateFallbackDenylist: [/^\/api\//, /^\/robots\.txt$/],
         runtimeCaching: [
           {
             urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,

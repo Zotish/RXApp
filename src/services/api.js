@@ -95,6 +95,8 @@ export const publicAPI = {
   getSymptoms: () => apiFetch('/public/symptoms'),
   getFirstAid: () => apiFetch('/public/first-aid'),
   getDoctors: () => apiFetch('/public/doctors'),
+  /** Times with a doctor that someone already has, as moments (ISO text). */
+  getTakenTimes: (doctorId) => apiFetch(`/public/doctors/${encodeURIComponent(doctorId)}/taken`),
   getSubscriptionPlans: () => apiFetch('/public/subscription-plans'),
 
   /** Counts a check for the statistics, without saying who made it. */
@@ -142,6 +144,7 @@ export const adminAPI = {
   getUsers: () => apiFetch('/admin/users'),
   updateUserRole: (key, role) => apiFetch(`/admin/users/${id(key)}/role`, { method: 'PUT', body: { role } }),
   updateUserPlan: (key, plan) => apiFetch(`/admin/users/${id(key)}/plan`, { method: 'PUT', body: { plan } }),
+  resetUserPassword: (key, password) => apiFetch(`/admin/users/${id(key)}/password`, { method: 'PUT', body: { password } }),
 
   getConsultations: () => apiFetch('/admin/consultations'),
   getPendingCount: () => apiFetch('/admin/consultations/pending'),

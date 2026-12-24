@@ -5,6 +5,7 @@
    ============================================= */
 import bangladeshHospitals from '../../data/bangladeshHospitals.js';
 import { divisionFromTags, divisionHospitalQuery, myDivisionQuery, nearestDivision } from '../../data/divisions.js';
+import { HOSPITAL_NAMES_BN } from '../../data/hospitalNamesBn.js';
 
 export const RADII_KM = [1, 2, 3, 4, 5];
 export const MAX_KM = RADII_KM[RADII_KM.length - 1];
@@ -21,7 +22,9 @@ export function distanceKm([lat1, lon1], [lat2, lon2]) {
   return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-const savedEntry = (h) => ({ ...h, id: `bd-${h.id}` });
+const savedEntry = (h) => ({ ...h, id: `bd-${h.id}`, name_bn: HOSPITAL_NAMES_BN[h.id] || null });
+/** A place by its Bangla name when Veda is in Bangla and the name is known; otherwise as the map has it. */
+export const placeName = (place, bangla) => (bangla && place.name_bn) || place.name;
 export const savedWithin = (center, km) => bangladeshHospitals.filter((h) => distanceKm(center, [h.lat, h.lon]) <= km).map(savedEntry);
 // The saved list only covers Dhaka city, so "closest division headquarters" places each entry correctly.
 export const savedInDivision = (division) => bangladeshHospitals
@@ -33,7 +36,7 @@ export const savedById = (id) => {
 export function savedMatching(words) {
   const q = words.toLowerCase();
   return bangladeshHospitals
-    .filter((h) => [h.district, h.address, h.name].some((field) => field?.toLowerCase().includes(q)))
+    .filter((h) => [h.district, h.address, h.name, HOSPITAL_NAMES_BN[h.id]].some((field) => field?.toLowerCase().includes(q)))
     .map(savedEntry);
 }
 
@@ -55,6 +58,7 @@ export const toPlaces = (elements) => elements
   .map((el) => ({
     id: `osm-${el.type?.[0] || 'n'}${el.id}`,
     name: el.tags?.name || (el.tags?.amenity === 'clinic' ? 'Clinic' : 'Hospital'),
+    name_bn: el.tags?.['name:bn'] || null,
     lat: el.lat ?? el.center?.lat,
     lon: el.lon ?? el.center?.lon,
     phone: el.tags?.phone || el.tags?.['contact:phone'] || null,

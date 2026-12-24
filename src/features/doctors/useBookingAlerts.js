@@ -3,14 +3,14 @@ import { useAuth } from '../../context/AuthContext';
 import { useLang } from '../../i18n/LanguageContext';
 import { alertsAreOn, alertsSupported, switchAlertsOff, switchAlertsOn } from './bookingAlerts.js';
 
-/** What this device shows when an alert arrives. Null for people who get none. */
+/** What this device shows when an alert arrives: a new booking for admins, news about an appointment for everyone else. Null when signed out. */
 export function useBookingNotice() {
   const { user } = useAuth();
   const { t } = useLang();
   const role = user?.role;
   return useMemo(() => {
     if (role === 'admin') return { title: t('New booking'), body: t('Tap to confirm it.'), url: '/admin?section=consultations' };
-    if (role === 'doctor') return { title: t('Appointment update'), body: t('Tap to see your appointments.'), url: '/appointments' };
+    if (role) return { title: t('Appointment update'), body: t('Tap to see your appointments.'), url: '/appointments' };
     return null;
   }, [role, t]);
 }

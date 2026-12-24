@@ -3,11 +3,12 @@ import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { conditionDatabase } from '../../data/medicalData';
 import { useLang } from '../../i18n/LanguageContext';
-import { Empty, FilterButton, Row, SearchBar } from '../../ui/kit';
+import { Button, Empty, FilterButton, Row, SearchBar } from '../../ui/kit';
 import Sheet from '../../ui/Sheet';
+import { useClinicContent } from '../content/useClinicContent.js';
 import { bodyArea } from './bodyAreas.js';
 import { CATEGORIES, categoryOf } from './categories.js';
-import { conditionName, searchConditions } from './conditionSearch.js';
+import { conditionName, findExactCondition, searchConditions } from './conditionSearch.js';
 
 export default function ConditionList({ initialQuery = '', initialCategory = 'all', initialArea = '' }) {
   const { t, bn, language } = useLang();
@@ -17,13 +18,14 @@ export default function ConditionList({ initialQuery = '', initialCategory = 'al
   const [area, setArea] = useState(bodyArea(initialArea));
   const [choosing, setChoosing] = useState(false);
 
+  // Veda's own conditions, and the ones the clinic added in the admin panel.
+  const { conditions: added } = useClinicContent();
   const everything = useMemo(
-    () => conditionDatabase
-      .filter((c) => !c.family || c.familyPrimary)
+    () => [...conditionDatabase.filter((c) => !c.family || c.familyPrimary), ...added]
       .sort((a, b) => conditionName(a, language).localeCompare(conditionName(b, language), language)),
-    [language],
+    [language, added],
   );
-  const found = query.trim() ? searchConditions(query, { limit: everything.length }) : everything;
+  const found = query.trim() ? searchConditions(query, { limit: everything.length, database: everything }) : everything;
   const visible = found.filter((c) => (area
     ? area.conditions.includes(c.name)
     : category === 'all' || categoryOf(c)?.id === category));
@@ -43,6 +45,13 @@ export default function ConditionList({ initialQuery = '', initialCategory = 'al
     navigate(`/symptom-checker?id=${encodeURIComponent(condition.id)}`);
   };
 
+  // Enter opens the condition that was named, or the only one left.
+  const submit = () => {
+    const named = query.trim() && findExactCondition(query, everything);
+    const target = visible.includes(named) ? named : visible.length === 1 ? visible[0] : null;
+    if (query.trim() && target) open(target);
+  };
+
   const pick = (id) => {
     setArea(null);
     setCategory(id);
@@ -53,13 +62,14 @@ export default function ConditionList({ initialQuery = '', initialCategory = 'al
     <>
       <h1 className="sr-only">{t('Symptoms')}</h1>
       <div className="searchrow">
-        <SearchBar label={t('Search symptoms')} value={query} onChange={setQuery} onSubmit={() => query.trim() && visible.length === 1 && open(visible[0])} />
+        <SearchBar label={t('Search symptoms')} value={query} onChange={setQuery} onSubmit={submit} />
         <FilterButton name={t('Category')} label={filterLabel} onClick={() => setChoosing(true)} />
       </div>
       <div className="list">
         {visible.map((c) => <Row key={c.id} label={conditionName(c, language)} onClick={() => open(c)} />)}
         {!visible.length && <Empty>{t('No matching conditions')}</Empty>}
       </div>
+      {!visible.length && <Button variant="secondary" to="/teleconsultation">{t('Find a doctor')}</Button>}
 
       {choosing && (
         <Sheet title={t('Category')} onClose={() => setChoosing(false)}>

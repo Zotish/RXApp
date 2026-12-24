@@ -136,6 +136,9 @@ body:has(.stage) { overflow: hidden; }
 }
 .navbtn svg { width: 22px; height: 22px; stroke-width: 1.9; }
 .navbtn span { line-height: 1.2; }
+/* "প্রাথমিক চিকিৎসা" needs two lines. Every Bangla label keeps room for two, so the five icons stay level. */
+.patient-phone .navbtn:lang(bn) { gap: 4px; font-size: 10px; }
+.patient-phone .navbtn span:lang(bn) { min-height: 2.3em; line-height: 1.15; }
 .phone .navbtn:hover { background: #f5f8f5; }
 .phone .navbtn.active { color: var(--green); font-weight: 700; background: none; }
 .navbtn.active svg { stroke-width: 2.2; }
@@ -239,6 +242,7 @@ body:has(.stage) { overflow: hidden; }
 .section { padding: 11px 0 13px; }
 .phone .section h2 { margin: 0 0 5px; font-size: 14px; font-weight: 650; }
 .section p { color: #43584b; font-size: 13px; line-height: 1.5; }
+.section .plainlist { margin: 0 0 8px; padding-left: 17px; color: #43584b; font-size: 13px; line-height: 1.5; }
 .detailrow { padding: 9px 0; display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; font-size: 13px; }
 .detailrow span { color: #4b5c51; }
 .detailrow strong { font-weight: 600; text-align: right; overflow-wrap: anywhere; }
@@ -290,6 +294,12 @@ body:has(.stage) { overflow: hidden; }
 .phone .field:is(.plain-label, .alert-language) label { font-weight: 500; }
 .phone .field :is(input, select, textarea) { width: 100%; min-width: 0; min-height: 45px; padding: 10px 12px; border: 0; border-radius: 8px; background: var(--soft); font-size: 15px; line-height: 1.4; }
 .phone .field textarea { resize: vertical; }
+/* Safari gives its own dropdown box a fixed, smaller height. So the box is drawn here like the other fields, with only an arrow added. */
+.phone .field select {
+  padding-right: 36px; appearance: none; -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2339483f' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 12px center; background-size: 15px;
+}
 .phone .field input::placeholder, .phone .field textarea::placeholder { color: #66746c; opacity: 1; }
 .phone .field :is(input, select):disabled { opacity: .5; }
 .field-hint { color: var(--muted); font-size: 12px; }
@@ -328,6 +338,9 @@ body:has(.stage) { overflow: hidden; }
 .doc-paper { min-height: 100px; margin: 14px 0; padding: 16px; border-radius: 8px; background: var(--paper); overflow-wrap: anywhere; }
 .phone .doc-paper h2 { margin: 8px 0; font-size: 16px; }
 .doc-paper p { margin: 12px 0; color: var(--muted); font-size: 12px; white-space: pre-line; }
+.doc-photo { display: block; width: 100%; max-height: 300px; margin-bottom: 4px; border-radius: 6px; background: #fff; object-fit: contain; }
+.fileline { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 2px 0 0; }
+.fileline .mini { max-width: 100%; overflow-wrap: anywhere; }
 .report-preview { padding: 12px; border-radius: 8px; background: var(--paper); }
 .report-preview p { margin: 0 0 8px; color: var(--muted); font-size: 13px; }
 
@@ -349,6 +362,7 @@ body:has(.stage) { overflow: hidden; }
 .phone .dategrid button { min-height: 47px; }
 .dategrid strong { font-size: 17px; font-weight: 650; }
 .phone :is(.dategrid, .slotgrid) button.active { background: var(--sage); color: var(--deep); font-weight: 650; }
+.phone .slotgrid button:disabled { opacity: .4; text-decoration: line-through; }
 .phone .success { width: 43px; height: 43px; margin: 20px auto 12px; display: flex; align-items: center; justify-content: center; color: var(--green); }
 
 /* ---------- first-aid guide ---------- */

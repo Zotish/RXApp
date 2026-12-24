@@ -65,10 +65,39 @@ Where data lives:
 3. Calls run on meet.jit.si, which starts a call only when someone signs in there: the doctor taps **Log-in** on the call
    page and uses Google. The patient needs no account.
 
-**Booking alerts** tell admins about a new booking, and doctors about a confirmed or cancelled visit, even while Veda is
-closed. Each person switches them on once per phone or computer: admins in **Consultations**, doctors in
-**Appointments**. On an iPhone, Veda must be on the Home Screen first. The message itself is empty and the device shows
+**Times.** In **Add Doctor** the admin ticks the days a doctor sees patients and gives a start and an end time
+(Bangladesh time). Patients are offered 30-minute visits inside those hours on the doctor's next five days. A doctor with
+nothing set is offered every day at 10:00, 10:30, 11:00, 3:00, 3:30 and 4:00. A time belongs to one patient: once it is
+requested, nobody else can take it until that booking is cancelled, and the API refuses any time the doctor does not offer
+(`src/features/doctors/schedule.js`, shared by the app and the API). A completed or cancelled booking cannot be reopened.
+
+**Hiding.** Doctors, added conditions and added guides are never deleted: **Hide** takes one out of the app, **Show**
+brings it back. Making a user a *Doctor* under **Users** gives them a doctor profile; fill it in under **Doctors**.
+
+**Booking alerts** tell admins about a new booking, doctors about a confirmed or cancelled visit, and patients when the
+clinic confirms or cancels theirs, even while Veda is closed. Each person switches them on once per phone or computer:
+admins in **Consultations**, everyone else in **Appointments**. On an iPhone, Veda must be on the Home Screen first. The message itself is empty and the device shows
 its own text, so no patient details pass through Google or Apple (`server/utils/alerts.js`, `public/booking-alerts.js`).
+
+## Forgotten passwords
+
+Veda sends no email, so it cannot mail a reset link. **Forgot password?** on the sign-in page tells the person to ask the
+Veda team; set `VITE_SUPPORT_CONTACT` to show how to reach you. Under **Admin → Users → New password** the admin types a
+new password and passes it on. That signs the person out everywhere, and they change it under **Privacy & settings**.
+
+## What the clinic adds in the admin panel
+
+The 29 conditions with their medicines and the ten first-aid guides are part of the app (`src/data`) and are not listed
+in the admin panel. What the admin adds there is fetched when Veda opens and kept on the device for offline use
+(`src/features/content`):
+
+- **A condition with a new name** appears in the symptom search with its guidance and warning signs. It has no medicines.
+- **A condition named exactly like a built-in one** (for example "Dengue Fever") only lends its "When to see a doctor"
+  lines to that condition's page, under *When to seek care*. Without such lines that part of the page only says to
+  check with a doctor before taking any medicine.
+- **A first-aid guide** appears in the First aid list after the built-in ones.
+
+Bangla lines are shown as the admin typed them; where they are left empty, Bangla readers see the English lines.
 
 ## Environment variables
 
@@ -83,6 +112,7 @@ its own text, so no patient details pass through Google or Apple (`server/utils/
 | `TRANSLATION_ENABLED` | No | `false` skips machine translation when admins add content. |
 | `VITE_API_BASE` | No (frontend) | API base URL if the API is on another domain. Defaults to `/api`. |
 | `VITE_SAMPLE_DATA` | No (frontend) | `true` fills a production build with sample patients, follow-ups and doctors, for demos only. |
+| `VITE_SUPPORT_CONTACT` | No (frontend) | Shown under **Forgot password?**, for example a phone or WhatsApp number. |
 
 Generate a secret with:
 
@@ -132,9 +162,19 @@ It needs a JDK (17 or newer, `JAVA_HOME`) and the Android SDK (`ANDROID_HOME`). 
 - Passwords are hashed with bcrypt; sessions are signed JWTs. Changing a password signs out other devices.
 - Roles are read from the database on every request, so role changes take effect immediately.
 - Login/registration are rate limited; inputs are validated server-side; errors never leak internals.
+- No other site can show Veda's pages inside a frame (`vercel.json`). `public/robots.txt` keeps search engines out
+  while Veda is being tested; change its last line to `Allow: /` at launch.
 - Users can delete their account and saved checks from **Privacy & settings**. Checks are saved only when the person taps
   **Save to history**; otherwise they are counted without saying who looked.
 
 ## Medical content
 Condition protocols come from a doctor's clinic notebook (`src/data/medicalData.js`). The app always shows a
 notice that this is general guidance, not a personal prescription.
+
+Still to be settled by a registered doctor (none of it is decided in code):
+- Doses, and some of the conditions for taking a medicine, are written in Bangla only. English readers see a line above
+  the medicines telling them to ask a doctor or pharmacist if they cannot read them.
+- Fever lists two paracetamol products at every age (for adults *Napa Extend* and *Napa One*). Whether the second
+  replaces the first or is added to it is not written down.
+- Fever for the two youngest ages has "Supp. Ace … ১টি কাঁচি পায়ুনলে", which looks like a slip of the pen.
+- "When to seek care" has no warning signs until the clinic types them in (see *What the clinic adds*).

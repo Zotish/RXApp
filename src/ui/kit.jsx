@@ -144,8 +144,10 @@ export function Choice({ label, active, ...rest }) {
 
 /** An on/off switch with its label. `alert` uses the slightly taller voice-alert line. */
 export function Toggle({ label, on, onChange, disabled = false, alert = false }) {
+  // The words work like the switch, which is small to hit on its own.
+  const onLine = (e) => { if (!disabled && !e.target.closest('button')) onChange(!on); };
   return (
-    <div className={`switchline${alert ? ' alert-setting' : ''}`}>
+    <div className={`switchline${alert ? ' alert-setting' : ''}`} onClick={onLine}>
       <span className={alert ? 'alert-label' : undefined}>{label}</span>
       <button
         type="button" role="switch" aria-checked={on} aria-label={label} disabled={disabled}

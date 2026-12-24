@@ -1,6 +1,6 @@
 import { test, before, after, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, ADMIN } from './helpers.js';
+import { ADMIN, slotAt, startServer } from './helpers.js';
 
 let t;
 let admin;
@@ -154,11 +154,12 @@ describe('consultation status', () => {
     });
     const u = await t.registerUser();
     const booking = await t.request('POST', '/public/consultations', {
-      token: u.token, body: { doctor_id: created.body.id, scheduled_at: new Date(Date.now() + 86400000).toISOString() },
+      token: u.token, body: { doctor_id: created.body.id, scheduled_at: slotAt(5) },
     });
     const id = booking.body.id;
     assert.equal((await t.request('PUT', `/admin/consultations/${id}/status`, { token: admin, body: { status: 'teleported' } })).status, 400);
     assert.equal((await t.request('PUT', `/admin/consultations/${id}/status`, { token: admin, body: { status: 'confirmed', meeting_link: 'javascript:alert(1)' } })).status, 400);
+    assert.equal(booking.status, 201);
     assert.equal((await t.request('PUT', `/admin/consultations/${id}/status`, { token: admin, body: { status: 'completed' } })).status, 200);
     assert.equal((await t.request('PUT', '/admin/consultations/missing/status', { token: admin, body: { status: 'completed' } })).status, 404);
   });

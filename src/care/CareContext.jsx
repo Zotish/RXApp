@@ -5,9 +5,10 @@
    the next. What a guest saved moves into the account they sign in to.
    ============================================= */
 /* eslint-disable react-refresh/only-export-components */
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { emptyCare, importMedicineReminders, parseCare, sampleCare } from './careStore.js';
+import { removeFiles } from './documentFiles.js';
 
 /** Example data (patients, follow-ups, doctors) for development and demos; never on by default in production. */
 export const SAMPLE_DATA = import.meta.env.DEV || import.meta.env.VITE_SAMPLE_DATA === 'true';
@@ -34,9 +35,14 @@ function open(key) {
   return { key, state: importMedicineReminders(startingCare(), legacy), adoptedGuest: false };
 }
 
+/** The documents that have a photo or file kept for them (see documentFiles.js). */
+const withFiles = (state) => (state?.records || []).filter((r) => r.file).map((r) => r.id);
+
 /** Forgets everything saved on this device for an account (used when it is deleted). */
 export function forgetCare(userId) {
-  drop(`veda_care_v1:${userId}`);
+  const key = `veda_care_v1:${userId}`;
+  removeFiles(withFiles(parseCare(read(key))));
+  drop(key);
 }
 
 const CareContext = createContext(null);
@@ -54,6 +60,17 @@ export function CareProvider({ children }) {
     drop(LEGACY_REMINDERS_KEY); // brought in by open(); a later guest must not inherit them
     drop(LEGACY_HISTORY_KEY);
   }, [box]);
+
+  // A document that is gone (removed, or its family profile, or everything on this device) takes its photo or file along.
+  const fileIds = useMemo(() => withFiles(box.state).join('|'), [box.state]);
+  const lastFiles = useRef({ key: box.key, ids: fileIds });
+  useEffect(() => {
+    const before = lastFiles.current;
+    lastFiles.current = { key: box.key, ids: fileIds };
+    if (before.key !== box.key) return; // another account's data came in: nothing was removed
+    const kept = new Set(fileIds.split('|'));
+    removeFiles(before.ids.split('|').filter((id) => id && !kept.has(id)));
+  }, [box.key, fileIds]);
 
   // Another tab changed the same data.
   useEffect(() => {

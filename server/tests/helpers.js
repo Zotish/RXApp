@@ -4,8 +4,15 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { startTurso } from './turso.js';
+import { DEFAULT_SLOTS, dhakaDay, slotInstant } from '../../src/features/doctors/schedule.js';
 
 export const ADMIN = { email: 'admin@test.local', password: 'AdminPass#2026' };
+
+const DAY_MS = 24 * 3600 * 1000;
+/** A date in Bangladesh, `days` from today. */
+export const dayFromNow = (days) => dhakaDay(new Date(Date.now() + days * DAY_MS));
+/** The n-th time, from tomorrow on, that can be booked with a doctor who has no days or hours set. */
+export const slotAt = (n) => slotInstant(dayFromNow(1 + Math.floor(n / DEFAULT_SLOTS.length)), DEFAULT_SLOTS[n % DEFAULT_SLOTS.length]).toISOString();
 
 export async function startServer() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'veda-test-'));
