@@ -1,0 +1,62 @@
+/* The rules that decide whether a place the map's search answers with is the hospital that was asked for
+   (scripts/map-names.mjs, used when the country's places are built). Each case here is an answer the search really gave. */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { isTheHospital, searchesFor, telling } from '../../../scripts/map-names.mjs';
+
+const hospital = { category: 'amenity', type: 'hospital', lat: 23.6, lon: 89.84 };
+const asked = (name, district, upazila = `${district} Sadar`, name_bn = '') => ({ name, name_bn, district, upazila, near: [23.6, 89.84], reachKm: 12 });
+
+test('a name is told apart by the words that say which hospital it is', () => {
+  assert.deepEqual(telling('Jamalpur 250 Beded General Hospital'), ['jamalpur']);
+  assert.deepEqual(telling('National Institute Of Cardiovascular Disease (NICVD)'), ['national', 'institute', 'cardiovascular', 'disease']);
+  assert.deepEqual(telling('Fulbari Upazila Health Complex'), telling('Phulbari Upazilla Health complex'), 'one name, written two ways');
+  assert.deepEqual(telling('Jessore 250 bed General Hospital'), telling('Jashore General Hospital'), 'a town with an old and a new spelling');
+  assert.deepEqual(telling('খালিয়াজুরী উপজেলা স্বাস্থ্য কমপ্লেক্স', true), ['খালিয়াজুরী', 'উপজেলা', 'স্বাস্থ্য', 'কমপ্লেক্স']);
+  assert.deepEqual(telling('M.A.G Osmani Medical College Hospital'), telling('MAG Osmani Medical College Hospital'), 'initials are one word however they are typed');
+});
+
+test('a hospital asked for by its own name is only found under that name', () => {
+  const same = [
+    ['Sher-e-bangla Medical College Hospital', 'Barishal', { ...hospital, category: 'building', name: 'শের-ই-বাংলা মেডিকেল কলেজ হাসপাতাল', name_en: 'Sher-E Bangla Medical College Hospital' }],
+    ['National Institute Of Cardiovascular Disease (NICVD)', 'Dhaka', { ...hospital, name: 'National Institute of Cardiovascular Diseases' }],
+    ['Mugda Medical College Hospital, Dhaka', 'Dhaka', { ...hospital, name: 'Mugda Medical College & Hospital' }],
+    ['Combined Military Hospital, Dhaka', 'Dhaka', { ...hospital, name: 'Combined Military Hospital (CMH)' }],
+    ['Railway General Hospital. Komlapur, Dhaka', 'Dhaka', { ...hospital, name: 'Railway General Hospital' }],
+    ['Gausul Azam BNSB eye Hospital, Dinajpur', 'Dinajpur', { ...hospital, name: 'Gausul Azam BNSB Eye Hospital' }],
+  ];
+  for (const [name, district, answer] of same) assert.equal(isTheHospital(answer, asked(name, district)), true, name);
+  const other = [
+    ['Faridpur General Hospital', 'Faridpur', { ...hospital, name: 'Faridpur Shamorita General Hospital Ltd.' }],
+    ['Netrokona District Hospital', 'Netrokona', { ...hospital, name: 'Mission Hospital Netrokona' }],
+    ['Thakurgaon District Hospital', 'Thakurgaon', { ...hospital, name: 'Grameen Eye Hospital Thakurgaon' }],
+    ['Rajshahi Medical College Hospital', 'Rajshahi', { ...hospital, name: 'Hospital Main Gate,Rajshahi' }],
+    ['Pirojpur District Hospital', 'Pirojpur', { category: 'leisure', type: 'pitch', lat: 23.6, lon: 89.84, name: 'Old Hospital Field' }],
+    ['Jashore Medical College Hospital', 'Jashore', { ...hospital, name: 'Ad-din Sakina Medical College and Hospital' }],
+    ['Pabna Medical College Hospital', 'Pabna', { category: 'amenity', type: 'college', lat: 23.6, lon: 89.84, name: 'Pabna Medical College' }],
+    ['Dhaka Medical College Hospital', 'Dhaka', { ...hospital, lat: 24.4, name: 'Dhaka Medical College Hospital' }], // 90 km from where it should be
+    ['Seba Hospital', 'Pabna', { category: 'shop', type: 'chemist', lat: 23.6, lon: 89.84, name: 'Seba Hospital' }],
+  ];
+  for (const [name, district, answer] of other) assert.equal(isTheHospital(answer, asked(name, district)), false, name);
+});
+
+test('a district hospital is also looked for as "the hospital of its district", and is not taken for a medical college', () => {
+  const jamalpur = asked('Jamalpur 250 Beded General Hospital', 'Jamalpur');
+  assert.deepEqual(searchesFor(jamalpur).list.map((s) => s.q), ['Jamalpur 250 Beded General Hospital, Jamalpur', 'District Hospital, Jamalpur', 'Sadar Hospital, Jamalpur', 'General Hospital, Jamalpur']);
+  // Named after a town that is not its district: only its own name will do.
+  assert.deepEqual(searchesFor(asked('Ullapara Sadar 30 bed Hospital', 'Sirajganj', 'Ullapara')).list.map((s) => s.q), ['Ullapara Sadar 30 bed Hospital, Sirajganj']);
+  assert.deepEqual(searchesFor(asked('Square Hospital', 'Dhaka')).list.map((s) => s.q), ['Square Hospital, Dhaka']);
+  for (const name of ['Jamalpur General Hospital', 'Adhunik Sadar Hospital, Hospital', 'Jamalpur Sadar Hospital জামালপুর সদর হাসপাতাল', 'Jamalpur Govt: Hospital']) {
+    assert.equal(isTheHospital({ ...hospital, name }, jamalpur, 'district'), true, name);
+  }
+  for (const name of ['Jamalpur Medical College Hospital', 'Jamalpur Upazila Health Complex', 'Jamalpur Apollo Hospital', 'Hazrat Shah Jamal General Hospital', 'Jamalpur Eye Hospital', 'জামালপুর চক্ষু হাসপাতাল']) {
+    assert.equal(isTheHospital({ ...hospital, name }, jamalpur, 'district'), false, name);
+  }
+});
+
+test('an upazila health complex is looked for by its upazila, and is not taken for a union\'s centre', () => {
+  const ghior = asked('Ghior Upazila Health Complex', 'Manikganj', 'Ghior', 'ঘিওর উপজেলা স্বাস্থ্য কমপ্লেক্স');
+  assert.deepEqual(searchesFor(ghior).list.map((s) => s.q), ['Upazila Health Complex, Ghior, Manikganj', 'ঘিওর উপজেলা স্বাস্থ্য কমপ্লেক্স']);
+  for (const name of ['Upazila Health Complex', 'Ghior Upazilla Health Complex', 'ঘিওর উপজেলা স্বাস্থ্য কমপ্লেক্স']) assert.equal(isTheHospital({ ...hospital, name }, ghior, 'upazila'), true, name);
+  for (const name of ['Baliakhora Union Health Sub Center', 'Ghior Diagnostic Centre', 'Shibalaya Upazila Health Complex']) assert.equal(isTheHospital({ ...hospital, name }, ghior, 'upazila'), false, name);
+});

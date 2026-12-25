@@ -8,7 +8,8 @@ import { distanceKm } from './hospitals.js';
 import { KINDS, plainName } from './placeRules.js';
 
 /* A village clinic is asked for by its position as the registry gives it: no map service knows it by name.
-   A hospital, clinic or diagnostic centre from the registry is asked for by name, because its position may be off. */
+   A hospital, clinic or diagnostic centre from the registry is searched for by name, because its position may be off
+   (hospitals.js directionsUrl). */
 const FOUND_BY_POSITION = new Set(['community-clinic', 'health-centre']);
 
 /**
@@ -16,9 +17,12 @@ const FOUND_BY_POSITION = new Set(['community-clinic', 'health-centre']);
  * `area` is "Upazila, District", with the union before it where the registry names one.
  * A place taken from the government's registry ("g…") has `unsure`: its position is what the facility typed in, and
  * nobody has checked it against the map. Its phone number is the registry's too (`phoneFrom`).
+ * A large hospital of which only the upazila is known ("a…") has `rough` as well: its position is the middle of that
+ * upazila, good for listing it among the places there and for nothing else.
  */
 export const decode = (divisionId, { PLACES, DISTRICTS, UPAZILAS }) => PLACES.map((row) => {
-  const registered = row[0][0] === 'g';
+  const rough = row[0][0] === 'a';
+  const registered = rough || row[0][0] === 'g';
   const [type, upazila, district] = [KINDS[row[5]], UPAZILAS[row[7]], DISTRICTS[row[6]]];
   const place = {
     id: registered ? `gov-${row[0].slice(1)}` : `osm-${row[0]}`,
@@ -28,14 +32,15 @@ export const decode = (divisionId, { PLACES, DISTRICTS, UPAZILAS }) => PLACES.ma
     lon: row[4],
     type,
     division: divisionId,
-    area: [registered && row[9], upazila, district].filter(Boolean).join(', '),
+    area: [registered && !rough && row[9], upazila, district].filter(Boolean).join(', '),
     address: (!registered && row[9]) || '',
     phone: row[8] || null,
   };
   if (place.phone) place.phoneFrom = 'registry';
   if (registered) {
     place.unsure = true;
-    if (!FOUND_BY_POSITION.has(type)) place.find = [row[1], upazila, district].filter(Boolean).join(', ');
+    if (rough) place.rough = true;
+    if (rough || !FOUND_BY_POSITION.has(type)) place.search = [row[1], upazila, district].filter(Boolean).join(', ');
   }
   return place;
 });

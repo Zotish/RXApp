@@ -131,7 +131,7 @@ export function mergePlaces(known, live) {
     const twin = byId.get(place.id) || (saved ? byId.get(`bd-${saved.id}`) : merged.find((m) => Math.abs(m.lat - place.lat) < 0.005 && samePlace(m, place)));
     if (twin) {
       // A registry place the map has too: now it is known where it is.
-      if (twin.unsure && twin.id !== place.id) Object.assign(twin, { lat: place.lat, lon: place.lon, unsure: false, find: undefined });
+      if (twin.unsure && twin.id !== place.id) Object.assign(twin, { lat: place.lat, lon: place.lon, unsure: false, search: undefined });
       if (!twin.phone && place.phone) Object.assign(twin, { phone: place.phone, phoneFrom: undefined }); // the map's own number
       twin.address ||= place.address;
       twin.name_bn ||= place.name_bn;
@@ -187,5 +187,13 @@ export function phoneNumbers(place) {
   }).map(([label, number]) => ({ label, number }));
 }
 
-/** Directions go to the place's position; for the few whose position is only roughly known, to a search for `find`. */
-export const directionsUrl = (h) => `https://www.google.com/maps/dir/?api=1&destination=${h.find ? encodeURIComponent(h.find) : `${h.lat},${h.lon}`}`;
+/**
+ * Directions go to the place's position; for Veda's own hospitals whose position is only roughly known, to `find`,
+ * a name every map service knows.
+ * A place from the registry (`search`) opens the map service's search for its name instead. Its typed-in position
+ * may be kilometres off, and asked for directions to a name it does not know, the map service quietly leads to
+ * some other place: a search shows the person what was found, and directions are one tap further.
+ */
+export const directionsUrl = (h) => (h.search
+  ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(h.search)}`
+  : `https://www.google.com/maps/dir/?api=1&destination=${h.find ? encodeURIComponent(h.find) : `${h.lat},${h.lon}`}`);

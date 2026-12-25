@@ -47,7 +47,7 @@ const PlaceRows = memo(function PlaceRows({ places, showDistance, onOpen }) {
     <>
       <div className="list flush">
         {places.slice(0, limit).map((h) => (
-          <Row key={h.id} bold label={nameOf(h)} sub={showDistance ? `${type(h)} · ${distance(h.km, h.unsure)}` : type(h)} onClick={() => onOpen(h)} />
+          <Row key={h.id} bold label={nameOf(h)} sub={showDistance ? `${type(h)} · ${h.rough ? t('in {place}', { place: h.area }) : distance(h.km, h.unsure)}` : type(h)} onClick={() => onOpen(h)} />
         ))}
       </div>
       {places.length > limit && <Button variant="secondary" onClick={() => setLimit(limit + ROWS_AT_ONCE)}>{t('Show more places')}</Button>}
@@ -252,7 +252,9 @@ export function HospitalDetail() {
   const where = place.address || place.area || (listed && division ? divisionName(division) : '');
   // What comes from the government's list as the facility typed it in, so the person knows to make sure first.
   const fromRegistry = numbers.length > 0 && place.phoneFrom === 'registry';
-  const unchecked = place.unsure
+  const unchecked = place.rough
+    ? t('Veda only knows that this place is in {place}, not where in it. Search for it on the map, or call first.', { place: place.area })
+    : place.unsure
     ? (fromRegistry
       ? t("The position and the number are from the government's list of health facilities. Veda has not checked them, so call before you go.")
       : t("The position is from the government's list of health facilities. Veda has not checked it, so ask before you go."))
@@ -267,10 +269,10 @@ export function HospitalDetail() {
   return (
     <>
       <Title>{nameOf(place)}</Title>
-      <div className="mini">{type(place)}{knowsWhere && place.km !== undefined ? ` · ${distance(place.km, place.unsure)}` : ''}</div>
+      <div className="mini">{type(place)}{knowsWhere && place.km !== undefined && !place.rough ? ` · ${distance(place.km, place.unsure)}` : ''}</div>
       <div className="sp24" />
-      <HospitalMap small center={[place.lat, place.lon]} zoom={15} places={[place]} you={here} accuracy={accuracy} />
-      <div className="sp12" />
+      {!place.rough && <HospitalMap small center={[place.lat, place.lon]} zoom={15} places={[place]} you={here} accuracy={accuracy} />}
+      {!place.rough && <div className="sp12" />}
       {where && <Detail label={t('Location')}>{where}</Detail>}
       <Detail label={t('Phone')}>{numbers[0]?.number || t('Not listed')}</Detail>
       {unchecked && <p className="mutedline">{unchecked}</p>}

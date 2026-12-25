@@ -15,6 +15,7 @@ const NOT_GENERAL_CARE = new RegExp([
   'dent[ae]l', 'dantal', 'dentist', 'ডেন্টাল', 'দাঁতের', 'দন্ত', 'physio', 'ফিজিও', // their own kind of practice
   'pharmacy', 'pharma\\b', 'ফার্মেসি', 'ফার্মেসী', 'medicine? corner', 'medical hall', 'মেডিকেল হল', 'drug house', 'optic', 'blood bank', // shops and stores
   'information cent', 'supply chain', 'head office', // offices
+  '\\bjail\\b', 'prison', 'কারাগার', // a jail's own hospital is not open to the public
 ].join('|'), 'i');
 /* One room, ward or building of a hospital that has its own entry. Some of these words are also part of real names
    ("5 No Ward Community Clinic", "City Hospital, Block E"), so those only count when nothing says it is a place of care. */

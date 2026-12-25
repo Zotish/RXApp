@@ -15,7 +15,7 @@ test('only places a sick person can be sent to are listed', () => {
     'Dr. M R Khan Shishu Hospital', 'Dr. Sirajul Islam Medical College', 'Dream Hospital', 'Pro Health Clinic', 'ডাঃ আজমল হাসপাতাল']) {
     assert.equal(isCarePlace(name), true, name);
   }
-  for (const name of ['', 'ab', null, 'Muktagachha Animal Hospital', 'Upazilla Veterinary Hospital', 'Vet-RX', 'উপজেলা প্রাণী হাসপাতাল', 'Hijama Center Chittagong', 'Barakah Homio Clinic', 'A G Homeo Clinic',
+  for (const name of ['', 'ab', null, 'Muktagachha Animal Hospital', 'Upazilla Veterinary Hospital', 'Vet-RX', 'উপজেলা প্রাণী হাসপাতাল', 'Hijama Center Chittagong', 'Internal Hospital, Nilphamari Jail', 'Barakah Homio Clinic', 'A G Homeo Clinic',
     'Medona Dental Clinic', 'Modern Physiotherapy', 'Meherun Homeo Pharmacy', 'Advanced Laser Cosmetic and Skin Care Center', 'D Block, BMU', 'BSMMU Outdoor 1 (Medicine)',
     'Neuro ICU, IBN SINA HOSPITAL', 'IBN Sina (Building 6)', 'Square hospital extension bldg', 'Islami Bank Hospital Buding 5', 'Apollo Hospital Information Center', 'PG Nursing Department', 'Cabin Block',
     'Physical Medicine and Rehabilitation Ward', 'Bunagati High School', 'Icddrb field office', 'road to MC 2', 'Life save Blood bank', 'TOWHID MEDICIN CORNER', 'tyu', 'ghdgn', 'Haji Guest House', 'Hospital Main Gate, Rajshahi', 'City Dentel',

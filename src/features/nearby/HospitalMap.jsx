@@ -36,7 +36,8 @@ function Pins({ places, onPick }) {
   const { zoom } = view;
   const bounds = places.length > CROWD ? view.bounds : null;
   const groups = useMemo(() => {
-    const seen = bounds ? places.filter((h) => bounds.contains([h.lat, h.lon])) : places;
+    // A place known by its area only gets no pin: nobody knows where in that area it stands.
+    const seen = places.filter((h) => !h.rough && (!bounds || bounds.contains([h.lat, h.lon])));
     return groupPins(seen, (h) => map.project([h.lat, h.lon], zoom), zoom >= CLOSEST_ZOOM ? 0 : PIN_GAP);
   }, [map, places, zoom, bounds]);
   return groups.map((group) => {

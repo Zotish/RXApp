@@ -21,6 +21,7 @@ const NEARBY_TIMEOUT_MS = 12000;
 const DIVISION_TIMEOUT_MS = 25000;
 const MAX_MATCHES = 80; // for a spoken search such as "hospitals in Mirpur"
 const HOME_KM = 40; // how far around the person their division is read off the places there
+const ROUGH_KM = 2; // a place known by its area only is listed as if it were at least this far away
 
 let state = {
   area: DEFAULT_AREA, // 'near-1'…'near-5', 'mine' or a division id
@@ -254,7 +255,8 @@ export function useHospitals() {
   const { places, kind } = s;
   const inReach = useMemo(() => (ready && from
     ? places
-      .map((h) => ({ ...h, km: distanceKm(from, [h.lat, h.lon]) }))
+      // A place known by its area only is measured to the middle of that area: it is never listed as the nearest.
+      .map((h) => ({ ...h, km: Math.max(distanceKm(from, [h.lat, h.lon]), h.rough ? ROUGH_KM : 0) }))
       .filter((h) => radiusKm === null || h.km <= radiusKm)
       .sort((a, b) => a.km - b.km)
     : []), [ready, from, places, radiusKm]);

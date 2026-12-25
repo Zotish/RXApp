@@ -66,23 +66,28 @@ test('the data files are well formed', async () => {
 test('a place from the registry is marked: its position is not confirmed', () => {
   const [mapped, registered] = [all.filter((h) => h.id.startsWith('osm-')), all.filter((h) => h.id.startsWith('gov-'))];
   assert.ok(mapped.length > 2000 && registered.length > 10000, `${mapped.length} + ${registered.length}`);
-  assert.ok(mapped.every((h) => !h.unsure && !h.find) && registered.every((h) => h.unsure));
-  // A hospital is asked for by name, because the typed-in position may be off; a village clinic by its position.
-  const hospital = registered.find((h) => h.type === 'hospital');
-  assert.equal(hospital.find, `${hospital.name}, ${hospital.area}`);
-  assert.ok(directionsUrl(hospital).endsWith(`destination=${encodeURIComponent(hospital.find)}`));
+  assert.ok(mapped.every((h) => !h.unsure && !h.search && !h.rough) && registered.every((h) => h.unsure));
+  // A large hospital known by its upazila only: listed there, searched for by name, never given a pin's worth of trust.
+  const rough = registered.filter((h) => h.rough);
+  assert.ok(rough.length > 0 && rough.length < registered.length / 20, `${rough.length} known by their area only`);
+  assert.ok(rough.every((h) => h.type === 'hospital' || h.type === 'clinic' || h.type === 'health-centre') && rough.every((h) => h.search === `${h.name}, ${h.area}`));
+  // A hospital is searched for by name, because the typed-in position may be off; a village clinic is asked for by its position.
+  const hospital = registered.find((h) => h.type === 'hospital' && h.area.split(', ').length === 2);
+  assert.equal(hospital.search, `${hospital.name}, ${hospital.area}`);
+  assert.equal(directionsUrl(hospital), `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(hospital.search)}`);
   const village = registered.find((h) => h.type === 'community-clinic');
-  assert.equal(village.find, undefined);
+  assert.equal(village.search, undefined);
   assert.ok(directionsUrl(village).endsWith(`destination=${village.lat},${village.lon}`));
   for (const kind of KINDS) assert.ok(all.filter((h) => h.type === kind).length > 500, kind);
 });
 
 test('rows of a file become places', () => {
-  const file = { DISTRICTS: ['Pabna'], UPAZILAS: ['Bhangura'], PLACES: [['n12', 'Sadar Hospital', 'সদর হাসপাতাল', 24.2, 89.4, 0, 0, 0, 0, 'Station Rd'], ['g7', 'Char Community Clinic', 0, 24.21, 89.41, 3, 0, 0, '01712345678', 'Ashtamanisha'], ['g8', 'Seba Clinic', 0, 24.2, 89.4, 1, 0, 0]] };
+  const file = { DISTRICTS: ['Pabna'], UPAZILAS: ['Bhangura'], PLACES: [['n12', 'Sadar Hospital', 'সদর হাসপাতাল', 24.2, 89.4, 0, 0, 0, 0, 'Station Rd'], ['g7', 'Char Community Clinic', 0, 24.21, 89.41, 3, 0, 0, '01712345678', 'Ashtamanisha'], ['g8', 'Seba Clinic', 0, 24.2, 89.4, 1, 0, 0], ['a9', 'Bhangura 20 bed Hospital', 0, 24.2, 89.4, 0, 0, 0, 0, 'Ashtamanisha']] };
   assert.deepEqual(decode('rajshahi', file), [
     { id: 'osm-n12', name: 'Sadar Hospital', name_bn: 'সদর হাসপাতাল', lat: 24.2, lon: 89.4, type: 'hospital', division: 'rajshahi', area: 'Bhangura, Pabna', address: 'Station Rd', phone: null },
     { id: 'gov-7', name: 'Char Community Clinic', name_bn: null, lat: 24.21, lon: 89.41, type: 'community-clinic', division: 'rajshahi', area: 'Ashtamanisha, Bhangura, Pabna', address: '', phone: '01712345678', phoneFrom: 'registry', unsure: true },
-    { id: 'gov-8', name: 'Seba Clinic', name_bn: null, lat: 24.2, lon: 89.4, type: 'clinic', division: 'rajshahi', area: 'Bhangura, Pabna', address: '', phone: null, unsure: true, find: 'Seba Clinic, Bhangura, Pabna' },
+    { id: 'gov-8', name: 'Seba Clinic', name_bn: null, lat: 24.2, lon: 89.4, type: 'clinic', division: 'rajshahi', area: 'Bhangura, Pabna', address: '', phone: null, unsure: true, search: 'Seba Clinic, Bhangura, Pabna' },
+    { id: 'gov-9', name: 'Bhangura 20 bed Hospital', name_bn: null, lat: 24.2, lon: 89.4, type: 'hospital', division: 'rajshahi', area: 'Bhangura, Pabna', address: '', phone: null, unsure: true, rough: true, search: 'Bhangura 20 bed Hospital, Bhangura, Pabna' },
   ]);
 });
 
