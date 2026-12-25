@@ -199,6 +199,7 @@ export default {
   'No place of this kind here': 'এখানে এই ধরনের কোনো জায়গা নেই',
   'about {distance}': 'প্রায় {distance}',
   'in {place}': '{place} এলাকায়',
+  'Also in this area. Veda does not know exactly where.': 'এই এলাকায় আরও আছে। ঠিক কোথায়, তা Veda জানে না।',
   'Veda only knows that this place is in {place}, not where in it. Search for it on the map, or call first.': 'Veda শুধু জানে জায়গাটি {place} এলাকায়, ঠিক কোথায় তা জানে না। ম্যাপে খুঁজে নিন, অথবা আগে ফোন করুন।',
   "The position and the number are from the government's list of health facilities. Veda has not checked them, so call before you go.": 'অবস্থান ও নম্বর সরকারি স্বাস্থ্য প্রতিষ্ঠানের তালিকা থেকে নেওয়া। Veda এগুলো যাচাই করেনি, তাই যাওয়ার আগে ফোন করুন।',
   "The position is from the government's list of health facilities. Veda has not checked it, so ask before you go.": 'অবস্থানটি সরকারি স্বাস্থ্য প্রতিষ্ঠানের তালিকা থেকে নেওয়া। Veda এটি যাচাই করেনি, তাই যাওয়ার আগে জেনে নিন।',

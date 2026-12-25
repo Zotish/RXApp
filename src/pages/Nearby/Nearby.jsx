@@ -43,13 +43,21 @@ const PlaceRows = memo(function PlaceRows({ places, showDistance, onOpen }) {
   const { t } = useLang();
   const { type, distance, nameOf } = usePlaceText();
   const [limit, setLimit] = useState(ROWS_AT_ONCE);
+  const shown = places.slice(0, limit);
+  // The places known by their area only come last (useHospitals sorts them so), under a line that says what they are.
+  const known = shown.findIndex((h) => h.rough);
+  const row = (h) => (
+    <Row key={h.id} bold label={nameOf(h)} sub={showDistance ? `${type(h)} · ${h.rough ? t('in {place}', { place: h.area }) : distance(h.km, h.unsure)}` : type(h)} onClick={() => onOpen(h)} />
+  );
   return (
     <>
-      <div className="list flush">
-        {places.slice(0, limit).map((h) => (
-          <Row key={h.id} bold label={nameOf(h)} sub={showDistance ? `${type(h)} · ${h.rough ? t('in {place}', { place: h.area }) : distance(h.km, h.unsure)}` : type(h)} onClick={() => onOpen(h)} />
-        ))}
-      </div>
+      {known !== 0 && <div className="list flush">{(known < 0 ? shown : shown.slice(0, known)).map(row)}</div>}
+      {known >= 0 && (
+        <>
+          <p className="mutedline listnote">{t('Also in this area. Veda does not know exactly where.')}</p>
+          <div className="list flush">{shown.slice(known).map(row)}</div>
+        </>
+      )}
       {places.length > limit && <Button variant="secondary" onClick={() => setLimit(limit + ROWS_AT_ONCE)}>{t('Show more places')}</Button>}
     </>
   );

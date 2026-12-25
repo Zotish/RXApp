@@ -21,7 +21,7 @@ const NEARBY_TIMEOUT_MS = 12000;
 const DIVISION_TIMEOUT_MS = 25000;
 const MAX_MATCHES = 80; // for a spoken search such as "hospitals in Mirpur"
 const HOME_KM = 40; // how far around the person their division is read off the places there
-const ROUGH_KM = 2; // a place known by its area only is listed as if it were at least this far away
+const ROUGH_KM = 2; // a place known by its area only counts as at least this far away: a smaller circle leaves it out
 
 let state = {
   area: DEFAULT_AREA, // 'near-1'…'near-5', 'mine' or a division id
@@ -255,10 +255,11 @@ export function useHospitals() {
   const { places, kind } = s;
   const inReach = useMemo(() => (ready && from
     ? places
-      // A place known by its area only is measured to the middle of that area: it is never listed as the nearest.
+      // A place known by its area only is measured to a point somewhere in that area: it is never taken to be
+      // nearer than a couple of kilometres, and it comes after the places whose distance is known.
       .map((h) => ({ ...h, km: Math.max(distanceKm(from, [h.lat, h.lon]), h.rough ? ROUGH_KM : 0) }))
       .filter((h) => radiusKm === null || h.km <= radiusKm)
-      .sort((a, b) => a.km - b.km)
+      .sort((a, b) => (a.rough === b.rough ? a.km - b.km : a.rough ? 1 : -1))
     : []), [ready, from, places, radiusKm]);
   // One kind only, when the person asked for that. `total` still says how many places of any kind there are.
   const listed = useMemo(() => (kind === 'all' ? inReach : inReach.filter((h) => (h.type || 'hospital') === kind)), [inReach, kind]);

@@ -117,9 +117,9 @@ yet, everyone is shown and the page says so.
 
 Nearby shows places from three sides (`src/features/nearby`):
 
-1. **The country's places**, `src/data/hospitals/`: about 22,400 hospitals, clinics, union health centres, community
-   clinics and diagnostic centres in all 64 districts, each with its kind, district and upazila. There is one file
-   for each division (200–930 KB); Nearby fetches only the division it needs (`index.js` says which, from the squares
+1. **The country's places**, `src/data/hospitals/`: about 28,500 hospitals, clinics, union health centres, community
+   clinics and diagnostic centres in all 64 districts, each with its kind, district and upazila; about 5,800 of them
+   are known by their upazila only. There is one file for each division (250 KB to 1.2 MB); Nearby fetches only the division it needs (`index.js` says which, from the squares
    in `src/features/nearby/cells.js`), and the offline cache keeps all eight, so Nearby also works without a
    connection. The files are made from three sources:
    - **The map**: OpenStreetMap (© OpenStreetMap contributors, Open Database License). About 2,700 places, drawn by
@@ -133,7 +133,7 @@ Nearby shows places from three sides (`src/features/nearby`):
      Bashundhara Ad-din Medical College Hospital in Keraniganj stands where the map has "Ad-din Momin Medical
      College". Villages are mapped less well than towns.
    - **The government's list**: the DGHS Facility Registry, <https://hrm.dghs.gov.bd/public/facility-registry>,
-     which gives about 16,900 places, most of the Bangla names, and a mobile number for about 14,400 places.
+     which gives about 22,600 places, most of the Bangla names, and a mobile number for about 18,500 places.
      Its pages state no licence. What is a hospital is read from the registry's type of facility; its "function"
      column is empty for thousands of hospitals.
    - **Overture's places**: Overture Maps Foundation, <https://overturemaps.org>, publishes one list of places for
@@ -142,52 +142,66 @@ Nearby shows places from three sides (`src/features/nearby`):
      Apache 2.0, <https://www.apache.org/licenses/LICENSE-2.0>).
      `scripts/fetch-overture.mjs` reads Bangladesh's places of care out of it: 15,400 rows in the release of
      16 December 2026. It knows many private hospitals, clinics and diagnostic centres that the other two do not:
-     about 2,800 places are listed from it alone, and it says where another 900 of the registry's stand.
+     about 3,200 places are listed from it alone, and it says where another 1,000 of the registry's stand.
 
    **How far the registry's positions can be trusted.** They were typed in by each facility. Of 20 registry places
    looked up by hand on Google Maps on 25 December 2026, Google knew 14 by name, and 5 of those 14 stood a
    kilometre or more from the registry's position. So the script leaves out rows whose position is rough, shared by
    three or more different facilities, in another district or division than the map knows there, or far from the
-   rest of their upazila or union (about half of the rows that have a position at all), and a facility the map has
-   too is listed once, at the map's position. What is left is marked `unsure`: the app writes "about" before its
-   distance and says on its page that the position and the number are unchecked. **Nobody has checked these
-   positions or called these numbers.**
+   rest of their upazila or union (about half of the rows that have a position at all) does not use that position,
+   and a facility the map has too is listed once, at the map's position. What is left is marked `unsure`: the app
+   writes "about" before its distance and says on its page that the position and the number are unchecked.
+   **Nobody has checked these positions or called these numbers.**
+
+   **A facility without a usable position is still there.** Leaving such rows out made Nearby miss places people
+   know. A hospital, clinic or diagnostic centre of the registry that neither the map nor Overture can place is
+   listed as `rough`: known by its upazila only, shown as "in Bhairab, Kishoreganj", without a pin and without a
+   map on its page, after the places whose distance is known, and searched for by name (about 5,600 places). Where
+   its typed-in position was only rounded, or was the town's centre typed in for everyone, that point decides
+   whether it is within reach of the person; otherwise the middle of its upazila does. Not listed this way: village
+   clinics and union centres (nobody could find one by its name alone), and rows of the NGO types whose name is an
+   organisation's and not a place's ("Swanirvar Bangladesh-Bhairab").
 
    **How far Overture can be trusted.** Its pins were set by whoever made the page. Measured against the map (363
    places that both have under one name): 76 in 100 within 200 m, 80 within 500 m, 14 more than a kilometre off,
    some of those dropped on the wrong town altogether. And a third of what it files as a hospital is none: a
    doctor's own page, an agent's office for hospitals abroad, a shop that mends telephones. So:
    - a row is taken only when its name says hospital, clinic, diagnostic centre or the like, the rules of
-     `placeRules.js` let it through, Overture does not file it under something else, and Overture is at least
-     half sure that it exists (about 5,250 of the 15,400 rows);
-   - a pin far from the other pins of the same town or postcode is left out; so is an upazila health complex
+     `placeRules.js` let it through, Overture does not file it under something else, and its confidence that the
+     place exists is 0.3 or more (places that Google Maps shows too are found down to there). A name that says it
+     less plainly ("Epic Health Care", "Rx Point Lab") is taken where Overture files the place under health care
+     with a confidence of 0.6 or more. That makes about 5,850 of the 15,400 rows;
+   - a pin far from the other pins of both its town and its postcode is left out; so is an upazila health complex
      that is none of the registry's, and a hospital named after one district with its pin in another;
    - a place the map has too is listed once, at the map's position;
    - a place the registry has too stays the registry's entry. Where its own position lies within 350 m of the
-     pin, two sources agree and the position counts as confirmed (about 530 places). Where it does not, or the
+     pin, two sources agree and the position counts as confirmed (about 590 places). Where it does not, or the
      registry has none, the entry is moved to the pin, if the pin lies in the upazila the registry names (about
-     390 places), and stays `unsure`;
-   - what only Overture has (about 2,800 places) is `unsure` as well, and the app says on its page that the
+     420 places), and stays `unsure`;
+   - what only Overture has (about 3,200 places) is `unsure` as well, and the app says on its page that the
      position is from Overture Maps and unchecked. Its upazila is worked out from the places around the pin, so
      near a border it can name the neighbouring one;
-   - a registry row that was left out for its position still gives the map's or Overture's place its Bangla name,
-     its number and its upazila (about 790 rows).
+   - a registry row without a usable position gives the map's or Overture's place of that name its Bangla name,
+     its number and its upazila (about 840 rows).
    Names are matched by spelling and, because a fifth of Overture's names are in Bangla only and the registry
    spells one English word five ways in Bangla, by sound (`scripts/name-sounds.mjs`): "নিউ ঢাকা মডার্ন ক্লিনিক" is
    "New Dhaka Modern Clinic". A phone number from Overture is marked in the files and the app says whose it is.
    **Nobody has checked these pins or called these numbers either.**
 
-   **What is still missing.** Around Hasnabad in South Keraniganj, Google Maps showed 35 hospitals, clinics and
-   diagnostic centres on 25 December 2026. With the map and the registry alone 12 were listed, 7 of them within
-   200 m of where Google has them; with Overture 19 are, 15 of them within 200 m. The other 16 are in none of
-   the three sources.
+   **What is still missing.** On 25 December 2026 the hospitals, clinics and diagnostic centres that Google Maps
+   shows were read off by hand in six places (Hasnabad in South Keraniganj, Mirpur 10, GEC Circle in Chattogram,
+   the middle of Bogura, Sreemangal, Bhairab): 201 in all. A script matched them by name and the result was read
+   through: 93 are listed within 300 m of where Google has them, about 17 more are listed further off (a typed-in
+   position or a pin that is off), about 13 are listed by their upazila only, and about 78 are not listed. Those
+   are in none of the three sources. Google's own list may not be copied into a list of places such as this one (its terms forbid
+   that), so a place that only Google knows can only come in from somebody who knows the place.
 
    **Large hospitals** (medical college hospitals, district hospitals, national institutes, upazila health
    complexes: about 830 rows of the registry) are not left out for want of a position. About 145 were found on the
    map by name and stand at the map's position (25 of them compared with Google Maps: all within 140 m). The
    others stand at the registry's position as `unsure`, at Overture's pin, or, when there is none that can be
-   used, are listed as `rough`: known by their upazila only, shown in the list as "in Saltha, Faridpur", without
-   a pin and without a map on their page (about 170). A point that three or more different facilities share is
+   used, are listed as `rough` like any other facility without a position (about 170). A point that three or more
+   different facilities share is
    not such a position: it is where one of them stands at most. About 40 with neither a position nor a small
    enough upazila are not listed. Every health complex, district hospital and medical college is in the registry,
    so Overture only gives these a pin: one of its own that matches none of them is not listed. The map can be
@@ -216,8 +230,8 @@ shows it as a blue dot above the pins, with a faint circle when the phone is uns
 position places the list; after that the list is placed again only when the person has moved 150 m. If no position
 comes within ten seconds, or it is refused, central Dhaka stands in and the page says so.
 
-The list shows the nearest 300 places and more on request; the person can also choose one kind of place. A whole
-division has up to 5,900 places.
+The list shows the nearest 300 places and more on request; the person can also choose one kind of place. The places
+known by their upazila only come last, under a line that says so. A whole division has up to 7,400 places.
 
 To renew the places, download the GeoJSON zip from <https://data.humdata.org/dataset/hotosm_bgd_health_facilities>
 and unpack it; export the registry to Excel as `scripts/read-registry.py` describes; then run

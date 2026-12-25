@@ -72,10 +72,13 @@ test('a place from the registry is marked: its position is not confirmed', () =>
   assert.ok(confirmed.length > 300 && confirmed.length < registered.length / 10 && confirmed.every((h) => !h.source && !h.search && !h.rough), String(confirmed.length));
   assert.ok(pinned.every((h) => h.unsure && h.source === 'overture' && h.search === `${h.name}, ${h.area}` && !h.rough));
   assert.ok(all.filter((h) => h.source === 'overture').every((h) => h.unsure && h.search));
-  // A large hospital known by its upazila only: listed there, searched for by name, never given a pin's worth of trust.
+  // A hospital, clinic or diagnostic centre that the registry has but nobody can place is known by its upazila only:
+  // listed there, searched for by name, never given a pin's worth of trust. A village clinic is not listed that way.
   const rough = registered.filter((h) => h.rough);
-  assert.ok(rough.length > 0 && rough.length < registered.length / 20, `${rough.length} known by their area only`);
-  assert.ok(rough.every((h) => h.type === 'hospital' || h.type === 'clinic' || h.type === 'health-centre') && rough.every((h) => h.search === `${h.name}, ${h.area}`));
+  assert.ok(rough.length > 5000 && rough.length < registered.length / 2, `${rough.length} known by their area only`);
+  assert.ok(rough.every((h) => h.type !== 'community-clinic' && h.search === `${h.name}, ${h.area}`));
+  assert.ok(rough.filter((h) => !h.area.includes(', ')).length < 20, 'all but a few large hospitals name their upazila');
+  assert.ok(rough.filter((h) => h.type === 'health-centre').length < 30, 'only a few large ones are health centres');
   // A hospital is searched for by name, because the typed-in position may be off; a village clinic is asked for by its position.
   const hospital = registered.find((h) => h.type === 'hospital' && h.area.split(', ').length === 2);
   assert.equal(hospital.search, `${hospital.name}, ${hospital.area}`);
