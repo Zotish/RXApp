@@ -63,7 +63,7 @@ export default function MapWithList({ center, radiusKm, zoom, places, you, accur
 
   // Fingers and trackpads scroll the panel by themselves; a mouse drags it by its head.
   const onMouseDown = (e) => {
-    if (e.button !== 0 || e.target.closest('.inline-link')) return;
+    if (e.button !== 0 || e.target.closest('.inline-link, .filter')) return;
     const el = stage.current;
     const [from, startY] = [el.scrollTop, e.clientY];
     dragged.current = false;

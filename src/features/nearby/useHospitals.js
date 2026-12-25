@@ -1,11 +1,12 @@
 /* The hospital search, kept outside React so the list, the map and a hospital's
    own page all show the same results, and going back does not search again.
-   Places come from three sides: Veda's own Dhaka hospitals (at once), the country's list that comes with the app
-   (a moment later, also without a connection), and the live map search (when it answers: phone numbers, new places). */
+   Places come from three sides: Veda's own Dhaka hospitals (at once), the country's places that come with the app
+   (a moment later, also without a connection: only the divisions the person needs), and the live map search (when it
+   answers: phone numbers, new places). */
 import { useMemo, useSyncExternalStore } from 'react';
 import { DIVISIONS, nearestDivision } from '../../data/divisions.js';
 import {
-  countryList, divisionNear, loadCountry, placesInDivision, placesMatching, placesWithin,
+  countryPlace, divisionAt, divisionNear, loadAll, loadAround, loadDivision, loadedCount, loadedPlaces, placesMatching, placesWithin,
 } from './country.js';
 import {
   DEFAULT_AREA, MAX_KM, distanceKm, fetchDivision, fetchMyDivision, fetchNearby, mergePlaces, radiusOf,
@@ -19,6 +20,7 @@ const SAME_LIVE_KM = 1; // within this distance the last answer of the live map 
 const NEARBY_TIMEOUT_MS = 12000;
 const DIVISION_TIMEOUT_MS = 25000;
 const MAX_MATCHES = 80; // for a spoken search such as "hospitals in Mirpur"
+const HOME_KM = 40; // how far around the person their division is read off the places there
 
 let state = {
   area: DEFAULT_AREA, // 'near-1'…'near-5', 'mine' or a division id
@@ -30,13 +32,14 @@ let state = {
   places: [],
   status: 'idle', // idle | loading | done | failed
   myDivisionId: null,
-  country: 'idle', // the country's list: idle | loading | ready | missing
+  kind: 'all', // 'all', or the one kind of place the person wants to see (placeRules.js KINDS)
 };
 let holds = null; // what `places` contains: 'nearby', 'mine', a division id or 'search'
 let liveNear = null; // the last answer of the live map search for "nearby", and where it was asked from
 let watching = null; // the phone's position is followed only while Nearby is open
 let firstFix = null;
 let controller = null;
+let searching = null; // the words of a spoken search that may still find more once every division is here
 const listeners = new Set();
 
 const set = (patch) => {
@@ -44,23 +47,16 @@ const set = (patch) => {
   listeners.forEach((fn) => fn());
 };
 
-/** Asks for the country's list once, and says in `country` how that went. */
-export function wantCountry() {
-  if (state.country === 'idle' || state.country === 'missing') {
-    set({ country: 'loading' });
-    loadCountry().then(() => set({ country: 'ready' }), () => set({ country: 'missing' }));
-  }
-  return loadCountry();
-}
-
 /**
- * Fills `places` for one area. `listFor(list)` gives everything Veda knows there by itself: with `null` only its own
- * Dhaka hospitals, with the country's list those plus the list's. `fetchLive` asks the live map; with `afterList` it
- * waits for the country's list first, because it needs something `listFor` works out from it.
+ * Fills `places` for one area. `ask()` fetches the part of the country's places the area needs. `listFor(list)` gives
+ * everything Veda knows there by itself: with `null` only its own Dhaka hospitals, with that part those plus its
+ * places. `fetchLive` asks the live map; with `afterList` it waits for the country's places first, because it needs
+ * something `listFor` works out from them.
  * The live search is an extra: once Veda's own places are shown, its failing is not worth a message.
  */
-function load(kind, listFor, fetchLive, timeoutMs, afterList = false) {
+function load(kind, ask, listFor, fetchLive, timeoutMs, afterList = false) {
   holds = kind;
+  searching = null;
   controller?.abort();
   const mine = new AbortController();
   controller = mine;
@@ -81,7 +77,7 @@ function load(kind, listFor, fetchLive, timeoutMs, afterList = false) {
   };
   set({ places: listed, status: 'loading' });
   if (!afterList) askLive(null);
-  wantCountry()
+  ask()
     .then((list) => { if (current()) { listed = listFor(list); own = 'ready'; } return list; }, () => { own = 'missing'; return null; })
     .then((list) => { if (!current()) return; publish(); if (afterList) askLive(list); });
 }
@@ -89,24 +85,24 @@ function load(kind, listFor, fetchLive, timeoutMs, afterList = false) {
 function loadArea() {
   const { area, location } = state;
   const picked = DIVISIONS.find((d) => d.id === area);
-  const inDivision = (division, list) => [...savedInDivision(division), ...(list ? placesInDivision(list, division.id) : [])];
+  const inDivision = (division, list) => [...savedInDivision(division), ...(list || [])];
   if (picked) {
-    load(picked.id, (list) => inDivision(picked, list), (signal) => fetchDivision(picked, signal), DIVISION_TIMEOUT_MS);
+    load(picked.id, () => loadDivision(picked.id), (list) => inDivision(picked, list), (signal) => fetchDivision(picked, signal), DIVISION_TIMEOUT_MS);
   } else if (!location) {
     follow();
   } else if (area === 'mine') {
-    // Which division this is: a guess from the eight main cities until the country's list can say it properly.
-    let division = nearestDivision(location);
+    // Which division this is: a guess from the eight main cities until the places around can say it properly.
+    let division = divisionAt(location) || nearestDivision(location);
     set({ myDivisionId: division.id });
-    load('mine', (list) => {
-      if (list) {
-        division = divisionNear(list, location) || division;
-        set({ myDivisionId: division.id });
-      }
+    load('mine', async () => {
+      division = divisionNear(placesWithin(await loadAround(location), location, HOME_KM), location) || division;
+      return loadDivision(division.id);
+    }, (list) => {
+      if (list) set({ myDivisionId: division.id });
       return inDivision(division, list);
     }, async (signal, list) => {
       if (list) return fetchDivision(division, signal);
-      // Without the country's list the map's own boundaries say which division it is.
+      // Without the country's places the map's own boundaries say which division it is.
       const found = await fetchMyDivision(location, signal);
       if (controller?.signal === signal) set({ myDivisionId: found.division.id });
       return found.places;
@@ -120,7 +116,7 @@ function loadArea() {
       liveNear = { at: location, places: found };
       return found;
     };
-    load('nearby', (list) => [...savedWithin(location, MAX_KM), ...(list ? placesWithin(list, location, MAX_KM) : [])],
+    load('nearby', () => loadAround(location), (list) => [...savedWithin(location, MAX_KM), ...(list ? placesWithin(list, location, MAX_KM) : [])],
       kept ? async () => kept : askLive, NEARBY_TIMEOUT_MS);
   }
 }
@@ -178,9 +174,24 @@ function unfollow() {
 
 /** Called when Nearby opens. Returns what to call when it closes, so the phone's position is not followed for nothing. */
 export function startHospitals() {
-  wantCountry().catch(() => {}); // fetched while the phone is still finding where it is
+  // Fetched while the phone is still finding where it is, when it is already known which division will be needed.
+  const picked = DIVISIONS.find((d) => d.id === state.area);
+  (picked ? loadDivision(picked.id) : state.location ? loadAround(state.location) : Promise.resolve()).catch(() => {});
   follow();
   return unfollow;
+}
+/** 'all', or one kind of place: the list and the map then show only that kind. */
+export function chooseKind(kind) { set({ kind }); }
+/**
+ * For a place opened by its address (a saved link, a reload): fetches the file it is in. `near` is where it is said
+ * to be, when that is known; otherwise every division is looked through. Resolves when there is nothing more to wait for.
+ */
+export async function findPlace(id, near) {
+  if (!/^(osm|gov)-/.test(id) || countryPlace(id)) return;
+  try {
+    if (near) await loadAround(near);
+    if (!countryPlace(id)) await loadAll();
+  } catch { /* not here and not reachable: the page says so */ }
 }
 export function chooseArea(area) {
   const sameList = radiusOf(area) !== null && holds === 'nearby';
@@ -190,26 +201,38 @@ export function chooseArea(area) {
 export function retryLocation() { follow(true); }
 export function retryHospitals() { loadArea(); }
 
+const LEADS = ['hospital', 'clinic', 'diagnostic', 'health-centre', 'community-clinic'];
+const townFirst = (a, b) => LEADS.indexOf(a.type) - LEADS.indexOf(b.type) || Boolean(a.unsure) - Boolean(b.unsure);
+
 /** Voice: "hospitals in Mirpur". Returns false when no place Veda knows has those words. */
 export function showMatching(words) {
-  const list = countryList();
-  const found = [...savedMatching(words), ...(list ? placesMatching(list, words) : [])].slice(0, MAX_MATCHES);
-  if (!found.length) return false;
-  controller?.abort();
-  controller = null;
-  holds = 'search';
-  set({ area: DEFAULT_AREA, places: found, location: [found[0].lat, found[0].lon], usingDefault: false, locating: false, status: 'idle' });
-  return true;
+  const show = () => {
+    // A town's hospitals lead, ones the map has placed first: the circle is drawn around the first place found.
+    const found = [...savedMatching(words), ...placesMatching(loadedPlaces(), words).sort(townFirst)].slice(0, MAX_MATCHES);
+    if (!found.length) return false;
+    controller?.abort();
+    controller = null;
+    holds = 'search';
+    set({ area: DEFAULT_AREA, places: found, location: [found[0].lat, found[0].lon], usingDefault: false, locating: false, status: 'idle' });
+    return true;
+  };
+  const shown = show();
+  // The place asked for may be in a division that is not here yet: the search is done again once all of them are.
+  if (loadedCount() < DIVISIONS.length) {
+    searching = words;
+    loadAll().then(() => { if (searching === words) show(); }, () => {});
+  }
+  return shown;
 }
 
 const subscribe = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
 
-/** The division the person is in, worked out once for each position (it takes a pass over the whole list). */
-let home = { location: null, list: null, division: null };
+/** The division the person is in, worked out once for each position and each time more of the country's places arrive. */
+let home = { location: null, files: -1, division: null };
 function homeDivision(location) {
-  const list = countryList();
-  if (home.location !== location || home.list !== list) {
-    home = { location, list, division: (list && divisionNear(list, location)) || nearestDivision(location) };
+  const files = loadedCount();
+  if (home.location !== location || home.files !== files) {
+    home = { location, files, division: divisionAt(location) || nearestDivision(location) };
   }
   return home.division;
 }
@@ -228,13 +251,15 @@ export function useHospitals() {
 
   // Everything inside the chosen circle or division, nearest first. Nothing is cut off: in the middle of Dhaka the
   // nearest forty places all lie within about a kilometre, and the large hospitals a little further would be left out.
-  const { places } = s;
-  const listed = useMemo(() => (ready && from
+  const { places, kind } = s;
+  const inReach = useMemo(() => (ready && from
     ? places
       .map((h) => ({ ...h, km: distanceKm(from, [h.lat, h.lon]) }))
       .filter((h) => radiusKm === null || h.km <= radiusKm)
       .sort((a, b) => a.km - b.km)
     : []), [ready, from, places, radiusKm]);
+  // One kind only, when the person asked for that. `total` still says how many places of any kind there are.
+  const listed = useMemo(() => (kind === 'all' ? inReach : inReach.filter((h) => (h.type || 'hospital') === kind)), [inReach, kind]);
 
-  return { ...s, radiusKm, division, knowsWhere, ready, listed, showDistance: !away };
+  return { ...s, radiusKm, division, knowsWhere, ready, listed, total: inReach.length, showDistance: !away };
 }

@@ -10,7 +10,7 @@ export const plainName = (name) => String(name || '').normalize('NFC').toLowerCa
 /* Mappers tag many things as a clinic or hospital that a sick person should not be sent to. */
 const NOT_FOR_PEOPLE = /veterinar|animal|livestock|\bpet\b|\bvet\b|প্রাণী|পশু/i;
 const NOT_GENERAL_CARE = new RegExp([
-  'hijama', 'cupping', 'homeo', 'unani', 'herbal', 'ayurved', 'হোমিও', 'হিজামা', 'ইউনানী', // other systems of medicine
+  'hijama', 'cupping', 'hom(?:e|i|oe)o', 'unani', 'herbal', 'ayurved', 'হোমিও', 'হিজামা', 'ইউনানী', // other systems of medicine
   'beauty', 'parlou?r', 'slimming', 'cosmetic', 'laser skin', // looks, not illness
   'dent[ae]l', 'dantal', 'dentist', 'ডেন্টাল', 'দাঁতের', 'দন্ত', 'physio', 'ফিজিও', // their own kind of practice
   'pharmacy', 'pharma\\b', 'ফার্মেসি', 'ফার্মেসী', 'medicine? corner', 'medical hall', 'মেডিকেল হল', 'drug house', 'optic', 'blood bank', // shops and stores
@@ -81,4 +81,58 @@ export function splitScripts(name) {
     return banglaFirst ? { latin: b, bangla: a } : { latin: a, bangla: b };
   }
   return banglaFirst ? { latin: '', bangla: full } : { latin: full, bangla: '' };
+}
+
+/* The kinds of place Nearby lists. A row of the data files holds the kind's place in this list. */
+export const KINDS = ['hospital', 'clinic', 'health-centre', 'community-clinic', 'diagnostic'];
+
+const SAYS_ITS_KIND = [
+  ['community-clinic', /community (clinic|health ?care)|কমিউনিটি ক্লিনিক/i],
+  ['hospital', /upazill?a health complex|উপজেলা স্বাস্থ্য কমপ্লেক্স/i],
+  ['health-centre', /union (health|sub)|sub[- ]?cent(re|er)|welfare cent(re|er)|dispensary|উপ-?স্বাস্থ্য কেন্দ্র|ইউনিয়ন স্বাস্থ্য|কল্যাণ কেন্দ্র/i],
+  ['hospital', /hospitals?\b(?! (road|rd|more|mor|gate|para|market|lane))|হাসপাতাল|হসপিটাল/i],
+  ['clinic', /\b(poly)?clinic\b|nursing home|ক্লিনিক|নার্সিং হোম/i],
+  ['diagnostic', /diagnos|patholog|imaging|ডায়াগন|ডায়গন|প্যাথলজি/i],
+];
+/**
+ * The kind of a place. Its own name says it best: "… Community Clinic" is no ordinary clinic, "… Upazila Health
+ * Complex" is a hospital, "… Diagnostic Centre" is where tests are done. A name that says nothing leaves it to `tagged`,
+ * the kind the map or the registry gave it.
+ */
+export function kindOf(name, tagged = 'hospital') {
+  const said = String(name || '');
+  const stated = SAYS_ITS_KIND.find(([, words]) => words.test(said));
+  if (stated) return stated[0];
+  return KINDS.includes(tagged) ? tagged : 'hospital';
+}
+
+/* Names typed in capitals or without any ("SUNRISE HOSPITAL", "al-amin nursing home") are written as names. Short
+   words in capitals are left as they are, because most are initials ("BRB", "ENT", "UH & FWC"); these few are words. */
+const SHORT_WORDS = new Set(['lab', 'pvt', 'ltd', 'new', 'al', 'eye', 'the', 'maa', 'dr', 'aid', 'ma', 'ibn', 'ray', 'ali', 'one', 'nur', 'md', 'mim', 'day', 'sun',
+  'mid', 'hi', 'max', 'jam', 'ara', 'zam', 'joy', 'alo', 'dan', 'eva', 'ash', 'sea', 'das', 'taj', 'din', 'red', 'no', 'mou', 'eco', 'bio', 'rex', 'co', 'st', 'ad',
+  'bin', 'abu', 'haq', 'sky', 'bay', 'raj', 'old']);
+const JOINING_WORDS = new Set(['and', 'of', 'for', 'to', 'at', 'in', 'on']);
+const INITIALS = new Set(['brac', 'lamb', 'birdem', 'icddr', 'nitor', 'bsmmu', 'nicvd', 'nikdu', 'nins', 'nidch', 'icmh', 'unicef', 'usaid']); // longer ones that have vowels
+const LONG_WITH_NOTE = 60;
+/**
+ * A name as it should be shown: spaces and stray punctuation put right, capitals as in a name, and a long note in
+ * brackets after a long name left off ("… General Hospital(An Enterprise of the Diabetic Association of …").
+ */
+export function properName(name) {
+  let said = String(name || '').normalize('NFC').replace(/\s+/g, ' ').replace(/ ([,.)])/g, '$1').replace(/\( /g, '(').replace(/,(?=[^\s\d])/g, ', ')
+    .replace(/^[^\p{L}\p{N}(]+/u, '').trim();
+  if (said.length > LONG_WITH_NOTE) {
+    const note = said.slice(12).search(/[({]| - /);
+    if (note >= 0) said = said.slice(0, 12 + note);
+  }
+  said = said.replace(/[\s,;:&–।-]+$/u, '').replace(/([\p{L}\p{M}]{5,})\.$/u, '$1');
+  const [capitals, small] = [(said.match(/[A-Z]/g) || []).length, (said.match(/[a-z]/g) || []).length];
+  if ((capitals < 4 || small > 0) && (small < 4 || capitals > 0)) return said;
+  const shouted = capitals > 0;
+  return said.replace(/[A-Za-z]+(?:'[A-Za-z]+)?/g, (word, at) => {
+    const lower = word.toLowerCase();
+    if (JOINING_WORDS.has(lower)) return at === 0 ? lower[0].toUpperCase() + lower.slice(1) : lower;
+    if (shouted && !SHORT_WORDS.has(lower) && (word.length <= 3 || !/[aeiouy]/.test(lower) || INITIALS.has(lower))) return word;
+    return lower[0].toUpperCase() + lower.slice(1);
+  });
 }

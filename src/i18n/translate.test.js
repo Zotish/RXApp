@@ -8,6 +8,7 @@ import {
 } from '../care/careStore.js';
 import { ALERT_KINDS } from '../care/voiceAlerts.js';
 import { BODY_AREAS } from '../features/conditions/bodyAreas.js';
+import { KIND_NAMES } from '../features/nearby/kinds.js';
 import { CHAMBER_TABS, PATIENT_TABS } from '../ui/screens.js';
 import bangla from './bangla.js';
 import { formatDay, formatTime, translate } from './translate.js';
@@ -39,6 +40,7 @@ test('lists shown through t(…) have Bangla versions too', () => {
     ...RECORD_KINDS, ...FAMILY_ROLES, ...FOLLOW_LEADS, ...FOLLOW_STATUSES, ...DUE_FILTERS, ...READINESS_ITEMS,
     ...PLANS.flatMap((p) => [p.id, p.desc]), ...ALERT_KINDS.map((k) => k.label), ...BODY_AREAS.map((a) => a.label),
     ...[...PATIENT_TABS, ...CHAMBER_TABS].map((x) => x.label),
+    ...Object.values(KIND_NAMES).flat(),
     ...sample.people.flatMap((p) => [p.name, p.role]), ...sample.reminders.map((r) => r.name),
     ...sample.notes.flatMap((n) => [n.title, n.date]), ...sample.records.map((r) => r.name), ...sample.follows.map((f) => f.note),
     ...sample.savedDoctors.map((d) => d.specialization), sample.clinic.role, sample.visitQuestion,

@@ -117,35 +117,57 @@ yet, everyone is shown and the page says so.
 
 Nearby shows places from three sides (`src/features/nearby`):
 
-1. **The country's list**, `src/data/hospitalsBangladesh.js`: about 2,600 hospitals and clinics in all 64 districts,
-   each with its division, district and upazila. It is a file of its own (about 230 KB) that loads when Nearby opens
-   and is kept by the offline cache, so Nearby also works without a connection. It is made from the *Bangladesh Health
-   Facilities (OpenStreetMap Export)* of the Humanitarian OpenStreetMap Team. © OpenStreetMap contributors; the list
-   is under the Open Database License, apart from the rest of this repository. The map has no phone numbers, and
-   villages are mapped less well than towns.
+1. **The country's places**, `src/data/hospitals/`: about 17,900 hospitals, clinics, union health centres, community
+   clinics and diagnostic centres in all 64 districts, each with its kind, district and upazila. There is one file
+   for each division (170–720 KB); Nearby fetches only the division it needs (`index.js` says which, from the squares
+   in `src/features/nearby/cells.js`), and the offline cache keeps all eight, so Nearby also works without a
+   connection. The files are made from two sources:
+   - **The map**: the *Bangladesh Health Facilities (OpenStreetMap Export)* of the Humanitarian OpenStreetMap Team.
+     © OpenStreetMap contributors, Open Database License. About 2,700 places, drawn by people looking at the place.
+     Villages are mapped less well than towns.
+   - **The government's list**: the DGHS Facility Registry, <https://hrm.dghs.gov.bd/public/facility-registry>,
+     which gives the other 15,200 places, most of the Bangla names, and a mobile number for about 14,000 places.
+     Its pages state no licence. Its positions were typed in by each facility: measured against the map on the
+     facilities both have, about a third are a kilometre or more off. So the script leaves out rows whose position
+     is rough, shared by three or more different facilities, in another district or division than the map knows
+     there, or far from the rest of their upazila or union (about half of the rows that have a position at all), and
+     a facility both sources have is listed once, at the map's position. Of the rows that pass, measured on 700
+     facilities the map also has, about one in six is still a kilometre or more off. What is left is marked `unsure`: the app
+     writes "about" before its distance, says on its page that the position and the number are unchecked, and asks
+     the map service for a hospital, clinic or diagnostic centre by name instead of by that position. **Nobody has
+     checked these positions or called these numbers.** About 21,000 rows of the registry are not listed at all,
+     mostly because they have no usable position.
+
+   The data in `src/data/hospitals/` is under the Open Database License as far as it comes from OpenStreetMap, apart
+   from the rest of this repository.
 2. **Veda's own Dhaka hospitals**, `src/data/bangladeshHospitals.js`: 35 entries. Their positions were taken from
    OpenStreetMap in December 2026; two are not on the map, are placed roughly and are marked in the file (Directions
    searches for them by name). Their phone numbers were read on each hospital's own site, or for four government
    hospitals in the health directorate's registry, on 24 December 2026; each entry names the page in `source` and
    the day in `checked`. Nobody has called them. Three hospitals show no number because none could be confirmed.
    Before changing a number, read it on the official page and update `checked` and `source`.
-3. **The live map search** (Overpass), when it answers: it adds phone numbers and places newer than the list.
-   When it does not answer, nothing is said, because the list is already shown.
+3. **The live map search** (Overpass), when it answers: it adds phone numbers and places newer than the files.
+   When it does not answer, nothing is said, because the places are already shown.
 
 While Nearby is open the app follows the phone's position as exactly as the phone gives it (GPS when it has it) and
 shows it as a blue dot above the pins, with a faint circle when the phone is unsure by more than 30 m. The first
 position places the list; after that the list is placed again only when the person has moved 150 m. If no position
 comes within ten seconds, or it is refused, central Dhaka stands in and the page says so.
 
-To renew the list, download the GeoJSON zip from <https://data.humdata.org/dataset/hotosm_bgd_health_facilities>,
-unpack it and run
+The list shows the nearest 300 places and more on request; the person can also choose one kind of place. A whole
+division has up to 4,400 places.
+
+To renew the places, download the GeoJSON zip from <https://data.humdata.org/dataset/hotosm_bgd_health_facilities>
+and unpack it; export the registry to Excel as `scripts/read-registry.py` describes; then run
 
 ```bash
-node scripts/build-hospitals.mjs path/to/health_facilities.geojson
+python3 -I scripts/read-registry.py path/to/registry.xlsx path/to/rows.jsonl
+node scripts/build-hospitals.mjs --map path/to/health_facilities.geojson --registry path/to/rows.jsonl
 ```
 
-Read what it prints (what was left out, and which map entries it took for the saved Dhaka hospitals), then run
-`npm test`. What counts as a hospital or clinic, and how names are tidied, is in `src/features/nearby/placeRules.js`.
+Read what the second one prints (what was left out and why, what was folded into what, and which entries it took
+for the saved Dhaka hospitals), then run `npm test`. What counts as a place of care, its kind and how names are
+written is in `src/features/nearby/placeRules.js`. Keep the downloaded files out of this repository.
 
 ## Forgotten passwords
 

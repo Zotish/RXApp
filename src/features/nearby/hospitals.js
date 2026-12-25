@@ -1,12 +1,12 @@
 /* =============================================
    VEDA - Finding hospitals (no React)
-   Saved Dhaka hospitals are shown at once; live results from OpenStreetMap
-   are added when they arrive.
+   Saved Dhaka hospitals are shown at once; the country's places (country.js) and
+   live results from OpenStreetMap are added when they arrive.
    ============================================= */
 import bangladeshHospitals from '../../data/bangladeshHospitals.js';
 import { divisionFromTags, divisionHospitalQuery, myDivisionQuery, nearestDivision } from '../../data/divisions.js';
 import { HOSPITAL_NAMES_BN } from '../../data/hospitalNamesBn.js';
-import { isCarePlace, plainName, splitScripts, tidyName } from './placeRules.js';
+import { isCarePlace, kindOf, plainName, properName, splitScripts, tidyName } from './placeRules.js';
 
 export const RADII_KM = [1, 2, 3, 4, 5];
 export const MAX_KM = RADII_KM[RADII_KM.length - 1];
@@ -76,8 +76,8 @@ function addressOf(tags = {}) {
  */
 export function namesOf({ name, en, bn }) {
   const [main, english, bangla] = [name, en, bn].map(splitScripts);
-  const latin = tidyName(english.latin || main.latin || bangla.latin);
-  const own = tidyName(bangla.bangla || main.bangla || english.bangla);
+  const latin = tidyName(properName(english.latin || main.latin || bangla.latin));
+  const own = tidyName(properName(bangla.bangla || main.bangla || english.bangla));
   return { name: latin.name || own.name, name_bn: latin.name && own.name ? own.name : null, rest: latin.rest || own.rest };
 }
 
@@ -95,7 +95,7 @@ export const toPlaces = (elements) => elements
       lon: el.lon ?? el.center?.lon,
       phone: tags.phone || tags['contact:phone'] || null,
       address: addressOf(tags) || rest,
-      type: tags.amenity === 'clinic' ? 'clinic' : 'hospital',
+      type: kindOf(`${name} ${name_bn || ''}`, tags.amenity === 'clinic' ? 'clinic' : 'hospital'),
     };
   })
   .filter((h) => h.lat && h.lon && isCarePlace(h.name) && isCarePlace(h.name_bn || h.name));
@@ -119,16 +119,20 @@ export async function fetchMyDivision(point, signal) {
 
 /**
  * Adds live map results to the places already listed. A result that is already there (the same map entry, a saved
- * hospital under the map's name for it, or the same name on the same spot) only fills in what was missing.
+ * hospital under the map's name for it, or the same name on the same spot) only fills in what was missing, and gives
+ * a place from the registry the position the map has for it.
  */
 export function mergePlaces(known, live) {
   const merged = known.map((h) => ({ ...h }));
   const byId = new Map(merged.map((h) => [h.id, h]));
   for (const place of live) {
     const saved = savedFor(place);
-    const twin = byId.get(place.id) || (saved ? byId.get(`bd-${saved.id}`) : merged.find((m) => samePlace(m, place)));
+    // Half a kilometre north or south is looked at first: the list may hold a whole division.
+    const twin = byId.get(place.id) || (saved ? byId.get(`bd-${saved.id}`) : merged.find((m) => Math.abs(m.lat - place.lat) < 0.005 && samePlace(m, place)));
     if (twin) {
-      twin.phone ||= place.phone;
+      // A registry place the map has too: now it is known where it is.
+      if (twin.unsure && twin.id !== place.id) Object.assign(twin, { lat: place.lat, lon: place.lon, unsure: false, find: undefined });
+      if (!twin.phone && place.phone) Object.assign(twin, { phone: place.phone, phoneFrom: undefined }); // the map's own number
       twin.address ||= place.address;
       twin.name_bn ||= place.name_bn;
     } else if (!saved) { // a saved hospital that is outside this list stays outside it
@@ -167,7 +171,8 @@ const NUMBER_FIELDS = ['phone', 'emergency', 'ambulance', 'helpline'];
 export function freshPlace(fresh, copy, own = false) {
   if (!fresh || !copy) return fresh || copy || null;
   const numbers = own ? Object.fromEntries(NUMBER_FIELDS.map((field) => [field, fresh[field]])) : null;
-  return { ...copy, ...fresh, phone: fresh.phone || copy.phone, address: fresh.address || copy.address, ...numbers };
+  const phone = fresh.phone ? { phone: fresh.phone, phoneFrom: fresh.phoneFrom } : { phone: copy.phone, phoneFrom: copy.phoneFrom };
+  return { ...copy, ...fresh, ...phone, address: fresh.address || copy.address, ...numbers };
 }
 
 export function phoneNumbers(place) {

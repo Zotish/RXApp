@@ -234,6 +234,11 @@ body:has(.stage) { overflow: hidden; }
 .mini { color: var(--muted); font-size: 12px; }
 .centertext { text-align: center; }
 .inlinebar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+/* Nearby: how many places are listed, and beside it which kind of place is shown. */
+.countrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 6px 0; }
+.countrow .label { margin: 0; min-width: 0; }
+.phone .countrow .filter { flex: none; max-width: 58%; height: 36px; padding: 0 10px; }
+.credit a { color: inherit; }
 .sp12 { height: 10px; }
 .sp18 { height: 14px; }
 .sp24 { height: 18px; }
@@ -413,6 +418,7 @@ body:has(.stage) { overflow: hidden; }
 .phone .mapsheet-handle { width: 100%; height: 24px; display: grid; place-items: center; }
 .mapsheet-handle::before { content: ''; width: 38px; height: 4px; border-radius: 4px; background: #c6d1c9; }
 .mapsheet-head .label { margin: 0 0 4px; font-size: 13px; }
+.mapsheet-head .countrow .label { margin: 0; }
 .mapsheet-head .label > span { color: var(--ink); font-size: 14px; font-weight: 650; }
 .mapsheet-head .mutedline { margin: 0 0 6px; }
 .mapbuttons { position: absolute; right: 12px; bottom: 14px; display: flex; flex-direction: column; gap: 10px; pointer-events: auto; }

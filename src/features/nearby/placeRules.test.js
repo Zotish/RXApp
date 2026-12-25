@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isCarePlace, plainName, splitScripts, tidyName } from './placeRules.js';
+import { KINDS, isCarePlace, kindOf, plainName, properName, splitScripts, tidyName } from './placeRules.js';
 
 test('names compare without capitals and punctuation', () => {
   assert.equal(plainName('Square Hospitals Ltd.'), plainName('square  hospitals, LTD'));
@@ -15,7 +15,7 @@ test('only places a sick person can be sent to are listed', () => {
     'Dr. M R Khan Shishu Hospital', 'Dr. Sirajul Islam Medical College', 'Dream Hospital', 'Pro Health Clinic', 'ডাঃ আজমল হাসপাতাল']) {
     assert.equal(isCarePlace(name), true, name);
   }
-  for (const name of ['', 'ab', null, 'Muktagachha Animal Hospital', 'Upazilla Veterinary Hospital', 'Vet-RX', 'উপজেলা প্রাণী হাসপাতাল', 'Hijama Center Chittagong', 'A G Homeo Clinic',
+  for (const name of ['', 'ab', null, 'Muktagachha Animal Hospital', 'Upazilla Veterinary Hospital', 'Vet-RX', 'উপজেলা প্রাণী হাসপাতাল', 'Hijama Center Chittagong', 'Barakah Homio Clinic', 'A G Homeo Clinic',
     'Medona Dental Clinic', 'Modern Physiotherapy', 'Meherun Homeo Pharmacy', 'Advanced Laser Cosmetic and Skin Care Center', 'D Block, BMU', 'BSMMU Outdoor 1 (Medicine)',
     'Neuro ICU, IBN SINA HOSPITAL', 'IBN Sina (Building 6)', 'Square hospital extension bldg', 'Islami Bank Hospital Buding 5', 'Apollo Hospital Information Center', 'PG Nursing Department', 'Cabin Block',
     'Physical Medicine and Rehabilitation Ward', 'Bunagati High School', 'Icddrb field office', 'road to MC 2', 'Life save Blood bank', 'TOWHID MEDICIN CORNER', 'tyu', 'ghdgn', 'Haji Guest House', 'Hospital Main Gate, Rajshahi', 'City Dentel',
@@ -42,4 +42,35 @@ test('a name written in both scripts gives one name for each language', () => {
   assert.deepEqual(splitScripts('Dhaka Clinic'), { latin: 'Dhaka Clinic', bangla: '' });
   assert.deepEqual(splitScripts('একতা ক্লিনিক'), { latin: '', bangla: 'একতা ক্লিনিক' });
   assert.deepEqual(splitScripts('গালিব ডিজিটাল ডায়াগনস্টিক সেন্টার, Gopalpur'), { latin: '', bangla: 'গালিব ডিজিটাল ডায়াগনস্টিক সেন্টার, Gopalpur' }, 'one word is a place, not a second name');
+});
+
+test('a place is the kind its own name says it is', () => {
+  const cases = {
+    'Char Para Community Clinic': 'community-clinic', 'চর পাড়া কমিউনিটি ক্লিনিক': 'community-clinic', 'Rampal Upazila Health Complex': 'hospital', 'Basta Union Health Center': 'health-centre',
+    'Manda Union Health Sub Center': 'health-centre', 'Emu General Hospital': 'hospital', 'সিটি হসপিটাল': 'hospital', 'Popular Diagnostic Centre': 'diagnostic',
+    'Ama Clinic And Diagnostic Centre': 'clinic', 'Mita Nursing Home': 'clinic', 'Hospital Road Diagnostic Center': 'diagnostic', 'Doctors Lab & Hospital': 'hospital',
+  };
+  for (const [name, kind] of Object.entries(cases)) for (const tagged of KINDS) assert.equal(kindOf(name, tagged), kind, `${name}, tagged ${tagged}`);
+  // A name that says nothing leaves it to the map or the registry.
+  assert.equal(kindOf('BRAC', 'clinic'), 'clinic');
+  assert.equal(kindOf('Talha Health Care Ltd', 'diagnostic'), 'diagnostic');
+  assert.equal(kindOf('Clinical Lab', 'hospital'), 'hospital');
+  assert.equal(kindOf('Medinova', 'something else'), 'hospital');
+});
+
+test('a name is written as a name', () => {
+  const cases = {
+    'SUNRISE HOSPITAL': 'Sunrise Hospital', 'MA-BABA DIAGNOSTIC CENTER': 'Ma-Baba Diagnostic Center', 'BRB HOSPITAL LTD.': 'BRB Hospital Ltd.', 'X-RAY AND ECG CENTER': 'X-Ray and ECG Center',
+    "CHILDREN'S HOSPITAL & UH & FWC": "Children's Hospital & UH & FWC", 'TMSS MEDICAL COLLEGE HOSPITAL': 'TMSS Medical College Hospital', 'BIRDEM GENERAL HOSPITAL': 'BIRDEM General Hospital',
+    'al-amin nursing home': 'Al-Amin Nursing Home', 'THE SHEBA DIAGNOSTIC CENTER': 'The Sheba Diagnostic Center',
+    'New Janata Diagnostic Center .': 'New Janata Diagnostic Center', 'Bhaylabuniya Community Clinic , Amtali': 'Bhaylabuniya Community Clinic, Amtali', 'Sadar Hospital,Natore': 'Sadar Hospital, Natore',
+    'শহীদ সোহরাওয়ার্দী  মেডিকেল কলেজ হাসপাতাল।': 'শহীদ সোহরাওয়ার্দী মেডিকেল কলেজ হাসপাতাল',
+    'DR. FARIDA HAQ MEMORIAL IBRAHIM GENERAL HOSPITAL(An Enterprise of the Diabetic Association of Bangladesh)': 'Dr. Farida Haq Memorial Ibrahim General Hospital',
+  };
+  for (const [typed, shown] of Object.entries(cases)) assert.equal(properName(typed), shown);
+  // Names that are already written as names stay as they are, with their own capitals and their short forms.
+  for (const name of ['Square Hospitals Ltd.', 'BRAC', 'CRP', 'Ibn Sina Hospital (Pvt) Ltd.', 'LABAID Specialized Hospital', 'Choto Bashalia C.c.', 'Kurmitola General Hospital (500 beds)']) {
+    assert.equal(properName(name), name);
+  }
+  assert.equal(properName(null), '');
 });

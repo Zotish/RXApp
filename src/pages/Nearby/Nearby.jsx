@@ -1,4 +1,4 @@
-/* Nearby: hospitals as a list or on the map, one hospital's details, and saved care. */
+/* Nearby: hospitals, clinics and other places of care as a list or on the map, one place's details, and saved care. */
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useCare } from '../../care/CareContext';
@@ -10,38 +10,48 @@ import MapWithList from '../../features/nearby/MapWithList';
 import {
   RADII_KM, directionsUrl, freshPlace, phoneNumbers, placeName, savedById, telHref,
 } from '../../features/nearby/hospitals.js';
+import { KIND_NAMES } from '../../features/nearby/kinds.js';
+import { KINDS } from '../../features/nearby/placeRules.js';
 import {
-  chooseArea, retryHospitals, retryLocation, showMatching, startHospitals, useHospitals, wantCountry,
+  chooseArea, chooseKind, findPlace, retryHospitals, retryLocation, showMatching, startHospitals, useHospitals,
 } from '../../features/nearby/useHospitals.js';
 import { useLang } from '../../i18n/LanguageContext';
 import EmergencySheet from '../../ui/EmergencySheet';
 import Icon from '../../ui/Icon';
-import { Button, Detail, Empty, Loading, Row, Title } from '../../ui/kit';
+import { Button, Detail, Empty, FilterButton, Loading, Row, Title } from '../../ui/kit';
 import Sheet from '../../ui/Sheet';
 import { useToast } from '../../ui/ToastContext';
 
 function usePlaceText() {
   const { t, bn, num } = useLang();
-  const type = (h) => (h.type === 'clinic' ? t('Clinic') : t('Hospital'));
-  const distance = (km) => (km < 1
+  const type = (h) => t((KIND_NAMES[h.type] || KIND_NAMES.hospital)[0]);
+  const exact = (km) => (km < 1
     ? t('{n} m', { n: Math.round(km * 1000) })
     : t('{km} km', { km: num(km, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) }));
+  // A place whose position nobody has checked against the map is "about" that far.
+  const distance = (km, unsure = false) => (unsure ? t('about {distance}', { distance: exact(km) }) : exact(km));
   const divisionName = (d) => (bn ? `${d.bn} বিভাগ` : `${d.en} division`);
   // A place saved before Bangla names existed still gets its Bangla name from the built-in list.
   const nameOf = (h) => placeName(h.name_bn ? h : { ...h, name_bn: savedById(h.id)?.name_bn }, bn);
   return { type, distance, divisionName, nameOf };
 }
 
+const ROWS_AT_ONCE = 300; // a whole division has thousands of places: more rows than a phone should hold at once
 /** The rows of the list, apart from the page: a city centre or a whole division has hundreds of them, and they are
-    not built again each time something else on the page changes. */
+    not built again each time something else on the page changes. The nearest come first; the rest on request. */
 const PlaceRows = memo(function PlaceRows({ places, showDistance, onOpen }) {
+  const { t } = useLang();
   const { type, distance, nameOf } = usePlaceText();
+  const [limit, setLimit] = useState(ROWS_AT_ONCE);
   return (
-    <div className="list flush">
-      {places.map((h) => (
-        <Row key={h.id} bold label={nameOf(h)} sub={showDistance ? `${type(h)} · ${distance(h.km)}` : type(h)} onClick={() => onOpen(h)} />
-      ))}
-    </div>
+    <>
+      <div className="list flush">
+        {places.slice(0, limit).map((h) => (
+          <Row key={h.id} bold label={nameOf(h)} sub={showDistance ? `${type(h)} · ${distance(h.km, h.unsure)}` : type(h)} onClick={() => onOpen(h)} />
+        ))}
+      </div>
+      {places.length > limit && <Button variant="secondary" onClick={() => setLimit(limit + ROWS_AT_ONCE)}>{t('Show more places')}</Button>}
+    </>
   );
 });
 
@@ -66,14 +76,27 @@ function AreaSheet({ area, onPick, onClose }) {
   );
 }
 
+function KindSheet({ kind, onPick, onClose }) {
+  const { t } = useLang();
+  return (
+    <Sheet title={t('Kind of place')} onClose={onClose}>
+      <div className="list">
+        <Row label={t('All places')} tail={kind === 'all' ? 'check' : ''} onClick={() => onPick('all')} />
+        {KINDS.map((k) => <Row key={k} label={t(KIND_NAMES[k][1])} tail={kind === k ? 'check' : ''} onClick={() => onPick(k)} />)}
+      </div>
+    </Sheet>
+  );
+}
+
 export function Nearby() {
   const { t, bn, num } = useLang();
   const { divisionName } = usePlaceText();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [choosing, setChoosing] = useState(false);
+  const [filtering, setFiltering] = useState(false);
   const [calling, setCalling] = useState(false);
-  const { area, division, radiusKm, ready, listed, location, here, accuracy, status, usingDefault, showDistance } = useHospitals();
+  const { area, kind, division, radiusKm, ready, listed, total, location, here, accuracy, status, usingDefault, showDistance } = useHospitals();
   const onMap = params.get('view') !== 'list';
   // A new list is drawn a moment after the rest of the page, in pieces, so a slow phone keeps answering meanwhile.
   const fresh = useMemo(() => ({ places: listed, showDistance }), [listed, showDistance]);
@@ -85,6 +108,7 @@ export function Nearby() {
   const open = useCallback((place) => navigate(`/nearby/${encodeURIComponent(place.id)}`, { state: { place: showDistance ? place : { ...place, km: undefined } } }), [navigate, showDistance]);
   const show = useCallback((view) => setParams(view === 'list' ? { view } : {}, { replace: true }), [setParams]);
   const pick = (next) => { setChoosing(false); chooseArea(next); };
+  const pickKind = (next) => { setFiltering(false); chooseKind(next); };
 
   // Voice: "hospitals in Mirpur", "my location", "call", "map", "list", "999".
   useEffect(() => {
@@ -138,28 +162,41 @@ export function Nearby() {
       <button type="button" className="inline-link" onClick={retryLocation}>{t('Try again')}</button>
     </p>
   );
-  const count = listed.length > 0 && (
-    <span className="label" role="status">
-      <span>{listed.length === 1 ? t('1 place') : t('{n} places', { n: listed.length })}</span>
-      {status === 'loading' && ` · ${t('Updating…')}`}
-      {status === 'failed' && ` · ${t('Live update failed')}`}
-    </span>
+  // The filter stays in sight when the chosen kind has no place here, so the person can choose another.
+  const count = total > 0 && (
+    <div className="countrow">
+      <span className="label" role="status">
+        <span>{listed.length === 1 ? t('1 place') : t('{n} places', { n: listed.length })}</span>
+        {status === 'loading' && ` · ${t('Updating…')}`}
+        {status === 'failed' && ` · ${t('Live update failed')}`}
+      </span>
+      <FilterButton name={t('Kind of place')} label={kind === 'all' ? t('All') : t(KIND_NAMES[kind][1])} onClick={() => setFiltering(true)} />
+    </div>
   );
   const results = (
     <>
-      {listed.length > 0 && drawn.places.length > 0 && <PlaceRows places={drawn.places} showDistance={drawn.showDistance} onOpen={open} />}
-      {!listed.length && status === 'loading' && <Loading>{t('Finding hospitals…')}</Loading>}
-      {!listed.length && status === 'failed' && (
+      {listed.length > 0 && drawn.places.length > 0 && <PlaceRows key={`${area}:${kind}`} places={drawn.places} showDistance={drawn.showDistance} onOpen={open} />}
+      {!total && status === 'loading' && <Loading>{t('Finding hospitals…')}</Loading>}
+      {!total && status === 'failed' && (
         <div><Empty>{t('Could not load hospitals')}</Empty><Button variant="secondary" icon="refresh" onClick={retryHospitals}>{t('Try again')}</Button></div>
       )}
-      {!listed.length && ['done', 'idle'].includes(status) && (
+      {!total && ['done', 'idle'].includes(status) && (
         <Empty>{radiusKm ? t('No hospitals within {n} km', { n: num(radiusKm) }) : t('No hospitals found in this division')}</Empty>
+      )}
+      {!listed.length && total > 0 && (
+        <div><Empty>{t('No place of this kind here')}</Empty><Button variant="secondary" onClick={() => chooseKind('all')}>{t('Show all places')}</Button></div>
       )}
     </>
   );
   const savedLink = <Button variant="plainlink" icon="bookmark" to="/saved">{t('Saved care')}</Button>;
-  // The map carries this credit itself; the list shows the same places without the map.
-  const credit = <a className="mutedline" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a>;
+  // Where the places come from. The map carries the first credit itself; the list shows the same places without the map.
+  const credit = listed.length > 0 && (
+    <p className="mutedline credit">
+      <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a>
+      {' · '}
+      <a href="https://hrm.dghs.gov.bd/public/facility-registry" target="_blank" rel="noopener noreferrer">DGHS Facility Registry</a>
+    </p>
+  );
 
   return (
     <div className={onMap ? 'mapview' : undefined}>
@@ -171,12 +208,13 @@ export function Nearby() {
           key={radiusKm ? 'near' : 'division'} center={center} radiusKm={radiusKm} zoom={8}
           places={listed} you={here} accuracy={accuracy} onPick={open} head={<>{count}{locationOff}</>}
         >
-          {results}{savedLink}
+          {results}{savedLink}{credit}
         </MapWithList>
       )}
-      {!onMap && <>{ready && <>{locationOff}{count}{results}</>}{savedLink}{ready && listed.length > 0 && credit}</>}
+      {!onMap && <>{ready && <>{locationOff}{count}{results}</>}{savedLink}{ready && credit}</>}
 
       {choosing && <AreaSheet area={area} onPick={pick} onClose={() => setChoosing(false)} />}
+      {filtering && <KindSheet kind={kind} onPick={pickKind} onClose={() => setFiltering(false)} />}
       {calling && <EmergencySheet onClose={() => setCalling(false)} />}
     </div>
   );
@@ -188,23 +226,37 @@ export function HospitalDetail() {
   const { t } = useLang();
   const { type, distance, divisionName, nameOf } = usePlaceText();
   const { care, change } = useCare();
-  const { places, division, here, accuracy, knowsWhere, country } = useHospitals();
+  const { places, division, here, accuracy, knowsWhere } = useHospitals();
   const showToast = useToast();
   const [calling, setCalling] = useState(false);
-
-  // Opened by its address (a saved link, a reload): the place is looked up in the country's list.
-  useEffect(() => { wantCountry().catch(() => {}); }, []);
+  const [looked, setLooked] = useState(null); // the id whose file has been looked for
 
   // The freshest entry gives the name and the position; a copy carried here or saved earlier may still know a phone number.
   const listed = places.find((h) => h.id === id);
   const fresh = listed || savedById(id) || countryPlace(id);
   const copy = state?.place || care.savedFacilities.find((h) => h.id === id);
   const place = freshPlace(fresh, copy, Boolean(savedById(id)));
-  if (!place) return ['idle', 'loading'].includes(country) ? <Loading>{t('Loading…')}</Loading> : <Navigate to="/nearby" replace />;
+
+  // Opened by its address (a saved link, a reload): the place is looked up in the country's files, first where the
+  // copy says it is.
+  const [nearLat, nearLon] = copy ? [copy.lat, copy.lon] : [];
+  useEffect(() => {
+    let here = true;
+    findPlace(id, nearLat ? [nearLat, nearLon] : null).then(() => { if (here) setLooked(id); });
+    return () => { here = false; };
+  }, [id, nearLat, nearLon]);
+  if (!place) return looked === id ? <Navigate to="/nearby" replace /> : <Loading>{t('Loading…')}</Loading>;
 
   const saved = care.savedFacilities.some((h) => h.id === place.id);
   const numbers = phoneNumbers(place);
   const where = place.address || place.area || (listed && division ? divisionName(division) : '');
+  // What comes from the government's list as the facility typed it in, so the person knows to make sure first.
+  const fromRegistry = numbers.length > 0 && place.phoneFrom === 'registry';
+  const unchecked = place.unsure
+    ? (fromRegistry
+      ? t("The position and the number are from the government's list of health facilities. Veda has not checked them, so call before you go.")
+      : t("The position is from the government's list of health facilities. Veda has not checked it, so ask before you go."))
+    : fromRegistry && t("The number is from the government's list of health facilities. Veda has not checked it.");
   const toggleSaved = () => {
     const facility = { ...place };
     delete facility.km; // depends on where the person is now
@@ -215,12 +267,13 @@ export function HospitalDetail() {
   return (
     <>
       <Title>{nameOf(place)}</Title>
-      <div className="mini">{type(place)}{knowsWhere && place.km !== undefined ? ` · ${distance(place.km)}` : ''}</div>
+      <div className="mini">{type(place)}{knowsWhere && place.km !== undefined ? ` · ${distance(place.km, place.unsure)}` : ''}</div>
       <div className="sp24" />
       <HospitalMap small center={[place.lat, place.lon]} zoom={15} places={[place]} you={here} accuracy={accuracy} />
       <div className="sp12" />
       {where && <Detail label={t('Location')}>{where}</Detail>}
       <Detail label={t('Phone')}>{numbers[0]?.number || t('Not listed')}</Detail>
+      {unchecked && <p className="mutedline">{unchecked}</p>}
       <div className="sp18" />
       <div className="actiongrid">
         <Button variant="" icon="phone" disabled={!numbers.length} onClick={() => setCalling(true)}>{t('Call')}</Button>

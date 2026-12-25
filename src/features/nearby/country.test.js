@@ -2,61 +2,129 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import bangladeshHospitals from '../../data/bangladeshHospitals.js';
 import { DIVISIONS } from '../../data/divisions.js';
-import * as file from '../../data/hospitalsBangladesh.js';
-import { countryPlace, decode, divisionNear, loadCountry, placesInDivision, placesMatching, placesWithin } from './country.js';
-import { distanceKm, savedFor } from './hospitals.js';
-import { isCarePlace } from './placeRules.js';
+import { AREAS, LOADERS, SNAPSHOT } from '../../data/hospitals/index.js';
+import { cellOf } from './cells.js';
+import {
+  countryPlace, decode, divisionAt, divisionNear, divisionsAt, loadAll, loadAround, loadDivision, loadedCount, loadedPlaces,
+  placesInDivision, placesMatching, placesWithin,
+} from './country.js';
+import { directionsUrl, distanceKm, savedFor } from './hospitals.js';
+import { KINDS, isCarePlace } from './placeRules.js';
 
-const list = decode(file);
 const CITIES = {
   dhaka: [23.7461, 90.3742], chattogram: [22.3569, 91.7832], rajshahi: [24.3745, 88.6042], khulna: [22.8456, 89.5403],
   barishal: [22.701, 90.3535], sylhet: [24.8949, 91.8687], rangpur: [25.7439, 89.2752], mymensingh: [24.7471, 90.4203],
 };
 
-test('the data file is well formed', () => {
-  assert.ok(list.length > 2000 && list.length < 8000, `${list.length} places`);
-  assert.match(file.SNAPSHOT, /^\d{4}-\d{2}-\d{2}$/);
-  assert.equal(new Set(list.map((h) => h.id)).size, list.length, 'every id once');
-  assert.equal(file.DISTRICTS.length, 64);
-  for (const h of list) {
-    assert.match(h.id, /^osm-[nwr]\d+$/);
+test('nothing is here until it is asked for, and a point says which files it needs', async () => {
+  assert.equal(loadedCount(), 0);
+  assert.equal(countryPlace('osm-n0'), null);
+  assert.deepEqual(divisionsAt(CITIES.sylhet), ['sylhet']);
+  assert.deepEqual(divisionsAt([21.0, 90.3]), [], 'out at sea there is nothing to fetch');
+  assert.deepEqual(await loadAround([21.0, 90.3]), []);
+  assert.equal(divisionAt([21.0, 90.3]), null);
+  assert.equal(divisionAt(CITIES.sylhet).id, 'sylhet', 'one division within reach needs no file');
+
+  const sylhet = await loadAround(CITIES.sylhet);
+  assert.equal(loadedCount(), 1);
+  assert.ok(sylhet.length === AREAS.sylhet.count && sylhet.every((h) => h.division === 'sylhet'));
+  assert.equal(await loadDivision('sylhet'), await loadDivision('sylhet'), 'a file is fetched once');
+  assert.deepEqual(await loadDivision('sylhet'), sylhet);
+  assert.deepEqual(await loadDivision('nowhere'), []);
+  assert.equal(countryPlace(sylhet[0].id).name, sylhet[0].name);
+});
+
+// Tests run one after another, so from here on every division is here.
+let all = [];
+
+test('the data files are well formed', async () => {
+  all = await loadAll();
+  assert.ok(all.length > 12000 && all.length < 30000, `${all.length} places`);
+  assert.equal(loadedCount(), DIVISIONS.length);
+  assert.equal(loadedPlaces().length, all.length);
+  assert.match(SNAPSHOT.map, /^\d{4}-\d{2}-\d{2}$/);
+  assert.match(SNAPSHOT.registry, /^\d{4}-\d{2}-\d{2}$/);
+  assert.deepEqual(Object.keys(LOADERS), DIVISIONS.map((d) => d.id));
+  assert.equal(new Set(all.map((h) => h.id)).size, all.length, 'every id once');
+  assert.ok(all.filter((h) => !h.area.includes(', ')).length < all.length / 100, 'nearly every place names its upazila and its district');
+  const districts = new Set();
+  for (const d of DIVISIONS) for (const name of (await LOADERS[d.id]()).DISTRICTS) districts.add(name);
+  assert.equal(districts.size, 64);
+  for (const h of all) {
+    assert.match(h.id, /^(osm-[nwr]|gov-)\d+$/);
     assert.ok(h.lat > 20.5 && h.lat < 26.7 && h.lon > 87.9 && h.lon < 92.8, `${h.name} is in Bangladesh`);
-    assert.ok(['hospital', 'clinic'].includes(h.type));
-    assert.ok(h.area.includes(', '), `${h.name} has an upazila and a district`);
+    assert.ok(KINDS.includes(h.type), `${h.name}: ${h.type}`);
+    assert.ok(h.area.length > 3, `${h.name} says where it is: ${h.area}`);
     assert.ok(isCarePlace(h.name) && (!h.name_bn || isCarePlace(h.name_bn)), h.name);
     assert.ok(h.name.length >= 3 && h.name.length <= 90, h.name);
+    assert.ok(!h.name_bn || /[\u0980-\u09ff]/.test(h.name_bn), `${h.name}: ${h.name_bn}`);
+    assert.ok(h.phone === null || /^01[3-9]\d{8}$/.test(h.phone), `${h.name}: ${h.phone}`);
+    assert.equal(Boolean(h.phone), h.phoneFrom === 'registry', h.name);
   }
+});
+
+test('a place from the registry is marked: its position is not confirmed', () => {
+  const [mapped, registered] = [all.filter((h) => h.id.startsWith('osm-')), all.filter((h) => h.id.startsWith('gov-'))];
+  assert.ok(mapped.length > 2000 && registered.length > 10000, `${mapped.length} + ${registered.length}`);
+  assert.ok(mapped.every((h) => !h.unsure && !h.find) && registered.every((h) => h.unsure));
+  // A hospital is asked for by name, because the typed-in position may be off; a village clinic by its position.
+  const hospital = registered.find((h) => h.type === 'hospital');
+  assert.equal(hospital.find, `${hospital.name}, ${hospital.area}`);
+  assert.ok(directionsUrl(hospital).endsWith(`destination=${encodeURIComponent(hospital.find)}`));
+  const village = registered.find((h) => h.type === 'community-clinic');
+  assert.equal(village.find, undefined);
+  assert.ok(directionsUrl(village).endsWith(`destination=${village.lat},${village.lon}`));
+  for (const kind of KINDS) assert.ok(all.filter((h) => h.type === kind).length > 500, kind);
+});
+
+test('rows of a file become places', () => {
+  const file = { DISTRICTS: ['Pabna'], UPAZILAS: ['Bhangura'], PLACES: [['n12', 'Sadar Hospital', 'সদর হাসপাতাল', 24.2, 89.4, 0, 0, 0, 0, 'Station Rd'], ['g7', 'Char Community Clinic', 0, 24.21, 89.41, 3, 0, 0, '01712345678', 'Ashtamanisha'], ['g8', 'Seba Clinic', 0, 24.2, 89.4, 1, 0, 0]] };
+  assert.deepEqual(decode('rajshahi', file), [
+    { id: 'osm-n12', name: 'Sadar Hospital', name_bn: 'সদর হাসপাতাল', lat: 24.2, lon: 89.4, type: 'hospital', division: 'rajshahi', area: 'Bhangura, Pabna', address: 'Station Rd', phone: null },
+    { id: 'gov-7', name: 'Char Community Clinic', name_bn: null, lat: 24.21, lon: 89.41, type: 'community-clinic', division: 'rajshahi', area: 'Ashtamanisha, Bhangura, Pabna', address: '', phone: '01712345678', phoneFrom: 'registry', unsure: true },
+    { id: 'gov-8', name: 'Seba Clinic', name_bn: null, lat: 24.2, lon: 89.4, type: 'clinic', division: 'rajshahi', area: 'Bhangura, Pabna', address: '', phone: null, unsure: true, find: 'Seba Clinic, Bhangura, Pabna' },
+  ]);
 });
 
 test('every division and its main city are covered', () => {
   for (const division of DIVISIONS) {
-    assert.ok(placesInDivision(list, division.id).length >= 80, division.en);
-    assert.ok(placesWithin(list, CITIES[division.id], 5).length >= 5, `${division.en}: places within 5 km of the city`);
-    assert.equal(divisionNear(list, CITIES[division.id]).id, division.id);
+    assert.equal(placesInDivision(all, division.id).length, AREAS[division.id].count, division.en);
+    assert.ok(AREAS[division.id].count >= 500, division.en);
+    assert.ok(placesWithin(all, CITIES[division.id], 5).length >= 20, `${division.en}: places within 5 km of the city`);
+    assert.equal(divisionNear(placesWithin(all, CITIES[division.id], 40), CITIES[division.id]).id, division.id);
+    assert.equal(divisionAt(CITIES[division.id]).id, division.id);
+  }
+});
+
+test('the squares name every division a point can need', () => {
+  // Each place, and every point within 5 km of it, lies in a square of its own division.
+  for (const h of all) {
+    assert.ok(divisionsAt([h.lat, h.lon]).includes(h.division), h.name);
+    for (const [north, east] of [[0.045, 0], [-0.045, 0], [0, 0.049], [0, -0.049]]) {
+      assert.ok(AREAS[h.division].cells.includes(cellOf(h.lat + north, h.lon + east)), `${h.name}: 5 km away`);
+    }
   }
 });
 
 test('a point is placed in its real division, also where the nearest main city is across the border', () => {
   const cases = { 'Cumilla': [[23.4607, 91.1809], 'chattogram'], 'Brahmanbaria': [[23.9571, 91.1119], 'chattogram'], 'Bhairab': [[24.0514, 90.9764], 'dhaka'],
     'Jashore': [[23.1667, 89.2081], 'khulna'], 'Bogura': [[24.8465, 89.3773], 'rajshahi'], 'Jamalpur': [[24.9375, 89.9372], 'mymensingh'], "Cox's Bazar": [[21.4272, 92.0058], 'chattogram'], 'Bhola': [[22.6859, 90.6482], 'barishal'] };
-  for (const [town, [point, division]] of Object.entries(cases)) assert.equal(divisionNear(list, point).id, division, town);
+  for (const [town, [point, division]] of Object.entries(cases)) assert.equal(divisionAt(point).id, division, town);
   assert.equal(divisionNear([], [23, 90]), null);
 });
 
 test('a saved Dhaka hospital is not in the list a second time', () => {
-  assert.deepEqual(list.filter((h) => savedFor(h)).map((h) => h.name), []);
+  assert.deepEqual(all.filter((h) => savedFor(h)).map((h) => h.name), []);
   for (const h of bangladeshHospitals) assert.ok(distanceKm([h.lat, h.lon], CITIES.dhaka) < 25, `${h.name} is in or near Dhaka`);
 });
 
-test('places are found by distance, by words and by id', async () => {
-  const near = placesWithin(list, CITIES.sylhet, 2);
+test('places are found by distance, by words and by id', () => {
+  const near = placesWithin(all, CITIES.sylhet, 2);
   assert.ok(near.length > 0 && near.every((h) => distanceKm(CITIES.sylhet, [h.lat, h.lon]) <= 2));
-  assert.ok(placesWithin(list, CITIES.sylhet, 5).length >= near.length);
-  assert.ok(placesMatching(list, 'Sylhet').length > 20);
-  assert.ok(placesMatching(list, 'eye hospital').length > 5);
-  assert.deepEqual(placesMatching(list, 'ab'), []);
-  assert.equal(countryPlace(list[0].id), null, 'nothing until the list has been asked for');
-  await loadCountry();
-  assert.equal(countryPlace(list[0].id).name, list[0].name);
+  assert.ok(placesWithin(all, CITIES.sylhet, 5).length >= near.length);
+  assert.ok(placesMatching(all, 'Sylhet').length > 20);
+  assert.ok(placesMatching(all, 'eye hospital').length > 5);
+  assert.deepEqual(placesMatching(all, 'ab'), []);
+  assert.equal(countryPlace(all[0].id).name, all[0].name);
   assert.equal(countryPlace('osm-n0'), null);
 });

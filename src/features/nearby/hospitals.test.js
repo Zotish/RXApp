@@ -86,6 +86,27 @@ test('live results do not repeat what is listed, and never lend a phone number t
   assert.equal(known[0].phone, null, 'the list given is not changed');
 });
 
+test('a live result confirms a registry place, and a registry number is told apart from the map\'s own', () => {
+  const known = [
+    { id: 'gov-1', name: 'Seba Clinic', lat: 23, lon: 90, phone: '01712345678', phoneFrom: 'registry', unsure: true, find: 'Seba Clinic, Savar, Dhaka' },
+    { id: 'osm-n2', name: 'Rahman Clinic', lat: 23.01, lon: 90, phone: null },
+    { id: 'gov-3', name: 'Asha Hospital', lat: 23.02, lon: 90, phone: null, unsure: true, find: 'Asha Hospital, Savar, Dhaka' },
+  ];
+  const merged = mergePlaces(known, [
+    { id: 'osm-n8', name: 'Seba Clinic', lat: 23.0005, lon: 90.0001, phone: '111' },
+    { id: 'osm-n2', name: 'Rahman Clinic', lat: 23.01, lon: 90, phone: '222' },
+  ]);
+  assert.deepEqual(merged.map((m) => [m.id, m.phone, m.phoneFrom]), [['gov-1', '01712345678', 'registry'], ['osm-n2', '222', undefined], ['gov-3', null, undefined]]);
+  assert.deepEqual([merged[0].lat, merged[0].lon, merged[0].unsure, merged[0].find], [23.0005, 90.0001, false, undefined], 'the map says where it is');
+  assert.ok(directionsUrl(merged[0]).endsWith('destination=23.0005,90.0001'));
+  assert.equal(merged[2].unsure, true, 'a place the map does not have stays unconfirmed');
+  assert.ok(directionsUrl(merged[2]).endsWith(`destination=${encodeURIComponent('Asha Hospital, Savar, Dhaka')}`));
+  assert.equal(known[0].unsure, true, 'the list given is not changed');
+  // On a place's own page: a number carried over from an older copy keeps saying where it came from.
+  assert.deepEqual(freshPlace({ id: 'osm-n2', name: 'Rahman Clinic', phone: null }, { id: 'osm-n2', name: 'Rahman Clinic', phone: '01712345678', phoneFrom: 'registry' }).phoneFrom, 'registry');
+  assert.equal(freshPlace({ id: 'osm-n2', name: 'Rahman Clinic', phone: '222' }, { id: 'osm-n2', name: 'Rahman Clinic', phone: '01712345678', phoneFrom: 'registry' }).phoneFrom, undefined);
+});
+
 test('a live result that is a saved hospital fills in its address and nothing else', () => {
   const square = savedById('bd-square');
   const merged = mergePlaces([square], [{ id: 'osm-w1', name: 'Square Hospitals', lat: square.lat, lon: square.lon, phone: '000', address: '18/F Panthapath' }]);
