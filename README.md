@@ -117,11 +117,11 @@ yet, everyone is shown and the page says so.
 
 Nearby shows places from three sides (`src/features/nearby`):
 
-1. **The country's places**, `src/data/hospitals/`: about 19,650 hospitals, clinics, union health centres, community
+1. **The country's places**, `src/data/hospitals/`: about 22,400 hospitals, clinics, union health centres, community
    clinics and diagnostic centres in all 64 districts, each with its kind, district and upazila. There is one file
-   for each division (180–760 KB); Nearby fetches only the division it needs (`index.js` says which, from the squares
+   for each division (200–930 KB); Nearby fetches only the division it needs (`index.js` says which, from the squares
    in `src/features/nearby/cells.js`), and the offline cache keeps all eight, so Nearby also works without a
-   connection. The files are made from two sources:
+   connection. The files are made from three sources:
    - **The map**: OpenStreetMap (© OpenStreetMap contributors, Open Database License). About 2,700 places, drawn by
      people looking at the place. Most come from the *Bangladesh Health Facilities (OpenStreetMap Export)* of the
      Humanitarian OpenStreetMap Team. That export only has what is tagged as a hospital or clinic, and many large
@@ -129,32 +129,76 @@ Nearby shows places from three sides (`src/features/nearby`):
      `scripts/find-on-map.mjs` also asks OpenStreetMap's search for each large hospital of the registry by name.
      The rules for taking an answer are in `scripts/map-names.mjs`, with a short table (`ALSO_CALLED`) of hospitals
      the map knows under another name, each one looked at by hand: add a hospital there when it is on the map but
-     the search by its registry name does not find it. Villages are mapped less well than towns.
+     the search by its registry name does not find it. A hospital that moved or was renamed is such a case:
+     Bashundhara Ad-din Medical College Hospital in Keraniganj stands where the map has "Ad-din Momin Medical
+     College". Villages are mapped less well than towns.
    - **The government's list**: the DGHS Facility Registry, <https://hrm.dghs.gov.bd/public/facility-registry>,
-     which gives the other 17,000 places, most of the Bangla names, and a mobile number for about 14,400 places.
+     which gives about 16,900 places, most of the Bangla names, and a mobile number for about 14,400 places.
      Its pages state no licence. What is a hospital is read from the registry's type of facility; its "function"
      column is empty for thousands of hospitals.
+   - **Overture's places**: Overture Maps Foundation, <https://overturemaps.org>, publishes one list of places for
+     the whole world; in Bangladesh nearly all of it comes from Meta's pages, a little from Microsoft (both under
+     CDLA Permissive 2.0, <https://cdla.dev/permissive-2-0/>) and from Foursquare (© 2024 Foursquare Labs, Inc.,
+     Apache 2.0, <https://www.apache.org/licenses/LICENSE-2.0>).
+     `scripts/fetch-overture.mjs` reads Bangladesh's places of care out of it: 15,400 rows in the release of
+     16 December 2026. It knows many private hospitals, clinics and diagnostic centres that the other two do not:
+     about 2,800 places are listed from it alone, and it says where another 900 of the registry's stand.
 
    **How far the registry's positions can be trusted.** They were typed in by each facility. Of 20 registry places
    looked up by hand on Google Maps on 25 December 2026, Google knew 14 by name, and 5 of those 14 stood a
    kilometre or more from the registry's position. So the script leaves out rows whose position is rough, shared by
    three or more different facilities, in another district or division than the map knows there, or far from the
-   rest of their upazila or union (about half of the rows that have a position at all), and a facility both sources
-   have is listed once, at the map's position. What is left is marked `unsure`: the app writes "about" before its
+   rest of their upazila or union (about half of the rows that have a position at all), and a facility the map has
+   too is listed once, at the map's position. What is left is marked `unsure`: the app writes "about" before its
    distance and says on its page that the position and the number are unchecked. **Nobody has checked these
    positions or called these numbers.**
 
-   **Large hospitals** (medical college hospitals, district hospitals, national institutes, upazila health
-   complexes: about 830 rows of the registry) are not left out for want of a position. About 130 were found on the
-   map by name and stand at the map's position (twelve of them compared with Google Maps: all within 100 m). The
-   others stand at the registry's position as `unsure`, or, when there is none that can be used, are listed as
-   `rough`: known by their upazila only, shown in the list as "in Saltha, Faridpur", without a pin and without a
-   map on their page (about 170). About 50 with neither a position nor a small enough upazila are not listed.
+   **How far Overture can be trusted.** Its pins were set by whoever made the page. Measured against the map (363
+   places that both have under one name): 76 in 100 within 200 m, 80 within 500 m, 14 more than a kilometre off,
+   some of those dropped on the wrong town altogether. And a third of what it files as a hospital is none: a
+   doctor's own page, an agent's office for hospitals abroad, a shop that mends telephones. So:
+   - a row is taken only when its name says hospital, clinic, diagnostic centre or the like, the rules of
+     `placeRules.js` let it through, Overture does not file it under something else, and Overture is at least
+     half sure that it exists (about 5,250 of the 15,400 rows);
+   - a pin far from the other pins of the same town or postcode is left out; so is an upazila health complex
+     that is none of the registry's, and a hospital named after one district with its pin in another;
+   - a place the map has too is listed once, at the map's position;
+   - a place the registry has too stays the registry's entry. Where its own position lies within 350 m of the
+     pin, two sources agree and the position counts as confirmed (about 530 places). Where it does not, or the
+     registry has none, the entry is moved to the pin, if the pin lies in the upazila the registry names (about
+     390 places), and stays `unsure`;
+   - what only Overture has (about 2,800 places) is `unsure` as well, and the app says on its page that the
+     position is from Overture Maps and unchecked. Its upazila is worked out from the places around the pin, so
+     near a border it can name the neighbouring one;
+   - a registry row that was left out for its position still gives the map's or Overture's place its Bangla name,
+     its number and its upazila (about 790 rows).
+   Names are matched by spelling and, because a fifth of Overture's names are in Bangla only and the registry
+   spells one English word five ways in Bangla, by sound (`scripts/name-sounds.mjs`): "নিউ ঢাকা মডার্ন ক্লিনিক" is
+   "New Dhaka Modern Clinic". A phone number from Overture is marked in the files and the app says whose it is.
+   **Nobody has checked these pins or called these numbers either.**
 
-   **Directions.** For a place at the map's position, and for a village clinic or union centre of the registry,
-   Directions leads to the position. For any other registry place it opens the map service's *search* for the name:
-   asked for directions to a name it does not know, Google Maps quietly led to some other place in three of four
-   tries (a pharmacy for a diagnostic centre, another hospital, another village's clinic).
+   **What is still missing.** Around Hasnabad in South Keraniganj, Google Maps showed 35 hospitals, clinics and
+   diagnostic centres on 25 December 2026. With the map and the registry alone 12 were listed, 7 of them within
+   200 m of where Google has them; with Overture 19 are, 15 of them within 200 m. The other 16 are in none of
+   the three sources.
+
+   **Large hospitals** (medical college hospitals, district hospitals, national institutes, upazila health
+   complexes: about 830 rows of the registry) are not left out for want of a position. About 145 were found on the
+   map by name and stand at the map's position (25 of them compared with Google Maps: all within 140 m). The
+   others stand at the registry's position as `unsure`, at Overture's pin, or, when there is none that can be
+   used, are listed as `rough`: known by their upazila only, shown in the list as "in Saltha, Faridpur", without
+   a pin and without a map on their page (about 170). A point that three or more different facilities share is
+   not such a position: it is where one of them stands at most. About 40 with neither a position nor a small
+   enough upazila are not listed. Every health complex, district hospital and medical college is in the registry,
+   so Overture only gives these a pin: one of its own that matches none of them is not listed. The map can be
+   wrong too: its "Shaheed Tajuddin Ahmad Medical College Hospital" in Gazipur stands 2 km from where Google Maps
+   has that hospital, and the registry's position 300 m from it, so both are listed.
+
+   **Directions.** For a place at the map's position, for one whose registry position Overture confirms, and for
+   a village clinic or union centre of the registry, Directions leads to the position. For any other place it
+   opens the map service's *search* for the name: asked for directions to a name it does not know, Google Maps
+   quietly led to some other place in three of four tries (a pharmacy for a diagnostic centre, another hospital,
+   another village's clinic), and a pin or a typed-in position may be off.
 
    The data in `src/data/hospitals/` is under the Open Database License as far as it comes from OpenStreetMap, apart
    from the rest of this repository.
@@ -173,25 +217,32 @@ position places the list; after that the list is placed again only when the pers
 comes within ten seconds, or it is refused, central Dhaka stands in and the page says so.
 
 The list shows the nearest 300 places and more on request; the person can also choose one kind of place. A whole
-division has up to 4,400 places.
+division has up to 5,900 places.
 
 To renew the places, download the GeoJSON zip from <https://data.humdata.org/dataset/hotosm_bgd_health_facilities>
 and unpack it; export the registry to Excel as `scripts/read-registry.py` describes; then run
 
 ```bash
 python3 -I scripts/read-registry.py path/to/registry.xlsx path/to/rows.jsonl
-node scripts/build-hospitals.mjs --map path/to/health_facilities.geojson --registry path/to/rows.jsonl --found path/to/found.json --wanted path/to/wanted.json
+npm install --no-save hyparquet hyparquet-compressors
+node scripts/fetch-overture.mjs path/to/overture-places.jsonl
+node scripts/build-hospitals.mjs --map path/to/health_facilities.geojson --registry path/to/rows.jsonl --overture path/to/overture-places.jsonl --overture-release 2026-12-16.0 --found path/to/found.json --wanted path/to/wanted.json
 node scripts/find-on-map.mjs path/to/wanted.json path/to/found.json
-node scripts/build-hospitals.mjs --map path/to/health_facilities.geojson --registry path/to/rows.jsonl --found path/to/found.json --wanted path/to/wanted.json
+node scripts/build-hospitals.mjs --map path/to/health_facilities.geojson --registry path/to/rows.jsonl --overture path/to/overture-places.jsonl --overture-release 2026-12-16.0 --found path/to/found.json --wanted path/to/wanted.json
 ```
 
+`fetch-overture.mjs` reads Overture's newest release with range requests, about 100 MB of one 810 MB file, and
+says which release it read: give that to `--overture-release`. It needs the two packages of the line before it,
+which the app itself does not use.
+
 The first build writes the large hospitals the map's export lacks (`wanted.json`); `find-on-map.mjs` looks for them
-on the map by name, one search a second (about 1,200 searches the first time, twenty minutes or more), and keeps
-every answer in `found.json`, so a later run only asks for what is new; the second build uses the answers. Read what
+on the map by name, one search a second (about 1,250 searches the first time, twenty minutes or more), and keeps
+every answer in `found.json`, so a later run only asks for what is new; the second build uses the answers. Run the
+two again until the build says nothing is left to look for. Read what
 the build prints (what was left out and why, what was folded into what, which entries it took for the saved Dhaka
 hospitals, and which large hospitals are still without a place), then run `npm test`. What counts as a place of
-care, its kind and how names are written is in `src/features/nearby/placeRules.js`. Keep the downloaded files and
-`found.json` out of this repository.
+care, its kind and how names are written is in `src/features/nearby/placeRules.js`. Keep the downloaded files,
+`overture-places.jsonl` and `found.json` out of this repository.
 
 ## Forgotten passwords
 

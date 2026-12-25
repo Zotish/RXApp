@@ -15,17 +15,28 @@ const FOUND_BY_POSITION = new Set(['community-clinic', 'health-centre']);
 /**
  * Rows of one division's file → places like the ones the live map search gives.
  * `area` is "Upazila, District", with the union before it where the registry names one.
- * A place taken from the government's registry ("g…") has `unsure`: its position is what the facility typed in, and
- * nobody has checked it against the map. Its phone number is the registry's too (`phoneFrom`).
- * A large hospital of which only the upazila is known ("a…") has `rough` as well: its position is the middle of that
- * upazila, good for listing it among the places there and for nothing else.
+ * The first letter of a row's id says where its position comes from, and so how far it can be trusted:
+ * - "n", "w", "r": drawn on the map by somebody who looked at the place. The place's id starts with "osm-".
+ * - "g": the government's registry, as the facility typed it in; nobody has checked it against a map, so the place
+ *   is `unsure`. The id starts with "gov-", as for the next three.
+ * - "c": the registry's position, and Overture's pin for the same facility lies beside it: two sources, so it counts.
+ * - "q": a registry facility at Overture's pin, because its own position was missing or elsewhere: `unsure`.
+ * - "a": a large hospital of which only the upazila is known: `rough` as well; its position is the middle of that
+ *   upazila, good for listing it among the places there and for nothing else.
+ * - "o": a place only Overture has, at Overture's pin: `unsure`, and nobody has checked that it is still there. The
+ *   id starts with "ovt-".
+ * `source` is 'overture' where the position is Overture's pin ("q" and "o").
+ * A phone number says whose it is (`phoneFrom`): the registry's, or Overture's when the file marks it with "~".
  */
 export const decode = (divisionId, { PLACES, DISTRICTS, UPAZILAS }) => PLACES.map((row) => {
-  const rough = row[0][0] === 'a';
-  const registered = rough || row[0][0] === 'g';
+  const from = row[0][0];
+  const rough = from === 'a';
+  const registered = 'gcqa'.includes(from);
+  const pinned = from === 'q' || from === 'o';
   const [type, upazila, district] = [KINDS[row[5]], UPAZILAS[row[7]], DISTRICTS[row[6]]];
+  const number = String(row[8] || '');
   const place = {
-    id: registered ? `gov-${row[0].slice(1)}` : `osm-${row[0]}`,
+    id: registered ? `gov-${row[0].slice(1)}` : from === 'o' ? `ovt-${row[0].slice(1)}` : `osm-${row[0]}`,
     name: row[1],
     name_bn: row[2] || null,
     lat: row[3],
@@ -34,13 +45,16 @@ export const decode = (divisionId, { PLACES, DISTRICTS, UPAZILAS }) => PLACES.ma
     division: divisionId,
     area: [registered && !rough && row[9], upazila, district].filter(Boolean).join(', '),
     address: (!registered && row[9]) || '',
-    phone: row[8] || null,
+    phone: number.replace(/^~/, '') || null,
   };
-  if (place.phone) place.phoneFrom = 'registry';
-  if (registered) {
+  if (place.phone) place.phoneFrom = number[0] === '~' ? 'overture' : 'registry';
+  if (pinned) place.source = 'overture';
+  if (from === 'g' || rough || pinned) {
     place.unsure = true;
     if (rough) place.rough = true;
-    if (rough || !FOUND_BY_POSITION.has(type)) place.search = [row[1], upazila, district].filter(Boolean).join(', ');
+    // A pin or a typed-in position may be off: such a place is searched for by name. A village clinic is not on
+    // any map by name, so it is asked for by the registry's position.
+    if (rough || pinned || !FOUND_BY_POSITION.has(type)) place.search = [row[1], upazila, district].filter(Boolean).join(', ');
   }
   return place;
 });

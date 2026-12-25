@@ -195,6 +195,8 @@ export function Nearby() {
       <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a>
       {' · '}
       <a href="https://hrm.dghs.gov.bd/public/facility-registry" target="_blank" rel="noopener noreferrer">DGHS Facility Registry</a>
+      {' · '}
+      <a href="https://overturemaps.org" target="_blank" rel="noopener noreferrer">Overture Maps</a>
     </p>
   );
 
@@ -250,15 +252,23 @@ export function HospitalDetail() {
   const saved = care.savedFacilities.some((h) => h.id === place.id);
   const numbers = phoneNumbers(place);
   const where = place.address || place.area || (listed && division ? divisionName(division) : '');
-  // What comes from the government's list as the facility typed it in, so the person knows to make sure first.
+  // What comes from a list as it stands there, unchecked by anybody here, so the person knows to make sure first:
+  // the government's list as each facility typed it in, and Overture's list of places, where a pin may be off or
+  // the place gone.
   const fromRegistry = numbers.length > 0 && place.phoneFrom === 'registry';
-  const unchecked = place.rough
-    ? t('Veda only knows that this place is in {place}, not where in it. Search for it on the map, or call first.', { place: place.area })
-    : place.unsure
-    ? (fromRegistry
+  const fromOverture = numbers.length > 0 && place.phoneFrom === 'overture';
+  let unchecked = '';
+  if (place.rough) unchecked = t('Veda only knows that this place is in {place}, not where in it. Search for it on the map, or call first.', { place: place.area });
+  else if (place.source === 'overture') {
+    unchecked = numbers.length > 0
+      ? t('The position is from Overture Maps, an open list of places. Veda has not checked it, so call before you go.')
+      : t('The position is from Overture Maps, an open list of places. Veda has not checked it, so ask before you go.');
+  } else if (place.unsure) {
+    unchecked = fromRegistry
       ? t("The position and the number are from the government's list of health facilities. Veda has not checked them, so call before you go.")
-      : t("The position is from the government's list of health facilities. Veda has not checked it, so ask before you go."))
-    : fromRegistry && t("The number is from the government's list of health facilities. Veda has not checked it.");
+      : t("The position is from the government's list of health facilities. Veda has not checked it, so ask before you go.");
+  } else if (fromRegistry) unchecked = t("The number is from the government's list of health facilities. Veda has not checked it.");
+  else if (fromOverture) unchecked = t('The number is from Overture Maps, an open list of places. Veda has not checked it.');
   const toggleSaved = () => {
     const facility = { ...place };
     delete facility.km; // depends on where the person is now

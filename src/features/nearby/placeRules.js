@@ -8,9 +8,9 @@ const LATIN_WORD = /[A-Za-z]{2}/;
 export const plainName = (name) => String(name || '').normalize('NFC').toLowerCase().replace(/&/g, ' and ').replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
 
 /* Mappers tag many things as a clinic or hospital that a sick person should not be sent to. */
-const NOT_FOR_PEOPLE = /veterinar|animal|livestock|\bpet\b|\bvet\b|প্রাণী|পশু/i;
+const NOT_FOR_PEOPLE = /veterinar|animal|livestock|\bpet\b|\bvet\b|প্রাণী|প্রাণি|পশু|ভেটেরিনারি|ভেটেরিনারী/i;
 const NOT_GENERAL_CARE = new RegExp([
-  'hijama', 'cupping', 'hom(?:e|i|oe)o', 'unani', 'herbal', 'ayurved', 'হোমিও', 'হিজামা', 'ইউনানী', // other systems of medicine
+  'hijama', 'cupping', 'hom(?:e|i|oe|ie)o', 'unani', 'herbal', 'ayurved', 'হোমিও', 'হিজামা', 'ইউনানী', 'ইউনানি', 'আয়ুর্বেদ', // other systems of medicine
   'beauty', 'parlou?r', 'slimming', 'cosmetic', 'laser skin', // looks, not illness
   'dent[ae]l', 'dantal', 'dentist', 'ডেন্টাল', 'দাঁতের', 'দন্ত', 'physio', 'ফিজিও', // their own kind of practice
   'pharmacy', 'pharma\\b', 'ফার্মেসি', 'ফার্মেসী', 'medicine? corner', 'medical hall', 'মেডিকেল হল', 'drug house', 'optic', 'blood bank', // shops and stores

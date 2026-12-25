@@ -102,6 +102,10 @@ test('a live result confirms a registry place, and a registry number is told apa
   assert.equal(merged[2].unsure, true, 'a place the map does not have stays unconfirmed');
   assert.equal(directionsUrl(merged[2]), `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent('Asha Hospital, Savar, Dhaka')}`, 'searched for by name, not led to');
   assert.equal(known[0].unsure, true, 'the list given is not changed');
+  // A place at Overture's pin that the live map has too: the map's position, and the note about the pin goes.
+  const pinned = { id: 'ovt-3d90e5c157f6', name: 'Nur Clinic', lat: 23.03, lon: 90, phone: '01812345678', phoneFrom: 'overture', source: 'overture', unsure: true, search: 'Nur Clinic, Savar, Dhaka' };
+  const [onMap] = mergePlaces([pinned], [{ id: 'osm-n9', name: 'Nur Clinic', lat: 23.0302, lon: 90.0001, phone: null }]);
+  assert.deepEqual([onMap.id, onMap.lat, onMap.unsure, onMap.source, onMap.search, onMap.phoneFrom], ['ovt-3d90e5c157f6', 23.0302, false, undefined, undefined, 'overture']);
   // On a place's own page: a number carried over from an older copy keeps saying where it came from.
   assert.deepEqual(freshPlace({ id: 'osm-n2', name: 'Rahman Clinic', phone: null }, { id: 'osm-n2', name: 'Rahman Clinic', phone: '01712345678', phoneFrom: 'registry' }).phoneFrom, 'registry');
   assert.equal(freshPlace({ id: 'osm-n2', name: 'Rahman Clinic', phone: '222' }, { id: 'osm-n2', name: 'Rahman Clinic', phone: '01712345678', phoneFrom: 'registry' }).phoneFrom, undefined);

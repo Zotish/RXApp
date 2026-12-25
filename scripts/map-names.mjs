@@ -26,16 +26,28 @@ const wordsOf = (name) => plainName(String(name || '').replace(/\([^)]*\)|\{[^}]
 export const telling = (name, bangla = false) => [...new Set(wordsOf(name).filter((w) => BANGLA.test(w) === bangla && !KIND_WORDS.has(w)))];
 
 /* Hospitals the map knows under another name than the registry's. Each was looked at by hand, and its place on the
-   map compared with Google Maps (25 December 2026: all three within 60 m).
+   map compared with Google Maps (25 December 2026: every one within 140 m). One that was not taken: the map's
+   "Shaheed Tajuddin Ahmad Medical College Hospital" in Gazipur stands 2 km from where Google Maps has that hospital.
    `asked`: how the registry's name begins. `map`: what the map calls the place. `show`: the name Nearby lists it under.
-   `college`: the map only has the medical college; its hospital is in the same buildings. */
+   `college`: the map only has the medical college; its hospital is in the same buildings or beside them.
+   `upazila`: only the branch in that upazila, for a hospital that has more than one. */
 export const ALSO_CALLED = [
   { asked: 'Sarkari Karmachari Hospital', district: 'Dhaka', map: 'Government Employees Hospital', show: 'Sarkari Karmachari Hospital' },
   { asked: 'Dhaka National Medical College', district: 'Dhaka', map: 'Dhaka National Medical College', show: 'Dhaka National Medical College Hospital', college: true },
   { asked: 'Rangpur Community Hospital Medical College', district: 'Rangpur', map: 'Rangpur Community Medical Hospital', show: 'Rangpur Community Medical College Hospital' },
+  // It moved from Bashundhara Riverview to the Container Port road, where the map has the college under its new name.
+  { asked: 'Bashundhara Ad-din Medical College Hospital', district: 'Dhaka', map: 'Ad-din Momin Medical College', show: 'Bashundhara Ad-din Medical College Hospital', college: true },
+  { asked: 'Gopalganj Medical College Hospital', district: 'Gopalganj', map: 'Seikh Sayera Khatun Medical College Hospital', show: 'Gopalganj Medical College Hospital' }, // its name until 2024
+  { asked: 'Rajshahi Medical College Hospital', district: 'Rajshahi', map: 'Rajshahi Medical College', show: 'Rajshahi Medical College Hospital', college: true },
+  { asked: 'Brahmanbaria Medical College Hospital', district: 'Brahmanbaria', map: 'Brahmanbaria Medical College', show: 'Brahmanbaria Medical College Hospital', college: true },
+  { asked: 'TMSS Medical College', district: 'Bogura', map: 'TMSS Medical College Hospital', show: 'TMSS Medical College & Rafatullah Community Hospital' },
+  { asked: 'Community Based Medical College Hospital', district: 'Mymensingh', map: 'Community Based Medical College & Hospital', show: 'Community Based Medical College Hospital' },
+  { asked: 'Asgar Ali Medical College', district: 'Dhaka', map: 'Asgar Ali Hospital', show: 'Asgar Ali Hospital' },
+  { asked: 'Zainul Haque Sikder Womens Medical College', district: 'Dhaka', upazila: 'Dhanmondi', map: 'Sikder Medical College Hospital', show: 'Zainul Haque Sikder Women\'s Medical College & Hospital' },
+  { asked: 'Zainul Haque Sikder Womens Medical College', district: 'Dhaka', upazila: 'Gulshan', map: 'Z.H. Sikder W.M.C. General and Cardiac Hospital', show: 'Zainul Haque Sikder Women\'s Medical College & Hospital, Gulshan' },
 ];
 /** The entry of that table for a hospital, or null. */
-export const alsoCalled = (h) => ALSO_CALLED.find((known) => known.district === h.district && plainName(h.name).startsWith(plainName(known.asked))) || null;
+export const alsoCalled = (h) => ALSO_CALLED.find((known) => known.district === h.district && (!known.upazila || known.upazila === h.upazila) && plainName(h.name).startsWith(plainName(known.asked))) || null;
 
 /** How many letters must be changed, added or taken away to turn one word into the other. */
 function lettersApart(a, b) {
@@ -50,6 +62,10 @@ function lettersApart(a, b) {
 const alike = (a, b) => a === b || (a.length >= 5 && b.length >= 5 && lettersApart(a, b) <= (Math.min(a.length, b.length) >= 8 ? 2 : 1));
 const within = (some, all) => some.every((word) => all.some((other) => alike(word, other)));
 
+/* The registry adds what the map leaves out: "… Hospital Ltd", "… (Pvt.) Limited". The map's search wants every word
+   it is given, so such a name finds nothing: it is asked for without them as well. */
+const withoutExtras = (name) => String(name).replace(/\([^)]*\)/g, ' ').replace(/\b(ltd|limited|pvt|private|plc)\b\.?/gi, ' ').replace(/[\s.,]+$/, '').replace(/\s+/g, ' ').trim();
+
 /** The searches to try for one hospital, the likeliest first. A `generic` one names the kind of hospital and its area. */
 export function searchesFor(h) {
   const list = [];
@@ -57,7 +73,10 @@ export function searchesFor(h) {
   const known = alsoCalled(h);
   if (known) list.push({ q: `${known.map}, ${h.district}` });
   if (/upazill?a health complex/i.test(h.name) && h.upazila) list.push({ q: `Upazila Health Complex, ${h.upazila}, ${h.district}`, generic: 'upazila' });
-  else list.push({ q: `${h.name}, ${h.district}` });
+  else {
+    list.push({ q: `${h.name}, ${h.district}` });
+    if (withoutExtras(h.name) !== h.name) list.push({ q: `${withoutExtras(h.name)}, ${h.district}` });
+  }
   // "Jamalpur 250 bed General Hospital": named after its district and nothing else, so it is that district's main hospital.
   if (/hospital/i.test(h.name) && !/upazil|medical college/i.test(h.name) && within(telling(h.name), wordsOf(h.district)) && (telling(h.name).length || /district|sadar|general/i.test(h.name))) {
     for (const kind of ['District', 'Sadar', 'General']) list.push({ q: `${kind} Hospital, ${h.district}`, generic: 'district' });

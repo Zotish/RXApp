@@ -131,7 +131,7 @@ export function mergePlaces(known, live) {
     const twin = byId.get(place.id) || (saved ? byId.get(`bd-${saved.id}`) : merged.find((m) => Math.abs(m.lat - place.lat) < 0.005 && samePlace(m, place)));
     if (twin) {
       // A registry place the map has too: now it is known where it is.
-      if (twin.unsure && twin.id !== place.id) Object.assign(twin, { lat: place.lat, lon: place.lon, unsure: false, search: undefined });
+      if (twin.unsure && twin.id !== place.id) Object.assign(twin, { lat: place.lat, lon: place.lon, unsure: false, search: undefined, source: undefined });
       if (!twin.phone && place.phone) Object.assign(twin, { phone: place.phone, phoneFrom: undefined }); // the map's own number
       twin.address ||= place.address;
       twin.name_bn ||= place.name_bn;

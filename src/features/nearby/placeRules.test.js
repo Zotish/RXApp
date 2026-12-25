@@ -19,7 +19,8 @@ test('only places a sick person can be sent to are listed', () => {
     'Medona Dental Clinic', 'Modern Physiotherapy', 'Meherun Homeo Pharmacy', 'Advanced Laser Cosmetic and Skin Care Center', 'D Block, BMU', 'BSMMU Outdoor 1 (Medicine)',
     'Neuro ICU, IBN SINA HOSPITAL', 'IBN Sina (Building 6)', 'Square hospital extension bldg', 'Islami Bank Hospital Buding 5', 'Apollo Hospital Information Center', 'PG Nursing Department', 'Cabin Block',
     'Physical Medicine and Rehabilitation Ward', 'Bunagati High School', 'Icddrb field office', 'road to MC 2', 'Life save Blood bank', 'TOWHID MEDICIN CORNER', 'tyu', 'ghdgn', 'Haji Guest House', 'Hospital Main Gate, Rajshahi', 'City Dentel',
-    'Dr. Md. Rezaul Karim', 'Pro.Dr.Md. Mohsin Kawser', 'DR.PRANOB KARMAKER, MD (Cardiology)', 'Dr Nighat Rahman Chamber', 'Chowdury Doctors Chamber', 'ডাঃ রফিকুল ইসলাম']) {
+    'Dr. Md. Rezaul Karim', 'Pro.Dr.Md. Mohsin Kawser', 'DR.PRANOB KARMAKER, MD (Cardiology)', 'Dr Nighat Rahman Chamber', 'Chowdury Doctors Chamber', 'ডাঃ রফিকুল ইসলাম',
+    'উপজেলা প্রাণিসম্পদ দপ্তর ও ভেটেরিনারি হাসপাতাল', 'Federal Homieopathic Medical College And Hospital', 'সরকারি ইউনানি ও আয়ুর্বেদিক মেডিকেল কলেজ ও হাসপাতাল']) {
     assert.equal(isCarePlace(name), false, String(name));
   }
 });

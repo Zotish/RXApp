@@ -1,14 +1,17 @@
 /* Builds src/data/hospitals/: the hospitals, clinics, health centres, community clinics and diagnostic centres Nearby
    shows all over Bangladesh, also offline. One file for each division, so a phone only loads the part it is in.
 
-   Two sources are put together:
+   Three sources are put together:
    1. The map. "Bangladesh Health Facilities (OpenStreetMap Export)" by the Humanitarian OpenStreetMap Team,
       https://data.humdata.org/dataset/hotosm_bgd_health_facilities  (© OpenStreetMap contributors, ODbL).
       Download its GeoJSON zip and unpack it.
    2. The government's list. The DGHS Facility Registry, https://hrm.dghs.gov.bd/public/facility-registry , exported to
       Excel and turned into rows by scripts/read-registry.py (that file says which columns to export).
+   3. Overture's places. Overture Maps Foundation, https://overturemaps.org : one list of places for the whole world,
+      mostly from Meta's pages here. scripts/fetch-overture.mjs reads Bangladesh's places of care out of it.
 
      node scripts/build-hospitals.mjs --map path/to/health_facilities.geojson --registry path/to/rows.jsonl \\
+       --overture path/to/overture-places.jsonl --overture-release 2026-12-16.0 \\
        --found path/to/found.json --wanted path/to/wanted.json
 
    --wanted writes the large hospitals the map's export does not have; scripts/find-on-map.mjs looks for them on the
@@ -24,6 +27,21 @@
      is not confirmed (src/features/nearby/country.js);
    - a large hospital is not left out for want of a position: it is looked for on the map by name, and failing that
      listed with its id starting "a", in the middle of its upazila, as a place known by its area only.
+   Overture knows many private hospitals, clinics and diagnostic centres that neither of the two has, and where they
+   are: measured against the map, three of four of its positions are within 200 m, but one in seven is more than a
+   kilometre off, and nobody has checked that a place is still there. So:
+   - a place of Overture's is taken only when its own name says what it is and Overture is fairly sure of it;
+   - a pin far from where the other places with the same address or postcode stand is left out, and so is an
+     upazila health complex that is none of the registry's: such pins were dropped on the wrong town;
+   - a place that the map has too is listed once, at the map's position;
+   - a place that the registry has too is listed once, as the registry's entry: where the registry's own position
+     agrees with Overture's pin its id starts with "c" (two sources, so the position counts as confirmed); where
+     it does not, or there is none, the entry is moved to the pin and its id starts with "q", but only when the
+     pin lies in the upazila the registry names;
+   - what only Overture has is listed with its id starting "o"; the app shows "q" and "o" as places whose position
+     is not confirmed;
+   - a registry row that was left out for its position is still used when the map or Overture has that facility:
+     it gives the place its Bangla name, its number and its upazila.
    What counts as a place of care, its kind and how its name is written is decided by src/features/nearby/placeRules.js.
    The script prints what it did, so a new export can be checked. */
 import fs from 'node:fs';
@@ -35,6 +53,7 @@ import { distanceKm, namesOf, samePlace, savedFor } from '../src/features/nearby
 import { KINDS, isCarePlace, kindOf, plainName, properName, tidyName } from '../src/features/nearby/placeRules.js';
 import { CELL, MARGIN, cellOf } from '../src/features/nearby/cells.js';
 import { alsoCalled, isTheHospital } from './map-names.mjs';
+import { SPELT_NOW, soundOf, soundsAlike, soundsWithin } from './name-sounds.mjs';
 
 const args = process.argv.slice(2);
 const arg = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : null);
@@ -44,6 +63,8 @@ const OUT = path.join(path.dirname(fileURLToPath(import.meta.url)), '../src/data
 const readme = path.join(path.dirname(mapFile), 'README.txt');
 const mapDay = (fs.existsSync(readme) && /Snapshot:\s*(\d{4}-\d{2}-\d{2})/.exec(fs.readFileSync(readme, 'utf8'))?.[1]) || '';
 const registryDay = arg('--registry-day') || fs.statSync(registryFile).mtime.toISOString().slice(0, 10);
+const overtureFile = arg('--overture');
+const overtureDay = overtureFile ? (/^\d{4}-\d{2}-\d{2}/.exec(arg('--overture-release') || '')?.[0] || '') : '';
 
 const INSIDE = { lat: [20.5, 26.7], lon: [87.9, 92.8] }; // Bangladesh, generously
 const inside = (lat, lon) => lat >= INSIDE.lat[0] && lat <= INSIDE.lat[1] && lon >= INSIDE.lon[0] && lon <= INSIDE.lon[1];
@@ -54,6 +75,8 @@ const district = (name) => DISTRICT_NOW[name] || name || '';
 const spaced = (text) => String(text || '').replace(/\s+/g, ' ').trim();
 const left = (table, why) => { table[why] = (table[why] || 0) + 1; };
 const fromRegistryId = (h) => h.id[0] === 'g' || h.id[0] === 'a'; // "a": known by its area only, see "the large hospitals"
+const fromOvertureId = (h) => h.id[0] === 'o';
+const fromMapId = (h) => !fromRegistryId(h) && !fromOvertureId(h);
 const km = (a, b) => distanceKm([a.lat, a.lon], [b.lat, b.lon]);
 
 // A grid, so "what is near this point" does not mean looking at every place.
@@ -75,8 +98,6 @@ const EVERY_PLACE_HAS = new Set(['ltd', 'limited', 'pvt', 'private', 'and', 'the
   'centre', 'complex', 'consultation', 'consultancy', 'lab', 'laboratory', 'pathology', 'services', 'service', 'nursing', 'home', 'general', 'specialized', 'specialised']);
 /* The same words as the registry's typists spell them: "Diagonistic", "Dignostic", "Hspital", "Hosptal". */
 const MISSPELT = /^(d[ai]{1,2}g[a-z]*st[a-z]*cs?|h[ao]?sp[a-z]*t[a-z]*ls?|cl[ie]n[ie][ck]s?|cent[aeiou]?rs?)$/;
-/* Towns that are written two ways: a hospital named after one is the same hospital under either spelling. */
-const SPELT_NOW = { jessore: 'jashore', comilla: 'cumilla', chittagong: 'chattogram', chottogram: 'chattogram', barisal: 'barishal', bogra: 'bogura', netrakona: 'netrokona', maulvibazar: 'moulvibazar', jhalokati: 'jhalokathi' };
 /* Initials are one word however they are typed: "M.A.G Osmani", "M A G Osmani" and "MAG Osmani". */
 const initialsJoined = (plain) => plain.replace(/\b([a-z]) (?=[a-z]\b)/g, '$1');
 /* "Community" says nothing in "… Community Clinic", which every village clinic is called, but it does in "Rangpur
@@ -108,7 +129,45 @@ function speltAlike(a, b, spare = 0) {
     return true;
   });
 }
+const says = (words) => new RegExp(words.normalize('NFC'), 'i');
+/* "Bhola Diagnostic Centre" and "Bhola General Hospital" share the one word that tells, and are two places: where a
+   name says only that tests are done there and the other only that it is a hospital or clinic, they are not one. */
+const TESTS_ONLY = says('diagnos|patholog|\\blab\\b|imaging|ডায়াগ|ডায়গ|প্যাথলজি|ল্যাব');
+const BEDS = says('hospital|clinic|nursing home|health complex|maternity|হাসপাতাল|হসপিটাল|ক্লিনিক|নার্সিং হোম|স্বাস্থ্য কমপ্লেক্স');
+const sortOf = (h) => { const said = `${h.name} ${h.name_bn || ''}`.normalize('NFC'); return (BEDS.test(said) ? 'b' : '') + (TESTS_ONLY.test(said) ? 't' : ''); };
+const twoSorts = (a, b) => { const [x, y] = [sortOf(a), sortOf(b)]; return (x === 'b' && y === 't') || (x === 't' && y === 'b'); };
+/* An upazila health complex is told by its upazila alone, however its name is put together: "Trishal Upazila Health
+   Complex", "Upazila Health Complex, Trishal; Mymensingh", or just "উপজেলা স্বাস্থ্য কমপ্লেক্স", where its place says which. */
+const HEALTH_COMPLEX = says('up[ao]zill?a (health complex|hospital)|উপজেলা স্বাস্থ্য (কমপ্লেক্স|কেন্দ্র)|উপজেলা হাসপাতাল');
+/* So is a district's own hospital by its district: "Netrokona Sadar Hospital", "250 Bedded General Hospital, Feni",
+   "জেলা হাসপাতাল-বরগুনা" name nothing but the district and the kind of hospital. */
+const DISTRICT_HOSPITAL = says('(district|sadar|zill?a|general) hospital|\\d+ ?bed|জেলা (সদর )?হাসপাতাল|সদর হাসপাতাল|জেনারেল হাসপাতাল');
+const KIND_SOUNDS = new Set(['dstrkt', 'sdr', 'jl', 'dnk', 'mdrn', 'bdstd', 'gbt', 'gbrnmnt', 'srkr', 'srkar']);
+const MEDICAL_COLLEGE = says('medical college|মেডিকেল কলেজ|মেডিক্যাল কলেজ');
+const soundIn = (place, name) => {
+  const sound = soundOf(name);
+  const said = String(name).normalize('NFC');
+  if (!place.district) return sound;
+  const ofDistrict = new Set(soundOf(place.district).split(' '));
+  const own = sound.split(' ').filter((word) => word && !ofDistrict.has(word));
+  if (HEALTH_COMPLEX.test(said)) return `uhc ${(own.length ? own : soundOf(place.upazila).split(' ')).join(' ')}`.trim();
+  if (DISTRICT_HOSPITAL.test(said) && !MEDICAL_COLLEGE.test(said) && own.every((word) => KIND_SOUNDS.has(word) || /^\d+$/.test(word))) return `dh ${[...ofDistrict].join(' ')}`;
+  return sound;
+};
+/* What a medical college is called by, in sounds: without "medical college", its district, and its initials
+   ("Chittagong Medical College Hospital CMCH" and "Chattogram Medical College Hospital" are called by nothing more). */
+const collegeWords = (place) => {
+  const said = place.name.replace(/\b[A-Z]{2,5}\b/g, ' ');
+  return soundOf(said).split(' ').filter((word) => word.length >= 2 && !['mdkl', 'klj'].includes(word) && !districtSounds.has(word));
+};
+/** Two medical colleges that are called the same: every word of the shorter name is in the other ("Anam" and "Savar
+    Anam"), or both are called by nothing but a district. "Rangpur Community Medical College" is not "Rangpur Medical College". */
+const sameCollege = (a, b) => {
+  const [few, many] = [collegeWords(a), collegeWords(b)].sort((x, y) => x.length - y.length);
+  return few.length ? few.every((word) => many.includes(word)) : many.length === 0;
+};
 const named = (place) => Object.assign(place, {
+  sound: soundIn(place, place.name), sound_bn: place.name_bn ? soundIn(place, place.name_bn) : '',
   plain: plainName(place.name).split(' ').filter((w) => !['ltd', 'limited', 'pvt', 'private', 'and', 'the'].includes(w)).join(' '),
   core: coreOf(place.name), core1: coreOf(place.name.split(',')[0]),
 });
@@ -133,10 +192,13 @@ const tagged = (p) => {
 const SAYS_CARE = /hospital|clinic|health|cent(re|er)|complex|হাসপাতাল|ক্লিনিক|স্বাস্থ্য|কেন্দ্র/i;
 const features = JSON.parse(fs.readFileSync(mapFile, 'utf8')).features;
 const everyDistrict = grid(0.15); // every named entry of the map with its district, to check the registry against
+const whereabouts = grid(0.05); // which upazila stands where, for a place that only comes with a position (Overture's)
 const fromMap = [];
 for (const { properties: p, geometry } of features) {
   const [lat, lon] = geometry ? centre(geometry) : [];
   if (inside(lat, lon) && p.adm2_name) everyDistrict.add({ lat, lon, district: district(p.adm2_name), division: divisionOf(p.adm1_name) });
+  // The export says in which upazila each entry lies, worked out from the borders: worth three of the registry's say-so.
+  if (inside(lat, lon) && p.adm2_name && divisionOf(p.adm1_name) >= 0) whereabouts.add({ lat, lon, division: divisionOf(p.adm1_name), district: district(p.adm2_name), upazila: spaced(p.adm3_name), counts: 3 });
   const tag = tagged(p);
   if (!tag) { left(mapLeft, 'another kind of place (pharmacy, dentist, single doctor…)'); continue; }
   const { name, name_bn, rest } = namesOf({ name: p.name, en: p.name_en, bn: p.name_bn });
@@ -189,6 +251,7 @@ const banglaName = (text) => {
 const registry = fs.readFileSync(registryFile, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line));
 let candidates = [];
 const unplaced = []; // large hospitals whose position cannot be used: another source has to say where they are
+const adrift = []; // other rows left out for their position: still that facility's Bangla name, number and upazila
 for (const r of registry) {
   const { name } = tidyName(properName(r.Name));
   const kind = registryKind(r, `${r.Name} ${r.Namebn}`);
@@ -208,13 +271,13 @@ for (const r of registry) {
   const why = !r.Lat || !r.Lon || !inside(lat, lon) ? 'no position, or one outside Bangladesh' : Math.min(decimals(r.Lat), decimals(r.Lon)) < (large ? 2 : 3) ? 'a position rounded to a kilometre or more' : '';
   if (!why) candidates.push(place);
   else if (large) unplaced.push(Object.assign(place, { lost: why }));
-  else left(registryLeft, why);
+  else { left(registryLeft, why); adrift.push(Object.assign(place, { lost: why })); }
 }
 /** Rows that fail a check are left out; a large hospital only loses its position. */
 const sift = (why, keep) => {
   candidates = candidates.filter((h) => {
     if (keep(h)) return true;
-    if (h.large) unplaced.push(Object.assign(h, { lost: why })); else left(registryLeft, why);
+    if (h.large) unplaced.push(Object.assign(h, { lost: why })); else { left(registryLeft, why); adrift.push(Object.assign(h, { lost: why })); }
     return false;
   });
 };
@@ -263,8 +326,8 @@ const farInUnion = farFromItsOwn((h) => (h.extra ? `${h.district}/${h.upazila}/$
 sift('a position far from the rest of its union', (h) => !farInUnion.has(h));
 // One mobile number for many facilities is an agent's, not a front desk's.
 const calls = new Map();
-for (const h of [...candidates, ...unplaced]) if (h.phone) calls.set(h.phone, (calls.get(h.phone) || 0) + 1);
-for (const h of [...candidates, ...unplaced]) if (h.phone && calls.get(h.phone) > 2) h.phone = '';
+for (const h of [...candidates, ...unplaced, ...adrift]) if (h.phone) calls.set(h.phone, (calls.get(h.phone) || 0) + 1);
+for (const h of [...candidates, ...unplaced, ...adrift]) if (h.phone && calls.get(h.phone) > 2) h.phone = '';
 
 /* ---------- the large hospitals ---------- */
 /* The map's export only has what is tagged as a hospital or clinic. Many large hospitals are drawn as a building
@@ -275,6 +338,7 @@ const found = arg('--found') && fs.existsSync(arg('--found')) ? JSON.parse(fs.re
 const lookupKey = (h) => `${h.name}|${h.district}`;
 const upazilaLies = new Map([...groupsBy(upazilaOf)].filter(([, group]) => group.length >= 3).map(([key, group]) => [key, lieOf(group)]));
 const districtLies = new Map([...groupsBy((h) => h.district)].map(([key, group]) => [key, lieOf(group)]));
+const districtSounds = new Map([...districtLies].map(([name, lie]) => [soundOf(name), { name, lie }]));
 /** A large hospital as scripts/find-on-map.mjs is asked for it: its names, and where its upazila (or district) lies. */
 const asWanted = (h) => {
   const lie = upazilaLies.get(upazilaOf(h)) || districtLies.get(h.district) || null;
@@ -288,7 +352,8 @@ const onTheMap = (h) => {
 };
 /** A hospital the map knows under another name is listed under the name people know it by (scripts/map-names.mjs). */
 const underItsOwnName = (h) => { const known = alsoCalled(h); return known ? named(Object.assign(h, { name: known.show })) : h; };
-const onMapByName = { 'found on the map by name': 0, 'at the registry\'s position, unconfirmed': 0, 'at its medical college\'s position, unconfirmed': 0, 'known by its upazila only': 0, 'nowhere: not listed': 0 };
+const onMapByName = { 'found on the map by name': 0, 'at the registry\'s position, unconfirmed': 0, 'at its medical college\'s position, unconfirmed': 0, 'known by its upazila only': 0,
+  'on a point typed in for other facilities too, for want of anything better': 0, 'nowhere: not listed': 0 };
 const SMALL_UPAZILA_KM = 8; // where an upazila's places usually lie this close to its middle, the middle says roughly where a hospital is
 const colleges = registry.filter((r) => r.Type === 'Medical College' && r.Lat && r.Lon && inside(Number(r.Lat), Number(r.Lon)) && Math.min(decimals(r.Lat), decimals(r.Lon)) >= 3)
   .map((r) => ({ core: coreOf(r.Name), district: district(spaced(r.District)), lat: Number(Number(r.Lat).toFixed(5)), lon: Number(Number(r.Lon).toFixed(5)) }));
@@ -296,10 +361,14 @@ const nowhere = [];
 for (const h of [...candidates.filter((c) => c.large), ...unplaced]) {
   const hit = onTheMap(h);
   const hadPosition = !h.lost;
+  // The point of three or more different facilities is where one of them stands at most: "Bashundhara Ad-din Medical
+  // College Hospital" in Keraniganj was typed in on the point of its sister hospital across the river. Such a point
+  // is only used when nothing better is known.
+  const copied = hadPosition && onPoint.get(point(h)).size >= 3;
   if (hit) {
     underItsOwnName(Object.assign(h, { id: hit.osm, lat: Number(hit.lat.toFixed(5)), lon: Number(hit.lon.toFixed(5)), lost: '' }));
     onMapByName['found on the map by name'] += 1;
-  } else if (hadPosition) {
+  } else if (hadPosition && !copied) {
     onMapByName['at the registry\'s position, unconfirmed'] += 1;
   } else {
     // A medical college hospital stands on or beside its college's grounds, and the registry has the college too.
@@ -310,7 +379,8 @@ for (const h of [...candidates.filter((c) => c.large), ...unplaced]) {
       // Nobody says where it stands, only which upazila it is in: it is listed there, without a pin on the map.
       Object.assign(h, { id: `a${h.id.slice(1)}`, lat: Number(lie.lat.toFixed(3)), lon: Number(lie.lon.toFixed(3)), lost: '', rough: true });
       onMapByName['known by its upazila only'] += 1;
-    } else { onMapByName['nowhere: not listed'] += 1; nowhere.push(h); }
+    } else if (copied) onMapByName['on a point typed in for other facilities too, for want of anything better'] += 1;
+    else { onMapByName['nowhere: not listed'] += 1; nowhere.push(h); }
   }
   if (!hadPosition && !h.lost) candidates.push(h);
 }
@@ -334,29 +404,158 @@ for (const h of collegeHospitals) {
 }
 const fromRegistry = candidates;
 
+/* ---------- 2b. Overture's places ---------- */
+/* What Overture files as a hospital is often none: a doctor's own page, the office of an agent for hospitals abroad,
+   a shop that mends telephones ("Mobile Hospital"). So the name has to say what the place is, the rules for every
+   place of care (placeRules.js) have to let it through, Overture must not file it under something else altogether,
+   and Overture has to be at least half sure that it exists. */
+const overtureLeft = {};
+const fromOverture = [];
+const OVERTURE_SAYS = says('hospitals?\\b(?! (road|rd|more|mor|gate|para|market|lane|goli|field|bazar|mosque|masjid))|হাসপাতাল(?! ?(রোড|মোড়|গেট|পাড়া|মার্কেট|সড়ক|মাঠ|মসজিদ))|clinic|diagnos|nursing home|health (complex|cent(re|er))|medical cent(re|er)|maternity|patholog|হসপিটাল|ক্লিনিক|ডায়াগ|ডায়গ|নার্সিং হোম|স্বাস্থ্য (কমপ্লেক্স|কেন্দ্র)|মেডিকেল সেন্টার|প্যাথলজি');
+/* Not a place to go to when ill, whatever it is called: things that are mended in a "clinic", a page of doctors' lists
+   or serial numbers, an office, a road or a crossing named after the hospital that stands there. */
+const OVERTURE_NOT = says('\\b(mobile|gadget|computer|laptop|i?phone|android|servicing|software|car|bike|motor|watch|shoe|doll|toy|plant|tree|fish|cattle|poultry)\\b|মোবাইল|কম্পিউটার|গ্যাজেট'
+  + '|doctors? ?list|ডাক্তার লিস্ট|ডাক্তারের তালিকা|serial|সিরিয়াল|appointment|helpline|\\binfo\\b|information|\\boffice\\b|visa|tourism|\\b(india|chennai|vellore|bangalore|kolkata|bangkok|singapore)\\b'
+  + '|\\bgate\\b|গেট|canteen|parking|\\batm\\b|mosque|masjid|মসজিদ|জামে|quarter|staff|equipment|supplier|training|coaching|academy|academic|alumni|student|\\bjobs?\\b|career|campus'
+  + '|(মোড়|রোড|গেট|পাড়া|মার্কেট|সড়ক|মাঠ)$| (more|mor|road|rd|gate|para|market|lane|goli|field|math)$'
+  + '|\\((block|ward|building|covid|emergency|outdoor|indoor|opd)[^)]*\\)|-er$|বিভাগ(?!ীয়)|ওয়ার্ড|\\b(department|dept|casualty|radiotherapy|ward)\\b' // one part of a hospital
+  + '|কোয়াটার|কোয়ার্টার|সামনে|সংলগ্ন|পাশে|বিপরীতে|\\b(opposite|in front of|beside|adjacent|behind)\\b' // what stands beside a hospital
+  + '|ব্লাড ব্যা|ব্ল্যাড ব্যা|ambulance|এম্বুলেন্স|অ্যাম্বুলেন্স|এ্যাম্বুলেন্স');
+/* Overture's shelves that are no place of care for Nearby, wherever in the tree they stand. */
+const WRONG_SHELF = new Set(['veterinary_care', 'animal_or_pet_service', 'dental_clinic', 'complementary_and_alternative_medicine', 'physical_medicine_and_rehabilitation', 'pharmacy_and_drug_store',
+  'medical_supply_store', 'ambulance_or_ems_service', 'blood_and_plasma_donation_center', 'home_health_care', 'abuse_and_addiction_treatment_center', 'b2b_service']);
+/* A place of care is filed under health care; an upazila health complex often under government, a "nursing home"
+   (here a small private hospital) under homes for the old, and many under nothing at all. A page filed under
+   education is a medical college, and counts when it is named as the hospital. */
+const rightShelf = (tree, said) => !tree.some((shelf) => WRONG_SHELF.has(shelf)) && (!tree.length || tree[0] === 'health_care' || tree[0] === 'community_and_government'
+  || tree.includes('professional_service') || tree.includes('senior_living_facility') || (tree[0] === 'education' && /hospital|হাসপাতাল|হসপিটাল/i.test(said)));
+const PAGE_WORDS = new RegExp('[\\s\\-–|(]*(official( fan)? ?page|\\(official\\)|main building|অফিসিয়াল (পেইজ|পেজ)|অফিশিয়াল (পেইজ|পেজ))\\)?'.normalize('NFC'), 'gi');
+const SURE_ENOUGH = 0.5;
+if (overtureFile) {
+  const taken = new Set();
+  for (const line of fs.readFileSync(overtureFile, 'utf8').split('\n')) {
+    if (!line) continue;
+    const r = JSON.parse(line);
+    // "… Official Page", "… (Official)": what a page calls itself, not what the place is called.
+    const { name, name_bn } = namesOf({ name: r.name.normalize('NFC').replace(PAGE_WORDS, ' ') });
+    const said = `${name} ${name_bn || ''}`.normalize('NFC');
+    if (!name || !OVERTURE_SAYS.test(said)) { left(overtureLeft, 'a name that does not say hospital, clinic, diagnostic centre or the like'); continue; }
+    if (![r.name, name, name_bn].filter(Boolean).every(isCarePlace) || name.length > 90) { left(overtureLeft, 'not a place of care by its name (pharmacy, dental, a doctor\'s own room, one ward…)'); continue; }
+    if (OVERTURE_NOT.test(r.name.normalize('NFC')) || !rightShelf(r.tree, said)) { left(overtureLeft, 'something else by its name or by where Overture files it (a repair shop, an office, a road, a vet…)'); continue; }
+    if (r.confidence < SURE_ENOUGH) { left(overtureLeft, 'Overture is less than half sure that it exists'); continue; }
+    if (!inside(r.lat, r.lon)) { left(overtureLeft, 'outside Bangladesh'); continue; }
+    const id = `o${r.id.replace(/-/g, '').slice(0, 12)}`;
+    if (taken.has(id)) { left(overtureLeft, 'the same id twice'); continue; }
+    taken.add(id);
+    const shelf = r.tree.includes('hospital') ? 'hospital' : r.tree.includes('diagnostics_imaging_or_lab_service') ? 'diagnostic' : 'clinic';
+    const phone = r.phones.map(mobile).find(Boolean) || '';
+    fromOverture.push(named({
+      id, name, name_bn, lat: Number(r.lat.toFixed(5)), lon: Number(r.lon.toFixed(5)), kind: kindOf(said, shelf), division: -1, district: '', upazila: '', extra: '',
+      phone, phoneFrom: phone ? 'overture' : '', shape: false, sure: r.confidence, saidAt: [spaced(r.locality).toLowerCase(), spaced(r.postcode)],
+    }));
+  }
+}
+/* Overture gives a position and no upazila. The places around it say which one it is: the map's entries, whose upazila
+   was worked out from the borders, and the registry's rows, which name theirs. Near a border this can name the
+   neighbouring upazila. */
+for (const h of fromRegistry) if (!h.rough) whereabouts.add({ lat: h.lat, lon: h.lon, division: h.division, district: h.district, upazila: h.upazila, counts: 1 });
+const upazilaAt = (place) => {
+  for (const [rings, reachKm, take] of [[1, 4, 9], [3, 15, 5]]) {
+    const near = [...whereabouts.near(place, rings)].map((spot) => ({ spot, apart: km(place, spot) })).filter(({ apart }) => apart <= reachKm).sort((a, b) => a.apart - b.apart).slice(0, take);
+    if (!near.length) continue;
+    const votes = new Map();
+    for (const { spot, apart } of near) { const key = `${spot.division}|${spot.district}|${spot.upazila}`; votes.set(key, (votes.get(key) || 0) + spot.counts / (0.2 + apart)); }
+    const [division, districtName, upazila] = [...votes].sort((a, b) => b[1] - a[1])[0][0].split('|');
+    return { division: Number(division), district: districtName, upazila };
+  }
+  return null;
+};
+for (const h of fromOverture) named(Object.assign(h, upazilaAt(h) || {})); // named again: a health complex sounds by its upazila
+/* A page's pin is sometimes dropped where its owner sat, a district away from the place. Its address gives it away:
+   the pins of one town or postcode lie together, and one that lies far from the rest is not where it says it is. */
+const saidLies = new Map();
+for (const which of [0, 1]) {
+  const groups = new Map();
+  for (const h of fromOverture) if (h.saidAt[which]) { if (!groups.has(h.saidAt[which])) groups.set(h.saidAt[which], []); groups.get(h.saidAt[which]).push(h); }
+  for (const [said, group] of groups) if (group.length >= 5) saidLies.set(`${which}|${said}`, lieOf(group));
+}
+const farFromItsAddress = (h) => h.saidAt.some((said, which) => { const lie = saidLies.get(`${which}|${said}`); return Boolean(lie) && km(h, lie) > Math.max(25, 4 * lie.usual); });
+/* "Mymensingh Medical College Hospital" with its pin in Dhaka: a medical college hospital or a district's own hospital
+   that is named after one district and stands in another, far from the first, has a pin that was dropped wrongly.
+   (An ordinary "Dhaka Clinic" stands in many towns, and stays.) */
+const NAMED_AFTER_ITS_DISTRICT = says('medical college|(district|sadar|zill?a|general) hospital|\\d+ ?bed|মেডিকেল কলেজ|জেলা|সদর হাসপাতাল');
+const inAnotherDistrict = (h) => {
+  const said = `${h.name} ${h.name_bn || ''}`.normalize('NFC');
+  if (!NAMED_AFTER_ITS_DISTRICT.test(said)) return false;
+  const named = `${h.sound} ${h.sound_bn}`.split(' ').map((word) => districtSounds.get(word)).filter(Boolean);
+  return named.length > 0 && named.every((d) => d.name !== h.district && km(h, d.lie) > Math.max(40, 3 * d.lie.usual));
+};
+const placedOverture = fromOverture.filter((h) => {
+  if (h.division < 0) { left(overtureLeft, 'nothing around it says which upazila it is in'); return false; }
+  if (farFromItsAddress(h)) { left(overtureLeft, 'a pin far from the other places of its town or postcode'); return false; }
+  if (inAnotherDistrict(h)) { left(overtureLeft, 'a hospital named after one district with its pin in another'); return false; }
+  return true;
+});
+
 /* ---------- 3. one entry for each place ---------- */
-// The fullest entry of a place is kept: the map before the registry, a hospital before a clinic, a mapped building before a point.
+// The fullest entry of a place is kept: the map before the registry and the registry before Overture (its name is the
+// official one, and its id stays), a hospital before a clinic, a mapped building before a point; of Overture's own,
+// the one it is surest of, and one with a name in Latin letters before one in Bangla only (which then gives it its
+// Bangla name).
 const RANK = { hospital: 5, 'community-clinic': 4, 'health-centre': 4, clinic: 3, diagnostic: 2 };
-const worth = (h) => (fromRegistryId(h) ? 0 : 16) + RANK[h.kind] + (h.shape ? 0.5 : 0) + (h.name_bn ? 0.25 : 0) + (h.extra ? 0.1 : 0);
-const all = [...fromMap, ...fromRegistry].sort((a, b) => worth(b) - worth(a) || a.id.localeCompare(b.id));
+const banglaOnly = (h) => /[\u0980-\u09ff]/.test(h.name);
+const worth = (h) => (fromOvertureId(h) ? (h.sure || 0) * 0.9 + (banglaOnly(h) ? 0 : 0.05) : fromRegistryId(h) ? 8 : 20) + RANK[h.kind] + (h.shape ? 0.5 : 0) + (h.name_bn ? 0.25 : 0) + (h.extra ? 0.1 : 0);
+const all = [...fromMap, ...placedOverture, ...fromRegistry].sort((a, b) => worth(b) - worth(a) || a.id.localeCompare(b.id));
 // A name that only one or two facilities in the country have ("Islami Bank Hospital Rajshahi") says which place it is.
+// Rows of the registry that were found to be one place on the map count once. One facility is in up to three
+// sources, so each source is counted by itself and the largest count stands: a chain has many places in each.
 const uses = new Map();
-for (const h of all) if (h.core) uses.set(h.core, (uses.get(h.core) || 0) + 1);
-const telling = (h) => Boolean(h.core) && uses.get(h.core) <= 4 && (h.core.includes(' ') || h.core.length >= 5);
+const counted = new Set();
+const sourceOf = (h) => (fromRegistryId(h) ? 2 : fromOvertureId(h) ? 1 : 0);
+for (const h of [...all, ...adrift]) for (const [kind, word] of [['core', h.core], ['sound', h.sound], ['sound', h.sound_bn]]) {
+  const key = `${kind}|${word}`;
+  if (!word || counted.has(`${h.id}|${key}`)) continue;
+  counted.add(`${h.id}|${key}`);
+  if (!uses.has(key)) uses.set(key, [0, 0, 0]);
+  uses.get(key)[sourceOf(h)] += 1;
+}
+const used = (kind, word) => Math.max(...(uses.get(`${kind}|${word}`) || [0]));
+const telling = (h) => Boolean(h.core) && used('core', h.core) <= 4 && (h.core.includes(' ') || h.core.length >= 5);
+/** The same for a name by its sound: longer, because a sound says less than a spelling. */
+const tellingSounds = (h) => [h.sound, h.sound_bn].filter((sound) => sound && (sound.length >= 6 || /^(uhc|dh) ./.test(sound)) && used('sound', sound) <= 4);
 /** One of Veda's own Dhaka hospitals: for a registry row its typed-in position may be further off than the map's. */
-const ownHospital = (h) => savedFor(h) || (fromRegistryId(h) && saved.find((s) => km(h, s) < (h.rough ? 15 : 1) && s.aka.some((word) => plainName(`${h.name} ${h.name_bn || ''}`).includes(word)))) || null;
+/* One of Overture's pins for a medical college may be dropped a few kilometres off, and its page may write the name
+   in one word or with an "and": "Greenlife Medical College Hospital", "Bangladesh Medical College & Hospital". */
+const squashed = (text) => plainName(text).replace(/\band\b/g, '').replace(/\s+/g, '');
+const ownHospital = (h) => savedFor(h) || (!fromMapId(h) && saved.find((s) => km(h, s) < (h.rough ? 15 : fromOvertureId(h) && /medical college/i.test(h.name) ? 10 : 1)
+  && s.aka.some((word) => plainName(`${h.name} ${h.name_bn || ''}`).includes(word) || (fromOvertureId(h) && squashed(h.name).includes(squashed(word)))))) || null;
 
 const cells = grid(0.005); // about 500 m
 const byName = new Map(); // district + name → kept places, for the same facility entered twice far apart
 const byCore = new Map();
+const bySound = new Map();
 const index = (table, key, place) => { if (!table.has(key)) table.set(key, []); table.get(key).push(place); };
+const indexed = (place) => {
+  index(byName, `${place.district}|${place.plain}`, place);
+  if (place.core) index(byCore, `${place.district}|${place.core}`, place);
+  for (const sound of [place.sound, place.sound_bn]) if (sound) index(bySound, `${place.district}|${sound}`, place);
+};
 const keptById = new Map();
+const colleges30 = []; // every kept place that is named as a medical college
 function twinOf(place) {
   if (keptById.has(place.id)) return keptById.get(place.id); // the same map object, from the export and from a search by name
   const registered = fromRegistryId(place);
   // A place known by its area only has no position to compare: only its name can say it is listed already.
   for (const k of place.rough ? [] : cells.near(place, 2)) {
     const [apart, both] = [km(k, place), fromRegistryId(k) && registered];
+    // Overture's pin and another's on the same spot: one name, however it is spelt or in whichever script, is one
+    // place; so is one telephone number. A very short name must stand on the very same spot.
+    if ((fromOvertureId(k) || fromOvertureId(place)) && !k.rough) {
+      if (apart <= 0.3 && (sameCore(k, place) || (k.phone && k.phone === place.phone))) return k;
+      if (apart <= 0.15 && soundsAlike(k, place)) return k;
+      if (apart <= 0.3 && !twoSorts(k, place) && soundsWithin(k, place)) return k;
+      if (apart <= 0.04 && soundsAlike(k, place, 2)) return k;
+    }
     if (!fromRegistryId(k) && !registered) { if (samePlace(k, place) || (apart <= 0.1 && speltAlike(k, place))) return k; continue; }
     if (apart <= 0.6 && (sameCore(k, place) || (!both && samePlace(k, place)))) return k;
     if (apart <= 0.25 && speltAlike(k, place, apart <= 0.1 && k.core.includes(' ') && place.core.includes(' ') ? 1 : 0)) return k;
@@ -365,16 +564,69 @@ function twinOf(place) {
   for (const k of byName.get(`${place.district}|${place.plain}`) || []) {
     if (fromRegistryId(k) && registered && k.upazila === place.upazila && km(k, place) <= 20) return k;
   }
-  for (const k of byCore.get(`${place.district}|${place.core}`) || []) {
-    if (!telling(place) || km(k, place) > 20) continue;
-    if (fromRegistryId(k) !== registered || k.upazila === place.upazila) return k;
+  /** One telling name in one district, up to 20 km apart, is one place: a typed-in position or one of Overture's
+      pins is the doubtful one. Two registry rows, or two entries of the map, must also name one upazila. */
+  const within = (k, reachKm = 20) => {
+    const overtures = fromOvertureId(k) || fromOvertureId(place);
+    if (overtures && twoSorts(k, place)) return false;
+    return km(k, place) <= reachKm && (overtures || fromRegistryId(k) !== registered || k.upazila === place.upazila);
+  };
+  // One of Overture's medical colleges within 30 km of a listed one that is called the same is that college: its
+  // hospital, a second page, or a pin dropped a town away.
+  if (fromOvertureId(place) && MEDICAL_COLLEGE.test(`${place.name} ${place.name_bn || ''}`.normalize('NFC'))) {
+    const one = colleges30.filter((k) => km(k, place) <= 30 && sameCollege(k, place)).sort((a, b) => km(a, place) - km(b, place))[0];
+    if (one) return one;
+  }
+  if (telling(place)) for (const k of byCore.get(`${place.district}|${place.core}`) || []) if (within(k)) return k;
+  // The same by sound, where one of the two is Overture's: its names are in either script and spelt any way.
+  // A district has one hospital of its own and an upazila one health complex: a pin of that name 40 km off is still it.
+  for (const sound of tellingSounds(place)) {
+    for (const k of bySound.get(`${place.district}|${sound}`) || []) if ((fromOvertureId(k) || fromOvertureId(place)) && within(k, /^(uhc|dh) /.test(sound) ? 40 : 20)) return k;
   }
   return null;
 }
 
 const kept = [];
 const twins = [];
-const merged = { 'one of Veda\'s own Dhaka hospitals': 0, 'on the map twice': 0, 'in the registry twice': 0, 'on the map and in the registry': 0 };
+const merged = { 'one of Veda\'s own Dhaka hospitals': 0, 'on the map twice': 0, 'in the registry twice': 0, 'on the map and in the registry': 0,
+  'on the map and in Overture': 0, 'in Overture twice': 0, 'in Overture and in the registry': 0 };
+const AGREES_KM = 0.35; // the registry's typed-in position this close to Overture's pin: two sources say where it is
+/**
+ * Overture's pin for a facility of the registry. Where the registry's own position is that close, the position is
+ * confirmed and stays. Otherwise the entry moves to the pin, which is right more often than a typed-in position,
+ * but only when the pin lies where the rest of the facility's upazila does: a pin outside it was dropped on another town.
+ */
+function pinTo(row, pin) {
+  if (row.agreed || row.pinned) return;
+  if (!row.rough && km(row, pin) <= AGREES_KM) { row.agreed = true; return; }
+  const lie = upazilaLies.get(upazilaOf(row));
+  if (lie ? km(pin, lie) > Math.max(8, 2.5 * lie.usual) : pin.upazila !== row.upazila) { left(overtureLeft, 'a pin outside the upazila the registry names for that facility'); return; }
+  Object.assign(row, { lat: pin.lat, lon: pin.lon, pinned: true, rough: false });
+  cells.add(row);
+}
+/** What a kept place takes from another entry of the same place. */
+function takeFrom(twin, place) {
+  const hadBangla = Boolean(twin.name_bn);
+  twin.name_bn ||= place.name_bn || (banglaOnly(place) && !banglaOnly(twin) ? place.name : null);
+  if (!twin.phone && place.phone) Object.assign(twin, { phone: place.phone, phoneFrom: place.phoneFrom || '' });
+  if (RANK[place.kind] > RANK[twin.kind] && !(fromOvertureId(place) && fromMapId(twin))) twin.kind = place.kind;
+  if (fromOvertureId(twin) && fromRegistryId(place)) {
+    // A row that was left out for its position names one of Overture's places. The registry names the facility's
+    // upazila itself, which is surer than what stands around the pin; and where the page has a Bangla name only, or
+    // the row is a large hospital's, the registry's name is the one to show.
+    Object.assign(twin, { division: place.division, district: place.district, upazila: place.upazila || twin.upazila, registered: true });
+    if ((place.large && !twin.large) || (banglaOnly(twin) && !banglaOnly(place))) {
+      Object.assign(twin, { name_bn: place.name_bn || twin.name_bn || (banglaOnly(twin) ? twin.name : null), name: place.name, plain: place.plain, core: place.core, core1: place.core1, large: twin.large || place.large });
+      if (place.large) twin.kind = place.kind;
+    }
+    Object.assign(twin, { sound: soundIn(twin, twin.name), sound_bn: twin.name_bn ? soundIn(twin, twin.name_bn) : '' });
+    indexed(twin);
+  } else {
+    twin.upazila ||= place.upazila;
+    if (!hadBangla && twin.name_bn) { twin.sound_bn = soundIn(twin, twin.name_bn); indexed(twin); }
+  }
+}
+
 const savedTwins = new Map(saved.map((h) => [h.id, []]));
 for (const place of all) {
   const own = ownHospital(place);
@@ -382,23 +634,50 @@ for (const place of all) {
   const twin = twinOf(place);
   if (twin) {
     const [first, second] = [fromRegistryId(twin), fromRegistryId(place)];
-    merged[first && second ? 'in the registry twice' : !first && !second ? 'on the map twice' : 'on the map and in the registry'] += 1;
-    // What the kept entry lacks, the other one may give: a Bangla name, a phone number, a name that says which place it is.
-    twin.name_bn ||= place.name_bn;
-    twin.phone ||= place.phone;
-    twin.upazila ||= place.upazila;
-    if (first === second) twin.extra ||= place.extra;
-    if (RANK[place.kind] > RANK[twin.kind]) twin.kind = place.kind;
+    const sources = [twin, place].map(sourceOf).sort().join('');
+    merged[{ '00': 'on the map twice', '01': 'on the map and in Overture', '02': 'on the map and in the registry', 11: 'in Overture twice', 12: 'in Overture and in the registry', 22: 'in the registry twice' }[sources]] += 1;
+    // What the kept entry lacks, the other one may give: a Bangla name, a phone number, a name that says which place it
+    // is; and a registry entry may be given Overture's pin.
+    if (first && fromOvertureId(place)) pinTo(twin, place);
+    takeFrom(twin, place);
+    if (first === second && sourceOf(twin) === sourceOf(place)) twin.extra ||= place.extra;
     // The registry's official name is shown where the map has none that tells, and for a large hospital found by name.
-    if ((!twin.core && place.core) || (place.large && twin.id === place.id && !twin.large)) Object.assign(twin, { name: place.name, plain: place.plain, core: place.core, core1: place.core1, large: place.large });
+    if ((!twin.core && place.core) || (place.large && twin.id === place.id && !twin.large)) {
+      Object.assign(twin, { name: place.name, plain: place.plain, core: place.core, core1: place.core1, sound: place.sound, large: place.large });
+      indexed(twin); // its other rows in the registry ask for it by this name
+    }
     twins.push(`${String(Math.round(km(twin, place) * 1000)).padStart(6)} m  ${place.id.padEnd(13)} ${place.name.slice(0, 48).padEnd(48)} ≈ ${twin.id.padEnd(13)} ${twin.name.slice(0, 48)}`);
     continue;
   }
+  // Every upazila health complex is in the registry. One of Overture's that is none of them has its pin in the wrong
+  // upazila, or a name that says nothing.
+  if (fromOvertureId(place) && HEALTH_COMPLEX.test(`${place.name} ${place.name_bn || ''}`.normalize('NFC'))) { left(overtureLeft, 'a health complex that is none of the registry\'s where its pin stands'); continue; }
   kept.push(place);
   keptById.set(place.id, place);
   if (!place.rough) cells.add(place);
-  index(byName, `${place.district}|${place.plain}`, place);
-  if (place.core) index(byCore, `${place.district}|${place.core}`, place);
+  if (MEDICAL_COLLEGE.test(`${place.name} ${place.name_bn || ''}`.normalize('NFC'))) colleges30.push(place);
+  indexed(place);
+}
+
+/* Rows of the registry that were left out for their position, and large hospitals that nothing could place: where
+   the map or Overture has one place of that name in the row's district, within reach of its upazila, the row is
+   that facility. The place takes the row's Bangla name, number and upazila; a row that finds no such place stays
+   out, as before. */
+let adopted = 0;
+const adoptedLarge = new Set();
+for (const row of [...adrift, ...nowhere]) {
+  const lie = upazilaLies.get(upazilaOf(row)) || districtLies.get(row.district);
+  if (!lie || !row.core) continue;
+  const reach = upazilaLies.has(upazilaOf(row)) ? Math.max(12, 3 * lie.usual) : 45;
+  const pins = new Set();
+  if (telling(row)) for (const k of byCore.get(`${row.district}|${row.core}`) || []) pins.add(k);
+  for (const sound of tellingSounds(row)) for (const k of bySound.get(`${row.district}|${sound}`) || []) if (fromOvertureId(k)) pins.add(k);
+  const there = [...pins].filter((k) => !fromRegistryId(k) && km(k, lie) <= reach && !twoSorts(k, row));
+  if (there.length !== 1) continue;
+  takeFrom(there[0], row);
+  adopted += 1;
+  if (row.large) adoptedLarge.add(row);
+  twins.push(`${'—'.padStart(6)}    ${row.id.padEnd(13)} ${row.name.slice(0, 48).padEnd(48)} ≈ ${there[0].id.padEnd(13)} ${there[0].name.slice(0, 48)}`);
 }
 
 /* ---------- 4. one file for each division ---------- */
@@ -412,17 +691,24 @@ DIVISIONS.forEach((d, at) => {
   const districts = [...new Set(places.map((h) => h.district))].sort();
   const upazilas = [...new Set(places.map((h) => h.upazila))].sort();
   const rows = places.map((h) => {
-    const row = [h.id, h.name, h.name_bn || 0, h.lat, h.lon, KINDS.indexOf(h.kind), districts.indexOf(h.district), upazilas.indexOf(h.upazila), h.phone || 0, h.extra || 0];
+    // A registry entry whose position Overture's pin confirms ("c"), or that was moved to the pin ("q"); Overture's number is marked.
+    const id = fromRegistryId(h) && (h.agreed || h.pinned) ? `${h.agreed ? 'c' : 'q'}${h.id.slice(1)}` : h.id;
+    const row = [id, h.name, h.name_bn || 0, h.lat, h.lon, KINDS.indexOf(h.kind), districts.indexOf(h.district), upazilas.indexOf(h.upazila), h.phone ? `${h.phoneFrom === 'overture' ? '~' : ''}${h.phone}` : 0, h.extra || 0];
     while (row.length > 8 && row.at(-1) === 0) row.pop(); // only the mobile number and the address or union may be left off
     return JSON.stringify(row);
   });
   const file = path.join(OUT, `${d.id}.js`);
   fs.writeFileSync(file, `/* Places of care in ${d.en} division. Written by scripts/build-hospitals.mjs: do not edit by hand, run the script again.
-   From OpenStreetMap (© OpenStreetMap contributors, Open Database License) and the DGHS Facility Registry. */
+   From OpenStreetMap (© OpenStreetMap contributors, Open Database License), the DGHS Facility Registry and
+   Overture Maps Foundation's places (overturemaps.org; from Meta and Microsoft under CDLA Permissive 2.0,
+   https://cdla.dev/permissive-2-0/ , and from Foursquare, © 2024 Foursquare Labs, Inc., under Apache 2.0). */
 export const DISTRICTS = ${JSON.stringify(districts)};
 export const UPAZILAS = ${JSON.stringify(upazilas)};
 /** [id, name, Bangla name or 0, lat, lon, kind (its place in KINDS), district, upazila, mobile number or 0,
      for a map entry ("n…", "w…", "r…") its address, for a registry entry ("g…", or "a…" when only its upazila is known) its union].
+     A registry entry whose own position Overture's pin confirms starts with "c" instead of "g"; one that was moved
+     to Overture's pin with "q". An entry that only Overture has starts with "o": its place is the pin, and nothing follows it.
+     A mobile number that starts with "~" is Overture's; any other is the registry's.
      A zero for the last one, or for the last two, is left off. */
 export const PLACES = JSON.parse(${quoted(`[${rows.join(',')}]`)});
 `);
@@ -434,7 +720,7 @@ export const PLACES = JSON.parse(${quoted(`[${rows.join(',')}]`)});
 });
 fs.writeFileSync(path.join(OUT, 'index.js'), `/* What src/data/hospitals/ holds. Written by scripts/build-hospitals.mjs: do not edit by hand, run the script again. */
 /** The day each source was taken. */
-export const SNAPSHOT = ${JSON.stringify({ map: mapDay, registry: registryDay })};
+export const SNAPSHOT = ${JSON.stringify({ map: mapDay, registry: registryDay, overture: overtureDay })};
 /** For each division: how many places its file has, and the squares of the map (src/features/nearby/cells.js, ${CELL}° wide)
     from which one of them can be within reach. */
 export const AREAS = ${JSON.stringify(areas)};
@@ -447,13 +733,17 @@ ${DIVISIONS.map((d) => `  ${JSON.stringify(d.id)}: () => import('./${d.id}.js'),
 /* ---------- 5. what was done ---------- */
 const table = (title, rows) => { console.log(`\n${title}`); for (const [why, n] of Object.entries(rows)) console.log(`  ${String(n).padStart(6)}  ${why}`); };
 const count = (test) => kept.filter(test).length;
-console.log(`${kept.length} places written to src/data/hospitals/ (${Math.round(bytes / 1024)} KB in ${DIVISIONS.length} files): ${count((h) => !fromRegistryId(h))} at the map's position${mapDay ? ` (map of ${mapDay})` : ''}, ${count((h) => h.id[0] === 'g')} at the registry's (registry of ${registryDay}), ${count((h) => h.id[0] === 'a')} known by their upazila only`);
+const atRegistry = (h) => fromRegistryId(h) && !h.pinned && !h.rough;
+console.log(`${kept.length} places written to src/data/hospitals/ (${Math.round(bytes / 1024)} KB in ${DIVISIONS.length} files): ${count(fromMapId)} at the map's position${mapDay ? ` (map of ${mapDay})` : ''}, ${count(atRegistry)} at the registry's (registry of ${registryDay}), ${count((h) => h.pinned || fromOvertureId(h))} at Overture's pin${overtureDay ? ` (release of ${overtureDay})` : ''}, ${count((h) => h.rough)} known by their upazila only`);
+if (overtureFile) console.log(`Overture: ${count((h) => h.agreed)} registry entries stand where Overture's pin confirms them, ${count((h) => h.pinned)} were moved to its pin, and ${count(fromOvertureId)} places are Overture's alone (${count((h) => fromOvertureId(h) && h.registered)} of them named by a registry row that had been left out for its position: ${adopted} such rows in all).`);
 table(`The map: ${features.length} entries, ${fromMap.length} taken. Left out:`, mapLeft);
 table(`The registry: ${registry.length} rows, ${fromRegistry.length} taken. Left out:`, registryLeft);
+if (overtureFile) table(`Overture: ${fromOverture.length + Object.values(overtureLeft).reduce((sum, n) => sum + n, 0) - (overtureLeft['nothing around it says which upazila it is in'] || 0)} rows, ${placedOverture.length} taken. Left out:`, overtureLeft);
 table(`The registry's large hospitals (${Object.values(onMapByName).reduce((a, b) => a + b, 0)} rows):`, onMapByName);
-if (nowhere.length) console.log(`  Not listed, for want of any position: ${nowhere.slice(0, 40).map((h) => `${h.name} (${h.district})`).join(' | ')}${nowhere.length > 40 ? ' …' : ''}`);
+const stillNowhere = nowhere.filter((h) => !adoptedLarge.has(h));
+if (nowhere.length) console.log(`  Of the last, ${adoptedLarge.size} are a place the map or Overture has. Not listed, for want of any position: ${stillNowhere.slice(0, 40).map((h) => `${h.name} (${h.district})`).join(' | ')}${stillNowhere.length > 40 ? ' …' : ''}`);
 table('Listed once although found more than once:', merged);
-table('By kind (at the map\'s position + at the registry\'s):', Object.fromEntries(KINDS.map((k) => [`${k}: ${count((h) => h.kind === k && !fromRegistryId(h))} + ${count((h) => h.kind === k && fromRegistryId(h))}`, count((h) => h.kind === k)])));
+table('By kind (the map\'s + the registry\'s + Overture\'s alone):', Object.fromEntries(KINDS.map((k) => [`${k}: ${count((h) => h.kind === k && fromMapId(h))} + ${count((h) => h.kind === k && fromRegistryId(h))} + ${count((h) => h.kind === k && fromOvertureId(h))}`, count((h) => h.kind === k)])));
 const shared = new Map();
 for (const { cells: list } of Object.values(areas)) for (const c of list) shared.set(c, (shared.get(c) || 0) + 1);
 console.log(`\nSquares of the map: ${shared.size}, of which ${[...shared.values()].filter((n) => n === 2).length} need two divisions' files and ${[...shared.values()].filter((n) => n > 2).length} need three or more`);
@@ -461,7 +751,7 @@ const crowded = new Map();
 for (const h of kept) { const c = `${(Math.floor(h.lat / 0.005) * 0.005).toFixed(3)},${(Math.floor(h.lon / 0.005) * 0.005).toFixed(3)}`; crowded.set(c, [...(crowded.get(c) || []), h]); }
 console.log('The fullest half-kilometre squares:'); [...crowded].sort((a, b) => b[1].length - a[1].length).slice(0, 4).forEach(([c, list]) => console.log(`  ${c}: ${list.length} places (${list.filter(fromRegistryId).length} from the registry, on ${new Set(list.map(point)).size} different points), such as ${list.slice(0, 3).map((h) => h.name).join(' | ')}`));
 table('By division:', Object.fromEntries(DIVISIONS.map((d, i) => [`${d.en} (${Math.round(fs.statSync(path.join(OUT, `${d.id}.js`)).size / 1024)} KB, ${areas[d.id].cells.length} squares)`, count((h) => h.division === i)])));
-console.log(`\n${new Set(kept.map((h) => h.district)).size} districts, ${count((h) => h.name_bn)} with a Bangla name, ${count((h) => h.phone)} with a mobile number (${count((h) => h.phone && !fromRegistryId(h))} of them at the map's position)`);
+console.log(`\n${new Set(kept.map((h) => h.district)).size} districts, ${count((h) => h.name_bn)} with a Bangla name, ${count((h) => h.phone)} with a mobile number (${count((h) => h.phone && h.phoneFrom === 'overture')} of them Overture's, the others the registry's)`);
 console.log('\nVeda\'s own Dhaka hospitals and the entries that are them:');
 for (const h of saved) console.log(`  ${h.id.padEnd(16)} ${savedTwins.get(h.id).map((t) => `${t.name} (${fromRegistryId(t) ? 'registry' : 'map'}, ${Math.round(km(h, t) * 1000)} m)`).join(' | ') || '— none'}`);
 const far = twins.filter((t) => Number(t.slice(0, 6)) > 600);

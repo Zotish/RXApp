@@ -51,7 +51,7 @@ test('the data files are well formed', async () => {
   for (const d of DIVISIONS) for (const name of (await LOADERS[d.id]()).DISTRICTS) districts.add(name);
   assert.equal(districts.size, 64);
   for (const h of all) {
-    assert.match(h.id, /^(osm-[nwr]|gov-)\d+$/);
+    assert.match(h.id, /^(osm-[nwr]\d+|gov-\d+|ovt-[0-9a-f]{12})$/);
     assert.ok(h.lat > 20.5 && h.lat < 26.7 && h.lon > 87.9 && h.lon < 92.8, `${h.name} is in Bangladesh`);
     assert.ok(KINDS.includes(h.type), `${h.name}: ${h.type}`);
     assert.ok(h.area.length > 3, `${h.name} says where it is: ${h.area}`);
@@ -59,14 +59,19 @@ test('the data files are well formed', async () => {
     assert.ok(h.name.length >= 3 && h.name.length <= 90, h.name);
     assert.ok(!h.name_bn || /[\u0980-\u09ff]/.test(h.name_bn), `${h.name}: ${h.name_bn}`);
     assert.ok(h.phone === null || /^01[3-9]\d{8}$/.test(h.phone), `${h.name}: ${h.phone}`);
-    assert.equal(Boolean(h.phone), h.phoneFrom === 'registry', h.name);
+    assert.equal(Boolean(h.phone), ['registry', 'overture'].includes(h.phoneFrom), h.name);
   }
 });
 
 test('a place from the registry is marked: its position is not confirmed', () => {
-  const [mapped, registered] = [all.filter((h) => h.id.startsWith('osm-')), all.filter((h) => h.id.startsWith('gov-'))];
-  assert.ok(mapped.length > 2000 && registered.length > 10000, `${mapped.length} + ${registered.length}`);
-  assert.ok(mapped.every((h) => !h.unsure && !h.search && !h.rough) && registered.every((h) => h.unsure));
+  const [mapped, registered, pinned] = [all.filter((h) => h.id.startsWith('osm-')), all.filter((h) => h.id.startsWith('gov-')), all.filter((h) => h.id.startsWith('ovt-'))];
+  assert.ok(mapped.length > 2000 && registered.length > 10000 && pinned.length > 2000, `${mapped.length} + ${registered.length} + ${pinned.length}`);
+  assert.ok(mapped.every((h) => !h.unsure && !h.search && !h.rough && !h.source));
+  // A registry place is unsure unless Overture's pin stands beside its own position; at Overture's pin it is unsure and says so.
+  const confirmed = registered.filter((h) => !h.unsure);
+  assert.ok(confirmed.length > 300 && confirmed.length < registered.length / 10 && confirmed.every((h) => !h.source && !h.search && !h.rough), String(confirmed.length));
+  assert.ok(pinned.every((h) => h.unsure && h.source === 'overture' && h.search === `${h.name}, ${h.area}` && !h.rough));
+  assert.ok(all.filter((h) => h.source === 'overture').every((h) => h.unsure && h.search));
   // A large hospital known by its upazila only: listed there, searched for by name, never given a pin's worth of trust.
   const rough = registered.filter((h) => h.rough);
   assert.ok(rough.length > 0 && rough.length < registered.length / 20, `${rough.length} known by their area only`);
@@ -82,12 +87,19 @@ test('a place from the registry is marked: its position is not confirmed', () =>
 });
 
 test('rows of a file become places', () => {
-  const file = { DISTRICTS: ['Pabna'], UPAZILAS: ['Bhangura'], PLACES: [['n12', 'Sadar Hospital', 'সদর হাসপাতাল', 24.2, 89.4, 0, 0, 0, 0, 'Station Rd'], ['g7', 'Char Community Clinic', 0, 24.21, 89.41, 3, 0, 0, '01712345678', 'Ashtamanisha'], ['g8', 'Seba Clinic', 0, 24.2, 89.4, 1, 0, 0], ['a9', 'Bhangura 20 bed Hospital', 0, 24.2, 89.4, 0, 0, 0, 0, 'Ashtamanisha']] };
+  const file = { DISTRICTS: ['Pabna'], UPAZILAS: ['Bhangura'], PLACES: [['n12', 'Sadar Hospital', 'সদর হাসপাতাল', 24.2, 89.4, 0, 0, 0, 0, 'Station Rd'], ['g7', 'Char Community Clinic', 0, 24.21, 89.41, 3, 0, 0, '01712345678', 'Ashtamanisha'], ['g8', 'Seba Clinic', 0, 24.2, 89.4, 1, 0, 0], ['a9', 'Bhangura 20 bed Hospital', 0, 24.2, 89.4, 0, 0, 0, 0, 'Ashtamanisha'],
+    ['o3d90e5c157f6', 'Nur Clinic', 0, 24.2, 89.4, 1, 0, 0, '~01812345678'], ['c10', 'Asha Hospital', 'আশা হাসপাতাল', 24.2, 89.4, 0, 0, 0, '01912345678'], ['q11', 'Mukti Diagnostic Centre', 0, 24.2, 89.4, 4, 0, 0, '~01612345678']] };
   assert.deepEqual(decode('rajshahi', file), [
     { id: 'osm-n12', name: 'Sadar Hospital', name_bn: 'সদর হাসপাতাল', lat: 24.2, lon: 89.4, type: 'hospital', division: 'rajshahi', area: 'Bhangura, Pabna', address: 'Station Rd', phone: null },
     { id: 'gov-7', name: 'Char Community Clinic', name_bn: null, lat: 24.21, lon: 89.41, type: 'community-clinic', division: 'rajshahi', area: 'Ashtamanisha, Bhangura, Pabna', address: '', phone: '01712345678', phoneFrom: 'registry', unsure: true },
     { id: 'gov-8', name: 'Seba Clinic', name_bn: null, lat: 24.2, lon: 89.4, type: 'clinic', division: 'rajshahi', area: 'Bhangura, Pabna', address: '', phone: null, unsure: true, search: 'Seba Clinic, Bhangura, Pabna' },
     { id: 'gov-9', name: 'Bhangura 20 bed Hospital', name_bn: null, lat: 24.2, lon: 89.4, type: 'hospital', division: 'rajshahi', area: 'Bhangura, Pabna', address: '', phone: null, unsure: true, rough: true, search: 'Bhangura 20 bed Hospital, Bhangura, Pabna' },
+    // Only Overture knows it: its pin is not confirmed, so it is searched for by name. The number is Overture's too.
+    { id: 'ovt-3d90e5c157f6', name: 'Nur Clinic', name_bn: null, lat: 24.2, lon: 89.4, type: 'clinic', division: 'rajshahi', area: 'Bhangura, Pabna', address: '', phone: '01812345678', phoneFrom: 'overture', source: 'overture', unsure: true, search: 'Nur Clinic, Bhangura, Pabna' },
+    // The registry's position with Overture's pin beside it: confirmed. The number is the registry's.
+    { id: 'gov-10', name: 'Asha Hospital', name_bn: 'আশা হাসপাতাল', lat: 24.2, lon: 89.4, type: 'hospital', division: 'rajshahi', area: 'Bhangura, Pabna', address: '', phone: '01912345678', phoneFrom: 'registry' },
+    // A registry facility that was moved to Overture's pin: not confirmed.
+    { id: 'gov-11', name: 'Mukti Diagnostic Centre', name_bn: null, lat: 24.2, lon: 89.4, type: 'diagnostic', division: 'rajshahi', area: 'Bhangura, Pabna', address: '', phone: '01612345678', phoneFrom: 'overture', source: 'overture', unsure: true, search: 'Mukti Diagnostic Centre, Bhangura, Pabna' },
   ]);
 });
 

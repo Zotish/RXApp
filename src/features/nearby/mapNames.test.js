@@ -41,7 +41,7 @@ test('a hospital asked for by its own name is only found under that name', () =>
 });
 
 test('a hospital the map knows under another name is looked for under that name too', () => {
-  assert.equal(ALSO_CALLED.length, 3);
+  assert.equal(ALSO_CALLED.length, 12);
   const karmachari = asked('Sarkari Karmachari Hospital- Fulbaria', 'Dhaka', 'Ramna', 'সরকারি কর্মচারী হাসপাতাল');
   assert.equal(alsoCalled(karmachari).show, 'Sarkari Karmachari Hospital');
   assert.equal(searchesFor(karmachari).list[0].q, 'Government Employees Hospital, Dhaka');
@@ -57,6 +57,32 @@ test('a hospital the map knows under another name is looked for under that name 
   const rangpur = asked('Rangpur Community Hospital Medical College Hospital', 'Rangpur');
   assert.equal(isTheHospital({ category: 'building', type: 'yes', lat: 23.6, lon: 89.84, name: 'Rangpur Community Medical Hospital' }, rangpur), true);
   assert.equal(isTheHospital({ ...hospital, name: 'Islami Bank Community Hospital' }, rangpur), false);
+});
+
+test('a hospital that moved is found where the map has its college, and a branch only in its own upazila', () => {
+  // Keraniganj: the registry still has it on the point of its sister hospital across the river.
+  const addin = asked('Bashundhara Ad-din Medical College Hospital', 'Dhaka', 'Keraniganj');
+  const building = { category: 'building', type: 'college', lat: 23.6, lon: 89.84 };
+  assert.equal(searchesFor(addin).list[0].q, 'Ad-din Momin Medical College, Dhaka');
+  assert.equal(isTheHospital({ ...building, name: 'Ad-din Momin Medical College' }, addin), true);
+  assert.equal(isTheHospital({ ...building, name: 'Ad-din Womens Medical College' }, addin), false);
+  assert.equal(isTheHospital({ ...hospital, name: 'Ad-din Barrister Rafique-ul Huq Hospital' }, addin), false);
+  // Two branches of one name in one district: each is its own place on the map.
+  const sikder = (upazila) => asked('Zainul Haque Sikder Womens Medical College & Hospital', 'Dhaka', upazila);
+  assert.equal(alsoCalled(sikder('Dhanmondi')).map, 'Sikder Medical College Hospital');
+  assert.equal(alsoCalled(sikder('Gulshan')).map, 'Z.H. Sikder W.M.C. General and Cardiac Hospital');
+  assert.equal(alsoCalled(sikder('Badda')), null);
+  assert.equal(isTheHospital({ ...hospital, name: 'Sikder Medical College Hospital' }, sikder('Dhanmondi')), true);
+  assert.equal(isTheHospital({ ...hospital, name: 'Sikder Medical College Hospital' }, sikder('Gulshan')), false);
+});
+
+test('a name is also asked for without what the registry adds to it', () => {
+  // The map's search wants every word it is given: "… Hospital Ltd" finds nothing where the map says "… Hospital".
+  const queries = (name, district) => searchesFor(asked(name, district)).list.map(({ q }) => q);
+  assert.deepEqual(queries('United Medical College Hospital Ltd', 'Dhaka'), ['United Medical College Hospital Ltd, Dhaka', 'United Medical College Hospital, Dhaka']);
+  assert.deepEqual(queries('National Institute Of Ophthalmology (NIO)', 'Dhaka'), ['National Institute Of Ophthalmology (NIO), Dhaka', 'National Institute Of Ophthalmology, Dhaka']);
+  assert.deepEqual(queries('Mugda Medical College Hospital', 'Dhaka'), ['Mugda Medical College Hospital, Dhaka'], 'nothing to leave out: asked once');
+  assert.equal(isTheHospital({ ...hospital, category: 'building', name: 'United Medical College Hospital (Madani Ave, Badda)' }, asked('United Medical College Hospital Ltd', 'Dhaka')), true);
 });
 
 test('a district hospital is also looked for as "the hospital of its district", and is not taken for a medical college', () => {
