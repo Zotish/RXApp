@@ -25,6 +25,18 @@ const wordsOf = (name) => plainName(String(name || '').replace(/\([^)]*\)|\{[^}]
 /** The words of a name that say which hospital it is, in one script: `bangla` picks which. */
 export const telling = (name, bangla = false) => [...new Set(wordsOf(name).filter((w) => BANGLA.test(w) === bangla && !KIND_WORDS.has(w)))];
 
+/* Hospitals the map knows under another name than the registry's. Each was looked at by hand, and its place on the
+   map compared with Google Maps (25 December 2026: all three within 60 m).
+   `asked`: how the registry's name begins. `map`: what the map calls the place. `show`: the name Nearby lists it under.
+   `college`: the map only has the medical college; its hospital is in the same buildings. */
+export const ALSO_CALLED = [
+  { asked: 'Sarkari Karmachari Hospital', district: 'Dhaka', map: 'Government Employees Hospital', show: 'Sarkari Karmachari Hospital' },
+  { asked: 'Dhaka National Medical College', district: 'Dhaka', map: 'Dhaka National Medical College', show: 'Dhaka National Medical College Hospital', college: true },
+  { asked: 'Rangpur Community Hospital Medical College', district: 'Rangpur', map: 'Rangpur Community Medical Hospital', show: 'Rangpur Community Medical College Hospital' },
+];
+/** The entry of that table for a hospital, or null. */
+export const alsoCalled = (h) => ALSO_CALLED.find((known) => known.district === h.district && plainName(h.name).startsWith(plainName(known.asked))) || null;
+
 /** How many letters must be changed, added or taken away to turn one word into the other. */
 function lettersApart(a, b) {
   let row = Array.from({ length: b.length + 1 }, (_, i) => i);
@@ -42,6 +54,8 @@ const within = (some, all) => some.every((word) => all.some((other) => alike(wor
 export function searchesFor(h) {
   const list = [];
   const area = [h.district, h.upazila].flatMap((place) => wordsOf(place));
+  const known = alsoCalled(h);
+  if (known) list.push({ q: `${known.map}, ${h.district}` });
   if (/upazill?a health complex/i.test(h.name) && h.upazila) list.push({ q: `Upazila Health Complex, ${h.upazila}, ${h.district}`, generic: 'upazila' });
   else list.push({ q: `${h.name}, ${h.district}` });
   // "Jamalpur 250 bed General Hospital": named after its district and nothing else, so it is that district's main hospital.
@@ -60,8 +74,12 @@ export function isTheHospital(answer, h, generic) {
   if (NOT_A_PLACE.has(answer.category) || (answer.category === 'amenity' && !AMENITIES.has(answer.type))) return false;
   const names = [answer.name, answer.name_en].filter(Boolean);
   const tagged = (answer.category === 'amenity' && ['hospital', 'clinic'].includes(answer.type)) || (answer.category === 'building' && answer.type === 'hospital') || answer.category === 'healthcare';
-  if (!tagged && !names.some((name) => SAYS_HOSPITAL.test(name))) return false; // a college is not its hospital
+  const known = alsoCalled(h);
+  // A college is not its hospital, except for the few that are known to share their buildings.
+  if (!tagged && !names.some((name) => SAYS_HOSPITAL.test(name)) && !known?.college) return false;
   if (h.near && distanceKm([answer.lat, answer.lon], h.near) > h.reachKm) return false;
+  // Known under another name on the map: the answer must be called exactly that.
+  if (known && !generic && names.some((name) => { const got = telling(name); return got.length > 0 && within(got, telling(known.map)) && within(telling(known.map), got); })) return true;
   const area = [h.district, h.upazila].flatMap((place) => wordsOf(place));
   const said = (bangla) => names.flatMap((name) => telling(name, bangla));
   if (generic === 'upazila') {

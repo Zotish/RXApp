@@ -117,7 +117,7 @@ yet, everyone is shown and the page says so.
 
 Nearby shows places from three sides (`src/features/nearby`):
 
-1. **The country's places**, `src/data/hospitals/`: about 19,600 hospitals, clinics, union health centres, community
+1. **The country's places**, `src/data/hospitals/`: about 19,650 hospitals, clinics, union health centres, community
    clinics and diagnostic centres in all 64 districts, each with its kind, district and upazila. There is one file
    for each division (180–760 KB); Nearby fetches only the division it needs (`index.js` says which, from the squares
    in `src/features/nearby/cells.js`), and the offline cache keeps all eight, so Nearby also works without a
@@ -127,7 +127,9 @@ Nearby shows places from three sides (`src/features/nearby`):
      Humanitarian OpenStreetMap Team. That export only has what is tagged as a hospital or clinic, and many large
      hospitals are drawn as a building instead (Sher-e-Bangla Medical College Hospital in Barishal is one), so
      `scripts/find-on-map.mjs` also asks OpenStreetMap's search for each large hospital of the registry by name.
-     The rules for taking an answer are in `scripts/map-names.mjs`. Villages are mapped less well than towns.
+     The rules for taking an answer are in `scripts/map-names.mjs`, with a short table (`ALSO_CALLED`) of hospitals
+     the map knows under another name, each one looked at by hand: add a hospital there when it is on the map but
+     the search by its registry name does not find it. Villages are mapped less well than towns.
    - **The government's list**: the DGHS Facility Registry, <https://hrm.dghs.gov.bd/public/facility-registry>,
      which gives the other 17,000 places, most of the Bangla names, and a mobile number for about 14,400 places.
      Its pages state no licence. What is a hospital is read from the registry's type of facility; its "function"
@@ -143,8 +145,8 @@ Nearby shows places from three sides (`src/features/nearby`):
    positions or called these numbers.**
 
    **Large hospitals** (medical college hospitals, district hospitals, national institutes, upazila health
-   complexes: about 820 rows of the registry) are not left out for want of a position. About 125 were found on the
-   map by name and stand at the map's position (nine of them compared with Google Maps: all within 100 m). The
+   complexes: about 830 rows of the registry) are not left out for want of a position. About 130 were found on the
+   map by name and stand at the map's position (twelve of them compared with Google Maps: all within 100 m). The
    others stand at the registry's position as `unsure`, or, when there is none that can be used, are listed as
    `rough`: known by their upazila only, shown in the list as "in Saltha, Faridpur", without a pin and without a
    map on their page (about 170). About 50 with neither a position nor a small enough upazila are not listed.

@@ -2,7 +2,7 @@
    (scripts/map-names.mjs, used when the country's places are built). Each case here is an answer the search really gave. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isTheHospital, searchesFor, telling } from '../../../scripts/map-names.mjs';
+import { ALSO_CALLED, alsoCalled, isTheHospital, searchesFor, telling } from '../../../scripts/map-names.mjs';
 
 const hospital = { category: 'amenity', type: 'hospital', lat: 23.6, lon: 89.84 };
 const asked = (name, district, upazila = `${district} Sadar`, name_bn = '') => ({ name, name_bn, district, upazila, near: [23.6, 89.84], reachKm: 12 });
@@ -38,6 +38,25 @@ test('a hospital asked for by its own name is only found under that name', () =>
     ['Seba Hospital', 'Pabna', { category: 'shop', type: 'chemist', lat: 23.6, lon: 89.84, name: 'Seba Hospital' }],
   ];
   for (const [name, district, answer] of other) assert.equal(isTheHospital(answer, asked(name, district)), false, name);
+});
+
+test('a hospital the map knows under another name is looked for under that name too', () => {
+  assert.equal(ALSO_CALLED.length, 3);
+  const karmachari = asked('Sarkari Karmachari Hospital- Fulbaria', 'Dhaka', 'Ramna', 'সরকারি কর্মচারী হাসপাতাল');
+  assert.equal(alsoCalled(karmachari).show, 'Sarkari Karmachari Hospital');
+  assert.equal(searchesFor(karmachari).list[0].q, 'Government Employees Hospital, Dhaka');
+  assert.equal(isTheHospital({ ...hospital, category: 'building', name: 'সরকারী কর্মচারী হাসপাতাল', name_en: 'Government Employees Hospital' }, karmachari), true);
+  assert.equal(isTheHospital({ ...hospital, name: 'Government Employees Hospital Canteen' }, karmachari), false);
+  assert.equal(alsoCalled(asked('Sarkari Karmachari Hospital', 'Rangpur')), null, 'only in its own district');
+  // The map has the college only, and college and hospital are one place: no other college counts as its hospital.
+  const national = asked('Dhaka National Medical College Hospital', 'Dhaka', '');
+  const college = { category: 'amenity', type: 'college', lat: 23.6, lon: 89.84 };
+  assert.equal(isTheHospital({ ...college, name: 'Dhaka National Medical College' }, national), true);
+  assert.equal(isTheHospital({ ...college, name: 'Dhaka Central International Medical College' }, national), false);
+  assert.equal(isTheHospital({ ...college, name: 'Pabna Medical College' }, asked('Pabna Medical College Hospital', 'Pabna')), false);
+  const rangpur = asked('Rangpur Community Hospital Medical College Hospital', 'Rangpur');
+  assert.equal(isTheHospital({ category: 'building', type: 'yes', lat: 23.6, lon: 89.84, name: 'Rangpur Community Medical Hospital' }, rangpur), true);
+  assert.equal(isTheHospital({ ...hospital, name: 'Islami Bank Community Hospital' }, rangpur), false);
 });
 
 test('a district hospital is also looked for as "the hospital of its district", and is not taken for a medical college', () => {

@@ -34,7 +34,7 @@ import { DIVISIONS } from '../src/data/divisions.js';
 import { distanceKm, namesOf, samePlace, savedFor } from '../src/features/nearby/hospitals.js';
 import { KINDS, isCarePlace, kindOf, plainName, properName, tidyName } from '../src/features/nearby/placeRules.js';
 import { CELL, MARGIN, cellOf } from '../src/features/nearby/cells.js';
-import { isTheHospital } from './map-names.mjs';
+import { alsoCalled, isTheHospital } from './map-names.mjs';
 
 const args = process.argv.slice(2);
 const arg = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : null);
@@ -72,14 +72,16 @@ const grid = (cell) => {
 /* What a name is called by, without the words every such place has: "Ama Clinic" and "Ama Clinic and Diagnostic
    Centre Ltd." are both "ama". `core1` leaves off what follows a comma, which is usually the town. */
 const EVERY_PLACE_HAS = new Set(['ltd', 'limited', 'pvt', 'private', 'and', 'the', 'of', 'unit', 'hospital', 'hospitals', 'clinic', 'diagnostic', 'diagnostics', 'center',
-  'centre', 'complex', 'consultation', 'consultancy', 'lab', 'laboratory', 'pathology', 'services', 'service', 'nursing', 'home', 'general', 'specialized', 'specialised', 'community']);
+  'centre', 'complex', 'consultation', 'consultancy', 'lab', 'laboratory', 'pathology', 'services', 'service', 'nursing', 'home', 'general', 'specialized', 'specialised']);
 /* The same words as the registry's typists spell them: "Diagonistic", "Dignostic", "Hspital", "Hosptal". */
 const MISSPELT = /^(d[ai]{1,2}g[a-z]*st[a-z]*cs?|h[ao]?sp[a-z]*t[a-z]*ls?|cl[ie]n[ie][ck]s?|cent[aeiou]?rs?)$/;
 /* Towns that are written two ways: a hospital named after one is the same hospital under either spelling. */
 const SPELT_NOW = { jessore: 'jashore', comilla: 'cumilla', chittagong: 'chattogram', chottogram: 'chattogram', barisal: 'barishal', bogra: 'bogura', netrakona: 'netrokona', maulvibazar: 'moulvibazar', jhalokati: 'jhalokathi' };
 /* Initials are one word however they are typed: "M.A.G Osmani", "M A G Osmani" and "MAG Osmani". */
 const initialsJoined = (plain) => plain.replace(/\b([a-z]) (?=[a-z]\b)/g, '$1');
-const coreOf = (name) => [...new Set(initialsJoined(plainName(String(name).replace(/[’']s\b/gi, 's'))).split(' ').filter((w) => w && !EVERY_PLACE_HAS.has(w) && !MISSPELT.test(w)).map((w) => SPELT_NOW[w] || w))].sort().join(' ');
+/* "Community" says nothing in "… Community Clinic", which every village clinic is called, but it does in "Rangpur
+   Community Medical College Hospital", which is not Rangpur Medical College Hospital. */
+const coreOf = (name) => [...new Set(initialsJoined(plainName(String(name).replace(/[’']s\b/gi, 's'))).replace(/\bcommunity (clinic|health ?care)s?\b/g, ' ').split(' ').filter((w) => w && !EVERY_PLACE_HAS.has(w) && !MISSPELT.test(w)).map((w) => SPELT_NOW[w] || w))].sort().join(' ');
 /** How many letters must be changed, added or taken away to turn one word into the other. */
 function lettersApart(a, b) {
   let row = Array.from({ length: b.length + 1 }, (_, i) => i);
@@ -284,6 +286,8 @@ const onTheMap = (h) => {
   const hit = found[lookupKey(h)]?.hit;
   return hit && isTheHospital(hit, asWanted(h), hit.generic) ? hit : null;
 };
+/** A hospital the map knows under another name is listed under the name people know it by (scripts/map-names.mjs). */
+const underItsOwnName = (h) => { const known = alsoCalled(h); return known ? named(Object.assign(h, { name: known.show })) : h; };
 const onMapByName = { 'found on the map by name': 0, 'at the registry\'s position, unconfirmed': 0, 'at its medical college\'s position, unconfirmed': 0, 'known by its upazila only': 0, 'nowhere: not listed': 0 };
 const SMALL_UPAZILA_KM = 8; // where an upazila's places usually lie this close to its middle, the middle says roughly where a hospital is
 const colleges = registry.filter((r) => r.Type === 'Medical College' && r.Lat && r.Lon && inside(Number(r.Lat), Number(r.Lon)) && Math.min(decimals(r.Lat), decimals(r.Lon)) >= 3)
@@ -293,7 +297,7 @@ for (const h of [...candidates.filter((c) => c.large), ...unplaced]) {
   const hit = onTheMap(h);
   const hadPosition = !h.lost;
   if (hit) {
-    Object.assign(h, { id: hit.osm, lat: Number(hit.lat.toFixed(5)), lon: Number(hit.lon.toFixed(5)), lost: '' });
+    underItsOwnName(Object.assign(h, { id: hit.osm, lat: Number(hit.lat.toFixed(5)), lon: Number(hit.lon.toFixed(5)), lost: '' }));
     onMapByName['found on the map by name'] += 1;
   } else if (hadPosition) {
     onMapByName['at the registry\'s position, unconfirmed'] += 1;
@@ -313,17 +317,19 @@ for (const h of [...candidates.filter((c) => c.large), ...unplaced]) {
 /* Some medical colleges are in the registry as a college only, without a row for their hospital ("Dhaka National
    Medical College"). Such a hospital is listed when the map knows it by name; otherwise it stays out, because all
    the registry says of the college is that it teaches. */
-const largeNames = new Set([...candidates, ...unplaced].filter((h) => h.large).map((h) => `${h.district}|${h.core}`));
+// "Rangpur Community Hospital Medical College" is not "Rangpur Medical College": here every word but "hospital" counts.
+const collegeOf = (h) => `${h.district}|${h.plain.split(' ').filter((w) => !/^hospitals?$/.test(w)).map((w) => SPELT_NOW[w] || w).join(' ')}`;
+const largeNames = new Set([...candidates, ...unplaced].filter((h) => h.large).map(collegeOf));
 const collegeHospitals = registry.filter((r) => r.Type === 'Medical College' && divisionOf(r.Division) >= 0)
   .map((r) => named({
     id: `g${r.Id}`, name: `${tidyName(properName(r.Name)).name.replace(/\s*(&|and)?\s*hospital$/i, '')} Hospital`, name_bn: null, lat: 0, lon: 0, kind: 'hospital', division: divisionOf(r.Division),
-    district: district(spaced(r.District)), upazila: spaced(r.Upazila), extra: '', phone: '', shape: false, large: true,
+    district: district(spaced(r.District)), upazila: spaced(r.Upazila), extra: '', phone: '', shape: false, large: true, ofCollege: true,
   }))
-  .filter((h) => h.core && !largeNames.has(`${h.district}|${h.core}`) && isCarePlace(h.name));
+  .filter((h) => h.core && !largeNames.has(collegeOf(h)) && isCarePlace(h.name));
 for (const h of collegeHospitals) {
   const hit = onTheMap(h);
   if (!hit) continue;
-  candidates.push(Object.assign(h, { id: hit.osm, lat: Number(hit.lat.toFixed(5)), lon: Number(hit.lon.toFixed(5)) }));
+  candidates.push(underItsOwnName(Object.assign(h, { id: hit.osm, lat: Number(hit.lat.toFixed(5)), lon: Number(hit.lon.toFixed(5)) })));
   onMapByName['found on the map by name'] += 1;
 }
 const fromRegistry = candidates;
@@ -471,7 +477,7 @@ if (arg('--wanted')) {
     if (wanted.has(lookupKey(h))) continue;
     if (!fromRegistryId(h) && confirmed.has(h.id)) continue;
     // Listed under the same name at the map's position already (folded into it, or the map has it and the registry row had no position).
-    if (keptById.get(h.id) !== h && kept.some((k) => !fromRegistryId(k) && k.district === h.district && (k.core === h.core || k.plain === h.plain))) continue;
+    if (keptById.get(h.id) !== h && kept.some((k) => !fromRegistryId(k) && k.district === h.district && (h.ofCollege ? collegeOf(k) === collegeOf(h) : k.core === h.core || k.plain === h.plain))) continue;
     wanted.set(lookupKey(h), asWanted(h));
   }
   fs.writeFileSync(arg('--wanted'), JSON.stringify([...wanted.values()], null, 1));
