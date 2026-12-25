@@ -6,7 +6,7 @@
 import { useMemo, useSyncExternalStore } from 'react';
 import { DIVISIONS, nearestDivision } from '../../data/divisions.js';
 import {
-  countryPlace, divisionAt, divisionNear, loadAll, loadAround, loadDivision, loadedCount, loadedPlaces, placesMatching, placesWithin,
+  countryPlace, divisionAt, divisionNear, isCountryId, loadAll, loadAround, loadDivision, loadedCount, loadedPlaces, placesMatching, placesWithin,
 } from './country.js';
 import {
   DEFAULT_AREA, MAX_KM, distanceKm, fetchDivision, fetchMyDivision, fetchNearby, mergePlaces, radiusOf,
@@ -188,7 +188,7 @@ export function chooseKind(kind) { set({ kind }); }
  * to be, when that is known; otherwise every division is looked through. Resolves when there is nothing more to wait for.
  */
 export async function findPlace(id, near) {
-  if (!/^(osm|gov)-/.test(id) || countryPlace(id)) return;
+  if (!isCountryId(id) || countryPlace(id)) return;
   try {
     if (near) await loadAround(near);
     if (!countryPlace(id)) await loadAll();

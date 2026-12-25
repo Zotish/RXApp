@@ -14,15 +14,16 @@ const FOUND_BY_POSITION = new Set(['community-clinic', 'health-centre']);
 
 /**
  * Rows of one division's file → places like the ones the live map search gives.
- * `area` is "Upazila, District", with the union before it where the registry names one.
+ * `area` is "Upazila, District", with the union before it where the registry names one: for a village clinic that
+ * nobody can place, the union is the nearest thing to an address.
  * The first letter of a row's id says where its position comes from, and so how far it can be trusted:
  * - "n", "w", "r": drawn on the map by somebody who looked at the place. The place's id starts with "osm-".
  * - "g": the government's registry, as the facility typed it in; nobody has checked it against a map, so the place
  *   is `unsure`. The id starts with "gov-", as for the next three.
  * - "c": the registry's position, and Overture's pin for the same facility lies beside it: two sources, so it counts.
  * - "q": a registry facility at Overture's pin, because its own position was missing or elsewhere: `unsure`.
- * - "a": a large hospital of which only the upazila is known: `rough` as well; its position is the middle of that
- *   upazila, good for listing it among the places there and for nothing else.
+ * - "a": a facility of which only the upazila or the union is known: `rough` as well; its position is a point
+ *   somewhere in that area, good for listing it among the places there and for nothing else.
  * - "o": a place only Overture has, at Overture's pin: `unsure`, and nobody has checked that it is still there. The
  *   id starts with "ovt-".
  * `source` is 'overture' where the position is Overture's pin ("q" and "o").
@@ -35,6 +36,8 @@ export const decode = (divisionId, { PLACES, DISTRICTS, UPAZILAS }) => PLACES.ma
   const pinned = from === 'q' || from === 'o';
   const [type, upazila, district] = [KINDS[row[5]], UPAZILAS[row[7]], DISTRICTS[row[6]]];
   const number = String(row[8] || '');
+  // A union that is called like its upazila ("Kishoreganj, Kishoreganj") is said once.
+  const union = registered && row[9] && String(row[9]).toLowerCase() !== String(upazila || '').toLowerCase() ? row[9] : null;
   const place = {
     id: registered ? `gov-${row[0].slice(1)}` : from === 'o' ? `ovt-${row[0].slice(1)}` : `osm-${row[0]}`,
     name: row[1],
@@ -43,7 +46,7 @@ export const decode = (divisionId, { PLACES, DISTRICTS, UPAZILAS }) => PLACES.ma
     lon: row[4],
     type,
     division: divisionId,
-    area: [registered && !rough && row[9], upazila, district].filter(Boolean).join(', '),
+    area: [union, upazila, district].filter(Boolean).join(', '),
     address: (!registered && row[9]) || '',
     phone: number.replace(/^~/, '') || null,
   };
@@ -54,10 +57,13 @@ export const decode = (divisionId, { PLACES, DISTRICTS, UPAZILAS }) => PLACES.ma
     if (rough) place.rough = true;
     // A pin or a typed-in position may be off: such a place is searched for by name. A village clinic is not on
     // any map by name, so it is asked for by the registry's position.
-    if (rough || pinned || !FOUND_BY_POSITION.has(type)) place.search = [row[1], upazila, district].filter(Boolean).join(', ');
+    if (rough || pinned || !FOUND_BY_POSITION.has(type)) place.search = [row[1], rough && union, upazila, district].filter(Boolean).join(', ');
   }
   return place;
 });
+
+/** Is this the id of a place from these files? Then a page opened by its address can look it up in them. */
+export const isCountryId = (id) => /^(osm|gov|ovt)-/.test(String(id));
 
 const wanted = new Map(); // division → the request for its file, so each file is asked for once
 const lists = new Map(); // division → its places, once they are here

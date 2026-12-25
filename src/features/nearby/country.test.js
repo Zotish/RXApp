@@ -5,7 +5,7 @@ import { DIVISIONS } from '../../data/divisions.js';
 import { AREAS, LOADERS, SNAPSHOT } from '../../data/hospitals/index.js';
 import { cellOf } from './cells.js';
 import {
-  countryPlace, decode, divisionAt, divisionNear, divisionsAt, loadAll, loadAround, loadDivision, loadedCount, loadedPlaces,
+  countryPlace, decode, divisionAt, divisionNear, divisionsAt, isCountryId, loadAll, loadAround, loadDivision, loadedCount, loadedPlaces,
   placesInDivision, placesMatching, placesWithin,
 } from './country.js';
 import { directionsUrl, distanceKm, savedFor } from './hospitals.js';
@@ -39,7 +39,7 @@ let all = [];
 
 test('the data files are well formed', async () => {
   all = await loadAll();
-  assert.ok(all.length > 12000 && all.length < 30000, `${all.length} places`);
+  assert.ok(all.length > 30000 && all.length < 45000, `${all.length} places`);
   assert.equal(loadedCount(), DIVISIONS.length);
   assert.equal(loadedPlaces().length, all.length);
   assert.match(SNAPSHOT.map, /^\d{4}-\d{2}-\d{2}$/);
@@ -52,6 +52,7 @@ test('the data files are well formed', async () => {
   assert.equal(districts.size, 64);
   for (const h of all) {
     assert.match(h.id, /^(osm-[nwr]\d+|gov-\d+|ovt-[0-9a-f]{12})$/);
+    assert.ok(isCountryId(h.id), `${h.id} is looked up in these files when its page is opened by its address`);
     assert.ok(h.lat > 20.5 && h.lat < 26.7 && h.lon > 87.9 && h.lon < 92.8, `${h.name} is in Bangladesh`);
     assert.ok(KINDS.includes(h.type), `${h.name}: ${h.type}`);
     assert.ok(h.area.length > 3, `${h.name} says where it is: ${h.area}`);
@@ -72,21 +73,36 @@ test('a place from the registry is marked: its position is not confirmed', () =>
   assert.ok(confirmed.length > 300 && confirmed.length < registered.length / 10 && confirmed.every((h) => !h.source && !h.search && !h.rough), String(confirmed.length));
   assert.ok(pinned.every((h) => h.unsure && h.source === 'overture' && h.search === `${h.name}, ${h.area}` && !h.rough));
   assert.ok(all.filter((h) => h.source === 'overture').every((h) => h.unsure && h.search));
-  // A hospital, clinic or diagnostic centre that the registry has but nobody can place is known by its upazila only:
-  // listed there, searched for by name, never given a pin's worth of trust. A village clinic is not listed that way.
+  // A facility that the registry has but nobody can place is known by its area only: listed there, searched for by
+  // name, never given a pin's worth of trust. A village clinic or union centre names its union where it has one.
   const rough = registered.filter((h) => h.rough);
-  assert.ok(rough.length > 5000 && rough.length < registered.length / 2, `${rough.length} known by their area only`);
-  assert.ok(rough.every((h) => h.type !== 'community-clinic' && h.search === `${h.name}, ${h.area}`));
+  assert.ok(rough.length > 12000 && rough.length < registered.length / 2, `${rough.length} known by their area only`);
+  assert.ok(rough.every((h) => h.search === `${h.name}, ${h.area}`));
   assert.ok(rough.filter((h) => !h.area.includes(', ')).length < 20, 'all but a few large hospitals name their upazila');
-  assert.ok(rough.filter((h) => h.type === 'health-centre').length < 30, 'only a few large ones are health centres');
+  const byUnion = rough.filter((h) => h.type === 'community-clinic' || h.type === 'health-centre');
+  assert.ok(byUnion.length > 8000 && byUnion.filter((h) => h.area.split(', ').length === 3).length > byUnion.length * 0.7, 'most village clinics name their union');
+  assert.ok(all.every((h) => { const [first, second] = h.area.split(', '); return !second || first.toLowerCase() !== second.toLowerCase(); }), 'a union called like its upazila is said once');
   // A hospital is searched for by name, because the typed-in position may be off; a village clinic is asked for by its position.
   const hospital = registered.find((h) => h.type === 'hospital' && h.area.split(', ').length === 2);
   assert.equal(hospital.search, `${hospital.name}, ${hospital.area}`);
   assert.equal(directionsUrl(hospital), `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(hospital.search)}`);
-  const village = registered.find((h) => h.type === 'community-clinic');
+  const village = registered.find((h) => h.type === 'community-clinic' && !h.rough);
   assert.equal(village.search, undefined);
   assert.ok(directionsUrl(village).endsWith(`destination=${village.lat},${village.lon}`));
   for (const kind of KINDS) assert.ok(all.filter((h) => h.type === kind).length > 500, kind);
+});
+
+test('an id says whether a place is one of these files', () => {
+  // A page opened by its address (a saved link, a reload) only looks in the files for such an id.
+  for (const id of ['osm-n12', 'osm-w7', 'gov-29620', 'ovt-2b82b4edef10']) assert.equal(isCountryId(id), true, id);
+  for (const id of ['bd-dmch', 'own-1', '', undefined]) assert.equal(isCountryId(id), false, String(id));
+});
+
+test('a union that is called like its upazila is said once', () => {
+  const file = { DISTRICTS: ['Nilphamari'], UPAZILAS: ['Kishoreganj'], PLACES: [['a11802', 'Rajib Community Clinic', 0, 25.9, 88.85, 3, 0, 0, 0, 'Kishoreganj'], ['g5', 'Uttar Para Community Clinic', 0, 25.9, 88.85, 3, 0, 0, 0, 'kishoreganj']] };
+  const [byArea, placed] = decode('rangpur', file);
+  assert.deepEqual([byArea.area, byArea.search], ['Kishoreganj, Nilphamari', 'Rajib Community Clinic, Kishoreganj, Nilphamari']);
+  assert.equal(placed.area, 'Kishoreganj, Nilphamari');
 });
 
 test('rows of a file become places', () => {
@@ -96,7 +112,8 @@ test('rows of a file become places', () => {
     { id: 'osm-n12', name: 'Sadar Hospital', name_bn: 'সদর হাসপাতাল', lat: 24.2, lon: 89.4, type: 'hospital', division: 'rajshahi', area: 'Bhangura, Pabna', address: 'Station Rd', phone: null },
     { id: 'gov-7', name: 'Char Community Clinic', name_bn: null, lat: 24.21, lon: 89.41, type: 'community-clinic', division: 'rajshahi', area: 'Ashtamanisha, Bhangura, Pabna', address: '', phone: '01712345678', phoneFrom: 'registry', unsure: true },
     { id: 'gov-8', name: 'Seba Clinic', name_bn: null, lat: 24.2, lon: 89.4, type: 'clinic', division: 'rajshahi', area: 'Bhangura, Pabna', address: '', phone: null, unsure: true, search: 'Seba Clinic, Bhangura, Pabna' },
-    { id: 'gov-9', name: 'Bhangura 20 bed Hospital', name_bn: null, lat: 24.2, lon: 89.4, type: 'hospital', division: 'rajshahi', area: 'Bhangura, Pabna', address: '', phone: null, unsure: true, rough: true, search: 'Bhangura 20 bed Hospital, Bhangura, Pabna' },
+    // Known by its area only: the union is the nearest thing to an address, and goes into the search too.
+    { id: 'gov-9', name: 'Bhangura 20 bed Hospital', name_bn: null, lat: 24.2, lon: 89.4, type: 'hospital', division: 'rajshahi', area: 'Ashtamanisha, Bhangura, Pabna', address: '', phone: null, unsure: true, rough: true, search: 'Bhangura 20 bed Hospital, Ashtamanisha, Bhangura, Pabna' },
     // Only Overture knows it: its pin is not confirmed, so it is searched for by name. The number is Overture's too.
     { id: 'ovt-3d90e5c157f6', name: 'Nur Clinic', name_bn: null, lat: 24.2, lon: 89.4, type: 'clinic', division: 'rajshahi', area: 'Bhangura, Pabna', address: '', phone: '01812345678', phoneFrom: 'overture', source: 'overture', unsure: true, search: 'Nur Clinic, Bhangura, Pabna' },
     // The registry's position with Overture's pin beside it: confirmed. The number is the registry's.

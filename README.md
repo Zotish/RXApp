@@ -117,9 +117,10 @@ yet, everyone is shown and the page says so.
 
 Nearby shows places from three sides (`src/features/nearby`):
 
-1. **The country's places**, `src/data/hospitals/`: about 28,500 hospitals, clinics, union health centres, community
-   clinics and diagnostic centres in all 64 districts, each with its kind, district and upazila; about 5,800 of them
-   are known by their upazila only. There is one file for each division (250 KB to 1.2 MB); Nearby fetches only the division it needs (`index.js` says which, from the squares
+1. **The country's places**, `src/data/hospitals/`: about 37,300 hospitals, clinics, union health centres, community
+   clinics and diagnostic centres in all 64 districts, each with its kind, district and upazila. About 22,700 have
+   a position and a pin on the map; about 14,600 are known by their upazila or union only. There is one file for
+   each division (360 KB to 1.5 MB); Nearby fetches only the division it needs (`index.js` says which, from the squares
    in `src/features/nearby/cells.js`), and the offline cache keeps all eight, so Nearby also works without a
    connection. The files are made from three sources:
    - **The map**: OpenStreetMap (© OpenStreetMap contributors, Open Database License). About 2,700 places, drawn by
@@ -133,7 +134,7 @@ Nearby shows places from three sides (`src/features/nearby`):
      Bashundhara Ad-din Medical College Hospital in Keraniganj stands where the map has "Ad-din Momin Medical
      College". Villages are mapped less well than towns.
    - **The government's list**: the DGHS Facility Registry, <https://hrm.dghs.gov.bd/public/facility-registry>,
-     which gives about 22,600 places, most of the Bangla names, and a mobile number for about 18,500 places.
+     which gives about 31,400 places, most of the Bangla names, and a mobile number for about 22,800 places.
      Its pages state no licence. What is a hospital is read from the registry's type of facility; its "function"
      column is empty for thousands of hospitals.
    - **Overture's places**: Overture Maps Foundation, <https://overturemaps.org>, publishes one list of places for
@@ -154,13 +155,19 @@ Nearby shows places from three sides (`src/features/nearby`):
    **Nobody has checked these positions or called these numbers.**
 
    **A facility without a usable position is still there.** Leaving such rows out made Nearby miss places people
-   know. A hospital, clinic or diagnostic centre of the registry that neither the map nor Overture can place is
-   listed as `rough`: known by its upazila only, shown as "in Bhairab, Kishoreganj", without a pin and without a
-   map on its page, after the places whose distance is known, and searched for by name (about 5,600 places). Where
-   its typed-in position was only rounded, or was the town's centre typed in for everyone, that point decides
-   whether it is within reach of the person; otherwise the middle of its upazila does. Not listed this way: village
-   clinics and union centres (nobody could find one by its name alone), and rows of the NGO types whose name is an
-   organisation's and not a place's ("Swanirvar Bangladesh-Bhairab").
+   know. A facility of the registry that neither the map nor Overture can place is listed as `rough`: known by its
+   area only, shown as "in Bhairab, Kishoreganj", without a pin and without a map on its page, after the places
+   whose distance is known, and searched for by name.
+   - A hospital, clinic or diagnostic centre (about 5,600) is listed by its upazila. Where its typed-in position
+     was only rounded, or was the town's centre typed in for everyone, that point decides whether it is within
+     reach of the person; otherwise the middle of its upazila does.
+   - A village's community clinic or a union's health centre (about 8,800: a third of the union centres and a
+     tenth of the community clinics have no position at all in the registry, and 3,000 more have one that is
+     plainly wrong) is listed by its union, "in Bahagili, Kishoreganj, Nilphamari", at the middle of the union's
+     other facilities. No map service finds such a clinic by its name, so the row only says that it is there,
+     in which union, and often gives a number to call.
+   - Not listed this way: rows of the NGO types whose name is an organisation's and not a place's ("Swanirvar
+     Bangladesh-Bhairab"), and rows whose upazila nothing can place.
 
    **How far Overture can be trusted.** Its pins were set by whoever made the page. Measured against the map (363
    places that both have under one name): 76 in 100 within 200 m, 80 within 500 m, 14 more than a kilometre off,
@@ -200,13 +207,15 @@ Nearby shows places from three sides (`src/features/nearby`):
    complexes: about 830 rows of the registry) are not left out for want of a position. About 145 were found on the
    map by name and stand at the map's position (25 of them compared with Google Maps: all within 140 m). The
    others stand at the registry's position as `unsure`, at Overture's pin, or, when there is none that can be
-   used, are listed as `rough` like any other facility without a position (about 170). A point that three or more
-   different facilities share is
-   not such a position: it is where one of them stands at most. About 40 with neither a position nor a small
-   enough upazila are not listed. Every health complex, district hospital and medical college is in the registry,
-   so Overture only gives these a pin: one of its own that matches none of them is not listed. The map can be
-   wrong too: its "Shaheed Tajuddin Ahmad Medical College Hospital" in Gazipur stands 2 km from where Google Maps
-   has that hospital, and the registry's position 300 m from it, so both are listed.
+   used, are listed as `rough` like any other facility without a position (about 270), also where the upazila is
+   large or new, or only the district is named. A point that three or more different facilities share is not
+   such a position: it is where one of them stands at most. Nine units of the armed forces, which are no
+   hospitals a person can walk into, are not listed. All 552 public hospitals of the health directorate's table
+   of beds (as copied to Kaggle in June 2024) are in the list. Every health complex, district hospital and
+   medical college is in the registry, so Overture only gives these a pin: one of its own that matches none of
+   them is not listed. The map can be wrong too: its "Shaheed Tajuddin Ahmad Medical College Hospital" in Gazipur
+   stands 2 km from where Google Maps has that hospital, and the registry's position 300 m from it, so both are
+   listed.
 
    **Directions.** For a place at the map's position, for one whose registry position Overture confirms, and for
    a village clinic or union centre of the registry, Directions leads to the position. For any other place it
@@ -231,7 +240,7 @@ position places the list; after that the list is placed again only when the pers
 comes within ten seconds, or it is refused, central Dhaka stands in and the page says so.
 
 The list shows the nearest 300 places and more on request; the person can also choose one kind of place. The places
-known by their upazila only come last, under a line that says so. A whole division has up to 7,400 places.
+known by their area only come last, under a line that says so. A whole division has up to 9,300 places.
 
 To renew the places, download the GeoJSON zip from <https://data.humdata.org/dataset/hotosm_bgd_health_facilities>
 and unpack it; export the registry to Excel as `scripts/read-registry.py` describes; then run

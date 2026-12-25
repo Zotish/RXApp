@@ -359,6 +359,8 @@ const SMALL_UPAZILA_KM = 8; // where an upazila's places usually lie this close 
 const colleges = registry.filter((r) => r.Type === 'Medical College' && r.Lat && r.Lon && inside(Number(r.Lat), Number(r.Lon)) && Math.min(decimals(r.Lat), decimals(r.Lon)) >= 3)
   .map((r) => ({ core: coreOf(r.Name), district: district(spaced(r.District)), lat: Number(Number(r.Lat).toFixed(5)), lon: Number(Number(r.Lon).toFixed(5)) }));
 const nowhere = [];
+/* A field ambulance or a base's sick bay is in the registry as a hospital, and is not one a person can walk into. */
+const NOT_FOR_EVERYONE = /\b(mds|fd amb|bns|baf|med sqn|adhoc cmh|cantonment board)\b/i;
 for (const h of [...candidates.filter((c) => c.large), ...unplaced]) {
   const hit = onTheMap(h);
   const hadPosition = !h.lost;
@@ -376,12 +378,19 @@ for (const h of [...candidates.filter((c) => c.large), ...unplaced]) {
     const college = colleges.find((c) => c.district === h.district && c.core && c.core === h.core);
     const lie = upazilaLies.get(upazilaOf(h));
     if (college) { Object.assign(h, { lat: college.lat, lon: college.lon, lost: '' }); onMapByName['at its medical college\'s position, unconfirmed'] += 1; }
-    else if (lie && lie.usual <= SMALL_UPAZILA_KM) {
+    else if (lie && (lie.usual <= SMALL_UPAZILA_KM || (h.upazila && !copied))) {
       // Nobody says where it stands, only which upazila it is in: it is listed there, without a pin on the map.
+      // In a large upazila its middle says little ("St. Martin 10 bed Hospital" is on an island off Teknaf), but the
+      // row names the upazila, and a hospital that is left out is missed.
       Object.assign(h, { id: `a${h.id.slice(1)}`, lat: Number(lie.lat.toFixed(3)), lon: Number(lie.lon.toFixed(3)), lost: '', rough: true });
       onMapByName['known by its upazila only'] += 1;
     } else if (copied) onMapByName['on a point typed in for other facilities too, for want of anything better'] += 1;
-    else { onMapByName['nowhere: not listed'] += 1; nowhere.push(h); }
+    else if (!lie && districtLies.has(h.district) && !NOT_FOR_EVERYONE.test(h.name)) {
+      // Nothing says where its upazila lies (a new upazila, or none is named): it is listed in its district's town.
+      const town = districtLies.get(h.district);
+      Object.assign(h, { id: `a${h.id.slice(1)}`, lat: Number(town.lat.toFixed(3)), lon: Number(town.lon.toFixed(3)), lost: '', rough: true });
+      onMapByName['known by its upazila only'] += 1;
+    } else { onMapByName['nowhere: not listed'] += 1; nowhere.push(h); }
   }
   if (!hadPosition && !h.lost) candidates.push(h);
 }
@@ -703,13 +712,19 @@ for (const row of [...adrift, ...nowhere]) {
    Google Maps shows were such rows). It is listed like a large hospital without a position: by its upazila only,
    without a pin, and searched for by name. Where its typed-in position was only rounded, or was the town's centre
    typed in for everyone, that point still says roughly where in the upazila it is, and decides whether it is within
-   reach of the person; otherwise the middle of the upazila does. A village clinic or union centre is not listed
-   this way: nobody could find it by its name alone. */
+   reach of the person; otherwise the middle of the upazila does. */
 const ROUGHLY_THERE = new Set(['a position rounded to a kilometre or more', 'a position shared by three or more different facilities']);
-const byAreaOnly = { 'listed by its upazila only': 0, 'the same facility as one that is listed': 0, 'not listed: a village clinic or union centre': 0,
-  'not listed: its name does not say what it is (an organisation\'s programme in that upazila)': 0, 'not listed: nothing says where its upazila lies': 0 };
+/* A village clinic or a union's health centre without a usable position (a third of the union centres and a tenth of
+   the community clinics have none at all in the registry) is listed by its union: a union is a few kilometres
+   across, and where it lies is known from its other facilities. Nobody finds such a clinic on a map by its name,
+   but its row says that it is there, in which union, and often gives a number to call. */
+const VILLAGE = new Set(['community-clinic', 'health-centre']);
+const unionOf = (h) => (h.extra ? `${h.district}/${h.upazila}/${h.extra}` : null);
+const unionLies = new Map([...groupsBy((h) => (h.rough ? null : unionOf(h)))].filter(([, group]) => group.length >= 2).map(([key, group]) => [key, lieOf(group)]));
+const byAreaOnly = { 'a hospital, clinic or diagnostic centre listed by its upazila': 0, 'a village clinic or union centre listed by its union': 0, 'a village clinic or union centre listed by its upazila (no union named)': 0,
+  'the same facility as one that is listed': 0, 'not listed: its name does not say what it is (an organisation\'s programme in that upazila)': 0, 'not listed: nothing says where its upazila lies': 0 };
 for (const row of adrift.filter((r) => !r.adopted).sort((x, y) => worth(y) - worth(x) || x.id.localeCompare(y.id))) {
-  if (!['hospital', 'clinic', 'diagnostic'].includes(row.kind)) { byAreaOnly['not listed: a village clinic or union centre'] += 1; continue; }
+  const village = VILLAGE.has(row.kind);
   // "Swanirvar Bangladesh-Bhairab" is an organisation's work in an upazila, not a door to knock on: without a place
   // on the map, a row of the types that hold such work has to say by its name that it is a hospital or a clinic.
   if (row.programme && !row.large && !OVERTURE_SAYS.test(`${row.name} ${row.name_bn || ''}`.normalize('NFC'))) { byAreaOnly['not listed: its name does not say what it is (an organisation\'s programme in that upazila)'] += 1; continue; }
@@ -717,16 +732,21 @@ for (const row of adrift.filter((r) => !r.adopted).sort((x, y) => worth(y) - wor
   // row says which upazila it is.
   const lie = upazilaLies.get(upazilaOf(row));
   if (!lie || !row.upazila) { byAreaOnly['not listed: nothing says where its upazila lies'] += 1; continue; }
-  const near = ROUGHLY_THERE.has(row.lost) && km(row, lie) <= Math.max(8, 2.5 * lie.usual) ? row : lie;
+  const itsUnion = village ? unionLies.get(unionOf(row)) : null;
+  const near = itsUnion || (ROUGHLY_THERE.has(row.lost) && km(row, lie) <= Math.max(8, 2.5 * lie.usual) ? row : lie);
   Object.assign(row, { id: `a${row.id.slice(1)}`, lat: Number(near.lat.toFixed(3)), lon: Number(near.lon.toFixed(3)), rough: true, lost: '' });
   const own = ownHospital(row);
   if (own) { merged['one of Veda\'s own Dhaka hospitals'] += 1; savedTwins.get(own.id).push(row); continue; }
-  const twin = twinOf(row);
+  // Two village clinics of one name stand in two unions of one upazila ("Uttar Para Community Clinic"): only the
+  // same name in the same union is the same clinic. The map names no union, so there the upazila has to do.
+  const twin = village
+    ? (byName.get(`${row.district}|${row.plain}`) || []).find((k) => k.upazila === row.upazila && (!fromRegistryId(k) || (k.extra || '') === (row.extra || '')))
+    : twinOf(row);
   if (twin) { takeFrom(twin, row); byAreaOnly['the same facility as one that is listed'] += 1; continue; }
   kept.push(row);
   keptById.set(row.id, row);
   indexed(row);
-  byAreaOnly['listed by its upazila only'] += 1;
+  byAreaOnly[!village ? 'a hospital, clinic or diagnostic centre listed by its upazila' : row.extra ? 'a village clinic or union centre listed by its union' : 'a village clinic or union centre listed by its upazila (no union named)'] += 1;
 }
 
 /* ---------- 4. one file for each division ---------- */
