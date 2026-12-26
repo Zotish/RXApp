@@ -6,7 +6,7 @@ import { v4 as uuidv4 } from 'uuid';
 import db, { parseJson } from '../db.js';
 import { authenticate, isDoctor, optionalAuthenticate } from '../middleware/auth.js';
 import { noStore, rateLimit } from '../middleware/security.js';
-import { addDevice, alertAdmins, alertDoctor, alertKey } from '../utils/alerts.js';
+import { addDevice, alertAdmins, alertDoctor, alertKey, alertPatient } from '../utils/alerts.js';
 import * as v from '../utils/validate.js';
 // Shared with the web app: antibiotics are listed without doses (prescription only), and when a doctor can be booked.
 import { redactAntibioticDoses } from '../../src/features/conditions/prescriptionOnly.js';
@@ -180,7 +180,7 @@ router.post('/doctor-request', authenticate, requestLimiter, async (req, res) =>
   const hours = parseHours(b.available_hours);
   if (!hours) throw v.badRequest('Choose a start and an end time, with the end after the start');
   const answers = [
-    v.requiredString(b.name, 'Name', { max: 120 }),
+    v.personName(b.name, { max: 120 }),
     v.oneOf(b.doctor_type, DOCTOR_TYPE_IDS, 'Kind of doctor'),
     number,
     v.requiredString(b.qualification, 'Qualification', { max: 200 }),
@@ -247,9 +247,10 @@ router.post('/consultations', authenticate, bookingLimiter, async (req, res) => 
 
   await db.prepare('INSERT INTO analytics (event_type, event_data, user_id) VALUES (?, ?, ?)')
     .run('consultation_booked', JSON.stringify({ doctor_id: doctorId }), req.user.id);
-  await alertAdmins();
+  // The doctor can answer it themself (PUT /consultations/:id/answer below); the admin can as well.
+  await Promise.all([alertAdmins(), alertDoctor(doctorId)]);
 
-  // The video link is only shared once the clinic confirms (see /consultations/my).
+  // The video link is only shared once the doctor or the clinic confirms (see /consultations/my).
   res.status(201).json({ message: 'Consultation requested', id });
 });
 
@@ -280,8 +281,36 @@ router.put('/consultations/:id/cancel', authenticate, async (req, res) => {
     throw v.badRequest('Only upcoming consultations can be cancelled');
   }
   await db.prepare(`UPDATE consultations SET status = 'cancelled', updated_at = datetime('now') WHERE id = ?`).run(req.params.id);
-  if (row.status === 'confirmed') await alertDoctor(row.doctor_id);
+  await alertDoctor(row.doctor_id);
   res.json({ message: 'Consultation cancelled' });
+});
+
+// PUT /api/public/consultations/:id/answer — the doctor a visit was booked with accepts it, calls it off, or says it is over
+const ANSWERS = {
+  confirm: { from: ['pending'], to: 'confirmed' },
+  cancel: { from: ['pending', 'confirmed'], to: 'cancelled' },
+  complete: { from: ['confirmed', 'in_progress'], to: 'completed' },
+};
+const LATE_MS = 2 * 60 * 60 * 1000; // a visit this long past its start is no longer accepted (the app stops offering it then too)
+router.put('/consultations/:id/answer', authenticate, async (req, res) => {
+  const step = Object.hasOwn(ANSWERS, req.body?.answer ?? '') ? ANSWERS[req.body.answer] : null;
+  if (!step) throw v.badRequest('Answer must be one of: confirm, cancel, complete');
+  // Only the doctor it was booked with, and only while they are a doctor: a patient or another doctor finds nothing here.
+  const row = isDoctor(req.user) ? await db.prepare(`
+    SELECT c.status, c.user_id, c.scheduled_at FROM consultations c
+    JOIN doctors d ON d.id = c.doctor_id
+    WHERE c.id = ? AND d.user_id = ?
+  `).get(req.params.id, req.user.id) : null;
+  if (!row) throw v.notFound('Consultation not found');
+  if (!step.from.includes(row.status)) throw v.badRequest('This booking can no longer be changed that way');
+  if (step.to === 'confirmed' && Date.parse(row.scheduled_at) < Date.now() - LATE_MS) throw v.badRequest('The time of this visit has passed');
+  // The status is checked again in the same statement, so the doctor and the admin answering at once cannot both go through.
+  const { changes } = await db.prepare(`
+    UPDATE consultations SET status = ?, updated_at = datetime('now') WHERE id = ? AND status = ?
+  `).run(step.to, req.params.id, row.status);
+  if (!changes) throw v.conflict('This booking has just been changed. Please look again.');
+  if (step.to !== 'completed') await alertPatient(row.user_id);
+  res.json({ message: 'Consultation updated', status: step.to });
 });
 
 // GET /api/public/alerts — what a browser needs to receive booking alerts

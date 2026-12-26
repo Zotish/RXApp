@@ -78,7 +78,7 @@ test('users with capitalised emails can still sign in, and cannot be duplicated'
   const bob = await post('/auth/login', { email: 'bob@x.com', password: 'OldPassword1' });
   assert.equal(bob.status, 200, 'clashing account still reachable');
 
-  const dupe = await post('/auth/register', { name: 'B', email: 'BOB@X.COM', password: 'Password#123' });
+  const dupe = await post('/auth/register', { name: 'Bob', email: 'BOB@X.COM', password: 'Password#123' });
   assert.equal(dupe.status, 409);
 });
 

@@ -7,7 +7,7 @@ import { useNavigationType } from 'react-router-dom';
 import { useLang } from '../../i18n/LanguageContext';
 import Icon from '../../ui/Icon';
 import HospitalMap from './HospitalMap';
-import { showArea } from './showArea.js';
+import { showArea, zoomBy } from './showArea.js';
 
 let leftAt = 0; // where the panel was, for coming back from a hospital's page
 
@@ -16,6 +16,7 @@ export default function MapWithList({ center, radiusKm, zoom, places, you, accur
   const { t } = useLang();
   const [map, setMap] = useState(null);
   const [raised, setRaised] = useState(false);
+  const [peek, setPeek] = useState(0); // how much of the panel shows at rest, once it is measured
   const comingBack = useNavigationType() === 'POP';
   const stage = useRef(null);
   const headRef = useRef(null);
@@ -27,9 +28,10 @@ export default function MapWithList({ center, radiusKm, zoom, places, you, accur
     const el = stage.current;
     const measure = () => {
       const first = listRef.current.querySelector('.listrow') || listRef.current.firstElementChild;
-      const peek = Math.min(headRef.current.offsetHeight + (first?.offsetHeight || 0) + 8, el.clientHeight / 2);
+      const showing = Math.round(Math.min(headRef.current.offsetHeight + (first?.offsetHeight || 0) + 8, el.clientHeight / 2));
       el.style.setProperty('--full', `${el.clientHeight}px`);
-      el.style.setProperty('--peek', `${Math.round(peek)}px`);
+      el.style.setProperty('--peek', `${showing}px`);
+      setPeek(showing); // the map centres on what shows above the panel, so it is told when that changes
     };
     measure();
     const watcher = new ResizeObserver(measure);
@@ -55,6 +57,8 @@ export default function MapWithList({ center, radiusKm, zoom, places, you, accur
     top, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
   });
   const lower = () => { if (stage.current.scrollTop > 0) moveTo(0); };
+  // The buttons zoom around the middle of the map that shows above the panel, wherever the panel stands.
+  const step = (steps) => zoomBy(map, steps, headRef.current.getBoundingClientRect().top - stage.current.getBoundingClientRect().top);
   const toggle = () => {
     if (dragged.current) { dragged.current = false; return; }
     const at = stage.current.scrollTop;
@@ -89,7 +93,7 @@ export default function MapWithList({ center, radiusKm, zoom, places, you, accur
   return (
     <div className="mapstage" ref={stage}>
       <HospitalMap
-        full center={center} radiusKm={radiusKm} zoom={zoom} places={places} you={you} accuracy={accuracy}
+        full center={center} radiusKm={radiusKm} zoom={zoom} places={places} you={you} accuracy={accuracy} covered={peek}
         onPick={onPick} onReady={setMap} onTouched={lower}
       />
       <div className="mapgap">
@@ -97,8 +101,8 @@ export default function MapWithList({ center, radiusKm, zoom, places, you, accur
         {map && (
           <div className="mapbuttons">
             <div>
-              <button type="button" aria-label={t('Zoom in')} onClick={() => map.zoomIn()}><Icon name="plus" size={20} /></button>
-              <button type="button" aria-label={t('Zoom out')} onClick={() => map.zoomOut()}><Icon name="minus" size={20} /></button>
+              <button type="button" aria-label={t('Zoom in')} onClick={() => step(1)}><Icon name="plus" size={20} /></button>
+              <button type="button" aria-label={t('Zoom out')} onClick={() => step(-1)}><Icon name="minus" size={20} /></button>
             </div>
             <button type="button" aria-label={t('Centre the map')} title={t('Centre the map')} onClick={() => showArea(map, { center, radiusKm, zoom, animate: true })}>
               <Icon name="locate" size={21} />

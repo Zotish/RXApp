@@ -225,7 +225,7 @@ export function ChamberDue() {
   return (
     <>
       <div className="inlinebar"><Title>{t('Follow-ups')}</Title><AddFollow /></div>
-      <div className="filter-tabs" role="group" aria-label={t('Follow-up filter')}>
+      <div className="filter-tabs all-in-sight" role="group" aria-label={t('Follow-up filter')}>
         {store.DUE_FILTERS.map((f) => (
           <button key={f} type="button" className={f === show ? 'active' : undefined} aria-pressed={f === show} onClick={() => setParams({ show: f }, { replace: true })}>{t(f)}</button>
         ))}
@@ -298,18 +298,22 @@ export function ChamberSettings() {
   const { t } = useLang();
   const { care, change } = useCare();
   const showToast = useToast();
-  const [name, setName] = useState(care.clinic.name);
+  // A chamber nobody has named yet is called "My chamber", in the person's language; it only becomes a name of its
+  // own when something else is typed.
+  const unnamed = care.sample ? store.SAMPLE_CLINIC_NAME : store.DEFAULT_CLINIC_NAME;
+  const [name, setName] = useState(t(care.clinic.name));
   const [hours, setHours] = useState(care.clinic.hours);
   const save = (e) => {
     e.preventDefault();
-    const next = name.trim() || 'Veda Sample Chamber';
-    setName(next);
+    const typed = name.trim();
+    const next = !typed || typed === t(unnamed) ? unnamed : typed;
+    setName(t(next));
     change(store.saveClinic, { name: next, hours: hours.trim() });
     showToast(t('Chamber saved'));
   };
   return (
     <form onSubmit={save}>
-      <PersonTop heading large icon="doctor" name={care.clinic.name} sub={t(care.clinic.role)} />
+      <PersonTop heading large icon="doctor" name={t(care.clinic.name)} sub={t(care.clinic.role)} />
       <Field label={t('Chamber name')} value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
       <Field label={t('Visiting hours')} value={hours} maxLength={80} placeholder="Sat–Thu · 9 AM–5 PM" onChange={(e) => setHours(e.target.value)} />
       <Button type="submit">{t('Save')}</Button>

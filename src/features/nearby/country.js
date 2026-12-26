@@ -15,7 +15,8 @@ const FOUND_BY_POSITION = new Set(['community-clinic', 'health-centre']);
 /**
  * Rows of one division's file → places like the ones the live map search gives.
  * `area` is "Upazila, District", with the union before it where the registry names one: for a village clinic that
- * nobody can place, the union is the nearest thing to an address.
+ * nobody can place, the union is the nearest thing to an address. `area_bn` is the same in Bangla, as far as the
+ * file knows the Bangla names (a part without one stays as it is); it is left off where it would say nothing new.
  * The first letter of a row's id says where its position comes from, and so how far it can be trusted:
  * - "n", "w", "r": drawn on the map by somebody who looked at the place. The place's id starts with "osm-".
  * - "g": the government's registry, as the facility typed it in; nobody has checked it against a map, so the place
@@ -29,7 +30,7 @@ const FOUND_BY_POSITION = new Set(['community-clinic', 'health-centre']);
  * `source` is 'overture' where the position is Overture's pin ("q" and "o").
  * A phone number says whose it is (`phoneFrom`): the registry's, or Overture's when the file marks it with "~".
  */
-export const decode = (divisionId, { PLACES, DISTRICTS, UPAZILAS }) => PLACES.map((row) => {
+export const decode = (divisionId, { PLACES, DISTRICTS, UPAZILAS, DISTRICTS_BN = [], UPAZILAS_BN = [], UNIONS_BN = {} }) => PLACES.map((row) => {
   const from = row[0][0];
   const rough = from === 'a';
   const registered = 'gcqa'.includes(from);
@@ -50,6 +51,8 @@ export const decode = (divisionId, { PLACES, DISTRICTS, UPAZILAS }) => PLACES.ma
     address: (!registered && row[9]) || '',
     phone: number.replace(/^~/, '') || null,
   };
+  const inBangla = [union && (UNIONS_BN[`${row[7]}|${union}`] || union), upazila && (UPAZILAS_BN[row[7]] || upazila), district && (DISTRICTS_BN[row[6]] || district)].filter(Boolean).join(', ');
+  if (inBangla !== place.area) place.area_bn = inBangla;
   if (place.phone) place.phoneFrom = number[0] === '~' ? 'overture' : 'registry';
   if (pinned) place.source = 'overture';
   if (from === 'g' || rough || pinned) {
@@ -134,5 +137,5 @@ export function divisionAt(point) {
 export function placesMatching(list, words) {
   const said = plainName(words);
   if (said.length < 3) return [];
-  return list.filter((h) => [h.name, h.name_bn, h.area].some((field) => plainName(field).includes(said)));
+  return list.filter((h) => [h.name, h.name_bn, h.area, h.area_bn].some((field) => plainName(field).includes(said)));
 }

@@ -3,10 +3,14 @@ import { useNavigate } from 'react-router-dom';
 import { useCare } from '../../care/CareContext';
 import { nextFollow } from '../../care/careStore.js';
 import { conditionName, findExactCondition, searchConditions } from '../../features/conditions/conditionSearch.js';
+import { isUpcoming } from '../../features/doctors/booking.js';
+import { useAppointments } from '../../features/doctors/useDoctors';
 import { useLang } from '../../i18n/LanguageContext';
 import { Button, Empty, Row, SearchBar } from '../../ui/kit';
 
 const COMMON = ['fever', 'cough', 'headache'].map((q) => findExactCondition(q) || searchConditions(q, { limit: 1 })[0]).filter(Boolean);
+const VISITS_EVERY_MS = 5 * 60_000; // Home stays open for long: the account is asked now and then, and each time the person comes back
+const SHORT_DAY = { day: 'numeric', month: 'short' };
 
 export default function Home() {
   const { t, language, day, time } = useLang();
@@ -17,6 +21,9 @@ export default function Home() {
   const typed = query.trim();
   const suggestions = typed ? searchConditions(typed, { limit: 5 }) : COMMON;
   const next = nextFollow(care);
+  // The next visit a doctor (or the clinic) has said yes to. The list has the soonest first.
+  const { appointments } = useAppointments(VISITS_EVERY_MS);
+  const visit = appointments.find((a) => ['confirmed', 'in_progress'].includes(a.status) && isUpcoming(a));
   const search = () => navigate(typed ? `/symptom-checker?q=${encodeURIComponent(typed)}` : '/symptom-checker');
 
   return (
@@ -31,6 +38,12 @@ export default function Home() {
       </div>
       {!typed && (
         <div className="home-care">
+          {visit && (
+            <Row
+              bold lead="video" label={t('Next appointment')} to={`/appointments/${encodeURIComponent(visit.id)}`}
+              sub={[day(visit.date, SHORT_DAY), time(visit.time), visit.asDoctor ? visit.patient : visit.doctor].filter(Boolean).join(' · ')}
+            />
+          )}
           <Row
             bold lead="calendar" label={t('Next follow-up')} to="/follow-ups"
             sub={next ? `${day(next.date)} · ${time(next.time)}` : t('No upcoming follow-up')}

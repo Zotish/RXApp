@@ -60,21 +60,37 @@ describe('registration', () => {
   });
 
   test('rejects duplicate emails regardless of case', async () => {
-    await t.request('POST', '/auth/register', { body: { name: 'A', email: 'dupe@example.com', password: 'Password#123' } });
-    const res = await t.request('POST', '/auth/register', { body: { name: 'B', email: 'DUPE@example.com', password: 'Password#123' } });
+    await t.request('POST', '/auth/register', { body: { name: 'Asha', email: 'dupe@example.com', password: 'Password#123' } });
+    const res = await t.request('POST', '/auth/register', { body: { name: 'Babul', email: 'DUPE@example.com', password: 'Password#123' } });
     assert.equal(res.status, 409);
   });
 
   test('validates email, password length and name', async () => {
-    const badEmail = await t.request('POST', '/auth/register', { body: { name: 'A', email: 'nope', password: 'Password#123' } });
+    const badEmail = await t.request('POST', '/auth/register', { body: { name: 'Asha', email: 'nope', password: 'Password#123' } });
     assert.equal(badEmail.status, 400);
-    const shortPw = await t.request('POST', '/auth/register', { body: { name: 'A', email: 'a1@example.com', password: 'short' } });
+    const shortPw = await t.request('POST', '/auth/register', { body: { name: 'Asha', email: 'a1@example.com', password: 'short' } });
     assert.equal(shortPw.status, 400);
     assert.match(shortPw.body.error, /at least 8/);
     const noName = await t.request('POST', '/auth/register', { body: { name: '   ', email: 'a2@example.com', password: 'Password#123' } });
     assert.equal(noName.status, 400);
-    const wrongType = await t.request('POST', '/auth/register', { body: { name: 'A', email: ['x@y.com'], password: 'Password#123' } });
+    assert.match(noName.body.error, /Name is required/);
+    const wrongType = await t.request('POST', '/auth/register', { body: { name: 'Asha', email: ['x@y.com'], password: 'Password#123' } });
     assert.equal(wrongType.status, 400);
+  });
+
+  test('a single letter is not a name, and a password anybody would guess is not taken', async () => {
+    const register = (body) => t.request('POST', '/auth/register', { body: { name: 'Asha', email: `rules${Math.random().toString(36).slice(2)}@example.com`, password: 'Password#123', ...body } });
+    const oneLetter = await register({ name: 'A' });
+    assert.equal(oneLetter.status, 400);
+    assert.match(oneLetter.body.error, /Name must be at least 2 characters/);
+    assert.equal((await register({ name: 'মা' })).status, 201, 'a short name in Bangla is a name');
+
+    for (const password of ['12345678', '1234567890', '87654321', 'aaaaaaaa', '12121212', 'qwertyuiop', 'Password123', 'iloveyou', 'abcdefgh']) {
+      const res = await register({ password });
+      assert.equal(res.status, 400, password);
+      assert.match(res.body.error, /too easy to guess/, password);
+    }
+    for (const password of ['Password#123', 'amar-bari-dhaka', 'নিরাপদ পাসওয়ার্ড', '0171-555-0100']) assert.equal((await register({ password })).status, 201, password);
   });
 
   test('ignores attempts to self-assign a role or plan', async () => {
@@ -192,6 +208,18 @@ describe('password change', () => {
 
     const login = await t.request('POST', '/auth/login', { body: { email: u.user.email, password: 'NewPassword#1' } });
     assert.equal(login.status, 200);
+  });
+
+  test('the new password must be a new one, and not one anybody would guess', async () => {
+    const u = await t.registerUser();
+    const change = (newPassword) => t.request('PUT', '/auth/password', { token: u.token, body: { currentPassword: u.password, newPassword } });
+    const same = await change(u.password);
+    assert.equal(same.status, 400);
+    assert.match(same.body.error, /must be different/);
+    const easy = await change('12345678');
+    assert.equal(easy.status, 400);
+    assert.match(easy.body.error, /too easy to guess/);
+    assert.equal((await t.request('GET', '/auth/me', { token: u.token })).status, 200, 'still signed in: nothing was changed');
   });
 });
 

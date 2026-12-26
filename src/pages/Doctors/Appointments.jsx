@@ -4,7 +4,7 @@ import { useParams } from 'react-router-dom';
 import { useCare } from '../../care/CareContext';
 import { cancelBooking } from '../../care/careStore.js';
 import { useAuth } from '../../context/AuthContext';
-import { canCancel } from '../../features/doctors/booking.js';
+import { canCancel, isUpcoming } from '../../features/doctors/booking.js';
 import { useBookingAlerts } from '../../features/doctors/useBookingAlerts.js';
 import { useAppointments } from '../../features/doctors/useDoctors';
 import { useLang } from '../../i18n/LanguageContext';
@@ -61,14 +61,21 @@ export function Appointments() {
   );
 }
 
+/* What the doctor can say about a booking made with them, each asked once more before it is sent: none can be taken back. */
+const DOCTOR_STEPS = {
+  decline: { answer: 'cancel', title: 'Decline this booking?', note: 'The patient is told. It cannot be reopened.', button: 'Decline', done: 'Booking declined' },
+  cancel: { answer: 'cancel', title: 'Cancel this visit?', note: 'The patient is told. It cannot be reopened.', button: 'Cancel visit', done: 'Visit cancelled' },
+  complete: { answer: 'complete', title: 'Mark as completed?', note: 'It cannot be reopened.', button: 'Mark as completed', done: 'Visit completed' },
+};
+
 export function AppointmentDetail() {
   const { id } = useParams();
-  const { t, day, time } = useLang();
+  const { t, serverText, day, time } = useLang();
   const { change } = useCare();
-  const { appointments, status } = useAppointments();
+  const { appointments, status, reload } = useAppointments();
   const showToast = useToast();
   const goBack = useGoBack('/appointments');
-  const [asking, setAsking] = useState(false);
+  const [asking, setAsking] = useState(''); // '', 'patient' (cancel their own booking) or one of DOCTOR_STEPS
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -88,10 +95,31 @@ export function AppointmentDetail() {
       showToast(t('Appointment cancelled'));
       goBack();
     } catch (err) {
-      setError(err.message);
+      setError(serverText(err.message));
       setBusy(false);
     }
   };
+
+  /** The doctor's own answer. The page stays open and shows the new state: the video link after a yes. */
+  const answer = async (what, done) => {
+    setBusy(true);
+    setError('');
+    try {
+      await publicAPI.answerConsultation(a.id, what);
+      await reload();
+      setAsking('');
+      showToast(t(done));
+    } catch (err) {
+      setError(serverText(err.message));
+      reload(); // somebody else may have answered it meanwhile
+    } finally { setBusy(false); }
+  };
+  const openSheet = (which) => { setError(''); setAsking(which); };
+  const step = DOCTOR_STEPS[asking];
+  // A booking made with this doctor waits for their yes or no; an accepted one can be called off or marked as over.
+  const theirs = a.asDoctor && !a.sample;
+  const toAnswer = theirs && a.status === 'pending' && isUpcoming(a);
+  const toClose = theirs && ['confirmed', 'in_progress'].includes(a.status);
 
   return (
     <>
@@ -113,14 +141,35 @@ export function AppointmentDetail() {
             {a.asDoctor ? t('To start the call, tap Log-in there and use Google.') : t('The call starts when the doctor joins.')}
           </p>
         </>
-      ) : a.status === 'pending' && <Detail label={t('Join')}>{t('Link pending')}</Detail>}
+      ) : a.status === 'pending' && !toAnswer && <Detail label={t('Join')}>{t('Link pending')}</Detail>}
       <div className="sp12" />
-      {canCancel(a) && !a.asDoctor && <Button variant="secondary" onClick={() => setAsking(true)}>{a.sample ? t('Cancel demo booking') : t('Cancel booking')}</Button>}
+      {canCancel(a) && !a.asDoctor && <Button variant="secondary" onClick={() => openSheet('patient')}>{a.sample ? t('Cancel demo booking') : t('Cancel booking')}</Button>}
+      {toAnswer && (
+        <>
+          {!asking && <FormError>{error}</FormError>}
+          <Button disabled={busy} onClick={() => answer('confirm', 'Visit accepted')}>{busy && !asking ? t('Please wait…') : t('Accept')}</Button>
+          <div className="sp12" />
+          <Button variant="secondary" disabled={busy} onClick={() => openSheet('decline')}>{t('Decline')}</Button>
+        </>
+      )}
+      {toClose && (
+        <>
+          <Button variant="secondary" onClick={() => openSheet('complete')}>{t('Mark as completed')}</Button>
+          {canCancel(a) && <Button variant="plainlink" onClick={() => openSheet('cancel')}>{t('Cancel visit')}</Button>}
+        </>
+      )}
 
-      {asking && (
-        <Sheet title={t('Cancel this booking?')} onClose={() => setAsking(false)}>
+      {asking === 'patient' && (
+        <Sheet title={t('Cancel this booking?')} onClose={() => setAsking('')}>
           <FormError>{error}</FormError>
           <Button disabled={busy} onClick={cancel}>{t('Cancel booking')}</Button>
+        </Sheet>
+      )}
+      {step && (
+        <Sheet title={t(step.title)} onClose={() => setAsking('')}>
+          <p className="smallnote lead">{t(step.note)}</p>
+          <FormError>{error}</FormError>
+          <Button disabled={busy} onClick={() => answer(step.answer, step.done)}>{busy ? t('Please wait…') : t(step.button)}</Button>
         </Sheet>
       )}
     </>

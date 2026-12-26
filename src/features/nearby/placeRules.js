@@ -92,8 +92,9 @@ const SAYS_ITS_KIND = [
   ['hospital', /upazill?a health complex|উপজেলা স্বাস্থ্য কমপ্লেক্স/i],
   ['health-centre', /union (health|sub)|sub[- ]?cent(re|er)|welfare cent(re|er)|dispensary|উপ-?স্বাস্থ্য কেন্দ্র|ইউনিয়ন স্বাস্থ্য|কল্যাণ কেন্দ্র/i],
   ['hospital', /hospitals?\b(?! (road|rd|more|mor|gate|para|market|lane))|হাসপাতাল|হসপিটাল/i],
-  ['clinic', /\b(poly)?clinic\b|nursing home|ক্লিনিক|নার্সিং হোম/i],
-  ['diagnostic', /diagnos|patholog|imaging|ডায়াগন|ডায়গন|প্যাথলজি/i],
+  // "ক্লিনিক্যাল" is "clinical", as in "Clinical Laboratory": a laboratory, not a clinic.
+  ['clinic', /\b(poly)?clinic\b|nursing home|ক্লিনিক(?!্যাল)|নার্সিং হোম/i],
+  ['diagnostic', /diagnos|patholog|laborator|imaging|ডায়াগন|ডায়গন|প্যাথলজি|ল্যাবরেটর/i],
 ];
 /**
  * The kind of a place. Its own name says it best: "… Community Clinic" is no ordinary clinic, "… Upazila Health
@@ -101,10 +102,12 @@ const SAYS_ITS_KIND = [
  * the kind the map or the registry gave it.
  */
 export function kindOf(name, tagged = 'hospital') {
+  return statedKind(name) || (KINDS.includes(tagged) ? tagged : 'hospital');
+}
+/** The kind a name says outright, or null when it says none ("Green Health Limited"). */
+export function statedKind(name) {
   const said = String(name || '');
-  const stated = SAYS_ITS_KIND.find(([, words]) => words.test(said));
-  if (stated) return stated[0];
-  return KINDS.includes(tagged) ? tagged : 'hospital';
+  return SAYS_ITS_KIND.find(([, words]) => words.test(said))?.[0] || null;
 }
 
 /* Names typed in capitals or without any ("SUNRISE HOSPITAL", "al-amin nursing home") are written as names. Short

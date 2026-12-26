@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { LayoutDashboard, Stethoscope, UserCog, ShieldPlus, Users, Calendar, Plus, X, Edit, Eye, EyeOff, FileText, KeyRound, Video, Copy, Check } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -91,8 +91,30 @@ function ShownSwitch({ shown, onChange }) {
   );
 }
 
+/* The column whose buttons speak for themselves: on a phone it gets no name above it. */
+const BUTTON_COLUMNS = ['Actions', 'Answer'];
+
+/**
+ * On a phone a table is shown as one card for each row (Admin.css), and a cell then needs the name of its column
+ * above it. The names are copied from the table's own head after each drawing, so a table is still written once,
+ * as a table.
+ */
+function useColumnNames(ref) {
+  useEffect(() => {
+    ref.current?.querySelectorAll('.admin-table').forEach((table) => {
+      const names = [...table.querySelectorAll('thead th')].map((th) => th.textContent.trim());
+      table.querySelectorAll('tbody tr').forEach((row) => [...row.children].forEach((cell, i) => {
+        const name = BUTTON_COLUMNS.includes(names[i]) ? '' : names[i] || '';
+        if (cell.dataset.label !== name) cell.dataset.label = name;
+      }));
+    });
+  });
+}
+
 export default function AdminPanel() {
   const { user, loading: authLoading } = useAuth();
+  const main = useRef(null);
+  useColumnNames(main);
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const [section, setSection] = useState(() => SECTIONS.find(s => s.id === params.get('section'))?.id || 'dashboard');
@@ -282,7 +304,7 @@ export default function AdminPanel() {
         ))}
       </aside>
 
-      <main className="admin-main">
+      <main className="admin-main" ref={main}>
         {pageError && <div className="notice notice-error admin-page-error" role="alert"><p>{pageError}</p></div>}
         {pageNote && !pageError && <div className="notice admin-page-note" role="status"><p>{pageNote}</p></div>}
         {/* DASHBOARD */}

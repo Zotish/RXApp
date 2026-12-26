@@ -53,6 +53,10 @@ Where data lives:
 - **In the account (API):** profile, appointments with real doctors, and checks saved while signed in.
 - **On the device only:** everything in `src/care/`, separately for each account. The chamber workspace, clinic link and
   follow-ups are a working preview on one device; they are not connected to a real clinic yet.
+- **Demo screens.** Because of that, the chamber workspace (**Profile → Chamber workspace**, with its sample plans and
+  prices) and **Follow-ups → Clinic access** are offered only where sample data is on, and to the admin, whose Profile
+  marks the row *Demo*. Anybody else who opens their address is sent on to Profile or Follow-ups
+  (`useDemoScreens` in `src/care/CareContext.jsx`). A doctor's real bookings are under **Appointments**.
 - **Sample data** (sample patients, follow-ups and doctors) appears in development and when `VITE_SAMPLE_DATA=true`.
   A production build starts empty.
 
@@ -60,9 +64,15 @@ Where data lives:
 
 1. A signed-in person books a doctor. It appears as *Pending* under **Admin → Consultations**, with their note and the
    video link.
-2. The admin changes it to *Confirmed*. The person and the doctor now both see **Join video visit** under
-   **Profile → Appointments**. The doctor signs in with the email and password typed in **Add Doctor**.
-3. Calls run on meet.jit.si, which starts a call only when someone signs in there: the doctor taps **Log-in** on the call
+2. The doctor answers it under **Profile → Appointments**: **Accept** or **Decline**. Their Profile says how many
+   bookings wait for an answer. The admin can answer in the doctor's place: change the status to *Confirmed* or
+   *Cancelled*. Once it is confirmed, the person and the doctor both see **Join video visit** under
+   **Profile → Appointments**, and the person's Home shows it as **Next appointment**. A doctor the admin added signs in
+   with the email and password typed in **Add Doctor**.
+3. Afterwards the doctor taps **Mark as completed**; before it, **Cancel visit** calls an accepted visit off. Each of
+   these is asked once more, because none can be taken back (`PUT /api/public/consultations/:id/answer`: only the
+   doctor the visit was booked with).
+4. Calls run on meet.jit.si, which starts a call only when someone signs in there: the doctor taps **Log-in** on the call
    page and uses Google. The patient needs no account.
 
 **Times.** In **Add Doctor** the admin ticks the days a doctor sees patients and gives a start and an end time
@@ -74,8 +84,8 @@ requested, nobody else can take it until that booking is cancelled, and the API 
 **Hiding.** Doctors, added conditions and added guides are never deleted: **Hide** takes one out of the app, **Show**
 brings it back. Making a user a *Doctor* under **Users** gives them a doctor profile; fill it in under **Doctors**.
 
-**Booking alerts** tell admins about a new booking, doctors about a confirmed or cancelled visit, and patients when the
-clinic confirms or cancels theirs, even while Veda is closed. Each person switches them on once per phone or computer:
+**Booking alerts** tell admins and the doctor about a new booking, the doctor about a visit the admin confirmed or that
+was called off, and patients when the doctor or the clinic confirms or cancels theirs, even while Veda is closed. Each person switches them on once per phone or computer:
 admins in **Consultations**, everyone else in **Appointments**. On an iPhone, Veda must be on the Home Screen first. The message itself is empty and the device shows
 its own text, so no patient details pass through Google or Apple (`server/utils/alerts.js`, `public/booking-alerts.js`).
 
@@ -119,8 +129,10 @@ Nearby shows places from three sides (`src/features/nearby`):
 
 1. **The country's places**, `src/data/hospitals/`: about 37,300 hospitals, clinics, union health centres, community
    clinics and diagnostic centres in all 64 districts, each with its kind, district and upazila. About 22,700 have
-   a position and a pin on the map; about 14,600 are known by their upazila or union only. There is one file for
-   each division (360 KB to 1.5 MB); Nearby fetches only the division it needs (`index.js` says which, from the squares
+   a position and a pin on the map; about 14,600 are known by their upazila or union only. An upazila is written one
+   way, the registry's (`UPAZILA_NOW` in `scripts/build-hospitals.mjs` has the 47 the map spells differently), and
+   the areas have their Bangla names for Bangla readers (below). There is one file for
+   each division (380 KB to 1.6 MB); Nearby fetches only the division it needs (`index.js` says which, from the squares
    in `src/features/nearby/cells.js`), and the offline cache keeps all eight, so Nearby also works without a
    connection. The files are made from three sources:
    - **The map**: OpenStreetMap (© OpenStreetMap contributors, Open Database License). About 2,700 places, drawn by
@@ -242,6 +254,22 @@ comes within ten seconds, or it is refused, central Dhaka stands in and the page
 The list shows the nearest 300 places and more on request; the person can also choose one kind of place. The places
 known by their area only come last, under a line that says so. A whole division has up to 9,300 places.
 
+**Kinds.** A hospital, a clinic or a diagnostic centre is what its name says (`statedKind` in `placeRules.js`); where
+the name says nothing, what the map or the registry files it under. Where the registry has one facility twice, as the
+hospital and again for its laboratory or its clinic, the entry is shown under the hospital's name. A village clinic
+or a union's centre is what the registry's type says.
+
+**Areas in Bangla.** Each file also holds the Bangla names of its districts and upazilas and of about 3,000 of the
+4,800 unions (`DISTRICTS_BN`, `UPAZILAS_BN`, `UNIONS_BN`). The districts and the cities' thanas are written out in
+`scripts/area-names.mjs`; the rest is read off the registry's own Bangla names: "বাহাগিলী ইউনিয়ন স্বাস্থ্য কেন্দ্র" in
+the union the registry calls "Bahagili" says how that union is written. A piece of a name is taken only where it
+sounds like the English name and stands where a place name stands, and the spelling most facilities use wins. So a
+union's name is spelt as the registry's own facilities spell it, which is not always the official spelling, and a
+union none of them spells out stays in English.
+
+A place's page has the division in its address (`/nearby/gov-123?in=dhaka`), so a link sent to somebody fetches that
+one file. An address without it looks through the files one after the other, the likeliest first.
+
 To renew the places, download the GeoJSON zip from <https://data.humdata.org/dataset/hotosm_bgd_health_facilities>
 and unpack it; export the registry to Excel as `scripts/read-registry.py` describes; then run
 
@@ -350,6 +378,11 @@ It needs a JDK (17 or newer, `JAVA_HOME`) and the Android SDK (`ANDROID_HOME`). 
 - Passwords are hashed with bcrypt; sessions are signed JWTs. Changing a password signs out other devices.
 - Roles are read from the database on every request, so role changes take effect immediately.
 - Login/registration are rate limited; inputs are validated server-side; errors never leak internals.
+- A password has eight characters or more and is not one anybody would guess (`12345678`, `qwertyui`, `password1`,
+  one or two characters repeated); a new password is not the current one again. The forms and the API use the same
+  rule (`src/features/account/passwordRules.js`).
+- The API answers in English. A Bangla screen shows its messages in Bangla (`src/i18n/serverText.js`); a test fails
+  when a message the phone app can be shown has no Bangla.
 - No other site can show Veda's pages inside a frame (`vercel.json`). `public/robots.txt` keeps search engines out
   while Veda is being tested; change its last line to `Allow: /` at launch.
 - Users can delete their account and saved checks from **Privacy & settings**. Checks are saved only when the person taps

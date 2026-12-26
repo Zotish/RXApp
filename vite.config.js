@@ -115,6 +115,9 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2,ico}'],
+        // The pictures that WhatsApp and Facebook show beside a link (1.2 MB): the app itself never draws them, so a
+        // phone does not fetch and keep them with the rest of the app.
+        globIgnores: ['**/node_modules/**/*', 'og*.png'],
         cleanupOutdatedCaches: true,
         importScripts: ['/booking-alerts.js'],
         // Opening an API address in the browser shows the API's answer, not the app.

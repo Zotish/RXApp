@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useVoice } from '../../context/VoiceContext';
+import { MIN_NAME_LENGTH, MIN_PASSWORD_LENGTH, isEasyPassword } from '../../features/account/passwordRules.js';
 import { useLang } from '../../i18n/LanguageContext';
 import { safeRedirect } from '../../utils/format';
 import { Button, Field, FormError, PasswordField, Title } from '../../ui/kit';
@@ -13,7 +14,7 @@ import { useToast } from '../../ui/ToastContext';
 const SUPPORT_CONTACT = (import.meta.env.VITE_SUPPORT_CONTACT || '').trim();
 
 export default function AuthPage() {
-  const { t, bn, language } = useLang();
+  const { t, serverText, bn, language } = useLang();
   const { user, login, register } = useAuth();
   const { voiceEnabled, speak, listenForResponse, setPageBusy } = useVoice();
   const showToast = useToast();
@@ -84,7 +85,12 @@ export default function AuthPage() {
   const submit = async (e) => {
     e.preventDefault();
     setError('');
-    if (registering && form.password.length < 8) { setError(t('The password must be at least 8 characters.')); return; }
+    if (registering) {
+      // The same rules as the server's, said here without waiting for it.
+      if (form.name.trim().length < MIN_NAME_LENGTH) { setError(t('Enter your full name.')); return; }
+      if (form.password.length < MIN_PASSWORD_LENGTH) { setError(t('The password must be at least 8 characters.')); return; }
+      if (isEasyPassword(form.password)) { setError(t('This password is too easy to guess. Choose another one.')); return; }
+    }
     setBusy(true);
     try {
       if (registering) {
@@ -94,7 +100,7 @@ export default function AuthPage() {
       }
       showToast(registering ? t('Account created') : t('Signed in'));
     } catch (err) {
-      setError(err.message);
+      setError(serverText(err.message));
       setBusy(false);
     }
   };
@@ -109,13 +115,15 @@ export default function AuthPage() {
   return (
     <form onSubmit={submit} key={registering ? 'register' : 'login'}>
       <Title>{registering ? t('Create account') : t('Sign in')}</Title>
+      {/* Sent here from "Apply to join": the page says why, or it looks like a wrong turn. */}
+      {redirectTo.startsWith('/teleconsultation/apply') && <p className="section-copy">{t('To join as a doctor, first sign in or create an account.')}</p>}
       {registering && <Field label={t('Name')} value={form.name} autoComplete="name" maxLength={80} required onChange={set('name')} />}
       <Field label={t('Email')} type="email" inputMode="email" value={form.email} autoComplete="email" placeholder="you@example.com" required onChange={set('email')} />
       {registering && (
         <Field label={t('Mobile number (optional)')} type="tel" inputMode="tel" value={form.phone} autoComplete="tel" placeholder="+880 1XXX XXXXXX" onChange={set('phone')} />
       )}
       <PasswordField
-        label={t('Password')} value={form.password} required minLength={registering ? 8 : undefined}
+        label={t('Password')} value={form.password} required minLength={registering ? MIN_PASSWORD_LENGTH : undefined}
         autoComplete={registering ? 'new-password' : 'current-password'} onChange={set('password')}
         hint={registering ? t('At least 8 characters') : undefined}
       />

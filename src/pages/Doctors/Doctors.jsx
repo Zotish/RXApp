@@ -226,7 +226,7 @@ function ScheduleFor({ d }) {
 const FULL_DAY = { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' };
 
 export function Review() {
-  const { t, day, time } = useLang();
+  const { t, serverText, day, time } = useLang();
   const { user } = useAuth();
   const { change } = useCare();
   const navigate = useNavigate();
@@ -254,7 +254,7 @@ export function Review() {
       await publicAPI.bookConsultation({ doctor_id: d.id, scheduled_at: slot.when.toISOString(), notes: notes.trim() });
       navigate(done, { replace: true });
     } catch (err) {
-      setError(err.message);
+      setError(serverText(err.message));
       setSending(false);
     }
   };
@@ -276,7 +276,7 @@ export function Review() {
             as="textarea" label={t('What is it about? (optional)')} value={notes} maxLength={1000}
             placeholder={t('e.g. fever and cough for 3 days')} onChange={(e) => setNotes(e.target.value)}
           />
-          <FormError>{t(error)}</FormError>
+          <FormError>{error}</FormError>
           {error && <Button variant="secondary" to={doctorPath(d.id, '/schedule')}>{t('Choose another time')}</Button>}
           <Button disabled={sending} onClick={() => confirm(d)}>
             {sending ? t('Sending…') : d.sample ? t('Confirm demo booking') : t('Confirm booking')}

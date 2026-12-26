@@ -94,7 +94,7 @@ function Standing({ request, onAgain }) {
 }
 
 function RequestForm({ start, onSent }) {
-  const { t, language, day } = useLang();
+  const { t, serverText, language, day } = useLang();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const [form, setForm] = useState(() => ({ ...answersOf(start), ...answersOf({ ...start, ...readDraft() }) }));
@@ -131,7 +131,7 @@ function RequestForm({ start, onSent }) {
       navigate(PATH, { replace: true });
       await onSent();
     } catch (err) {
-      setError(err.message);
+      setError(serverText(err.message));
       setSending(false);
     }
   };
@@ -142,7 +142,7 @@ function RequestForm({ start, onSent }) {
         <Title>{t('Check and send')}</Title>
         <Answers answers={form} />
         <p className="smallnote">{t('Veda checks your registration before you are listed. The answer will show here.')}</p>
-        <FormError>{t(error)}</FormError>
+        <FormError>{error}</FormError>
         <Button disabled={sending} onClick={send}>{sending ? t('Sending…') : t('Send request')}</Button>
         <div className="sp12" />
         <Button variant="secondary" to={pathOf(0)}>{t('Change something')}</Button>

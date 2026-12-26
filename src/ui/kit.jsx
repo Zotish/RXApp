@@ -45,11 +45,12 @@ export function IconButton({ name, label, className = '', to, size = 22, ...rest
 }
 
 /* ---------- lists ---------- */
-/** A tappable line: optional icon on the left, a second line of text, and an arrow (or tick) on the right. */
-export function Row({ label, sub, lead, bold = false, tail = 'chev', to, href, state, ...rest }) {
+/** A tappable line: optional icon on the left, a second line of text, and an arrow (or tick) on the right.
+    `lead` names an icon; `mark` is a small picture of the row's own in its place (a kind of place: KindMark). */
+export function Row({ label, sub, lead, mark, bold = false, tail = 'chev', to, href, state, ...rest }) {
   const body = (
     <>
-      {lead && <span className="rowlead"><Icon name={lead} size={21} /></span>}
+      {mark || (lead && <span className="rowlead"><Icon name={lead} size={21} /></span>)}
       <span className="copy">
         {bold ? <b>{label}</b> : label}
         {sub && <span className="sub">{sub}</span>}

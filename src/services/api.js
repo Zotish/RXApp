@@ -110,6 +110,8 @@ export const publicAPI = {
 
   bookConsultation: (data) => apiFetch('/public/consultations', { method: 'POST', body: data }),
   cancelConsultation: (id) => apiFetch(`/public/consultations/${encodeURIComponent(id)}/cancel`, { method: 'PUT' }),
+  /** The doctor's own answer to a booking made with them: 'confirm', 'cancel' or 'complete'. */
+  answerConsultation: (id, answer) => apiFetch(`/public/consultations/${encodeURIComponent(id)}/answer`, { method: 'PUT', body: { answer } }),
   getMyConsultations: () => apiFetch('/public/consultations/my'),
   getAlertKey: () => apiFetch('/public/alerts'),
   addAlertDevice: (endpoint) => apiFetch('/public/alerts', { method: 'POST', body: { endpoint } }),

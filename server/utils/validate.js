@@ -2,6 +2,10 @@
    VEDA - Input validation helpers
    Each helper returns the cleaned value or throws an HttpError(400).
    ============================================= */
+// Shared with the web app, so its forms refuse the same passwords and names as the API.
+import { MIN_NAME_LENGTH, MIN_PASSWORD_LENGTH, isEasyPassword } from '../../src/features/account/passwordRules.js';
+
+export { MIN_PASSWORD_LENGTH };
 
 export class HttpError extends Error {
   constructor(status, message) {
@@ -27,18 +31,19 @@ export const CONSULTATION_STATUSES = ['pending', 'confirmed', 'in_progress', 'co
 export const SEVERITIES = ['mild', 'moderate', 'severe', 'critical'];
 
 export const MAX_AVATAR_BYTES = 300 * 1024;
-export const MIN_PASSWORD_LENGTH = 8;
 
 const isBlank = (v) => v === undefined || v === null || (typeof v === 'string' && v.trim() === '');
 
 export function requiredString(value, field, { max = 200, min = 1 } = {}) {
-  if (typeof value !== 'string' || value.trim().length < min) {
-    throw badRequest(`${field} is required`);
-  }
+  if (typeof value !== 'string' || !value.trim()) throw badRequest(`${field} is required`);
   const trimmed = value.trim();
+  if (trimmed.length < min) throw badRequest(`${field} must be at least ${min} characters`);
   if (trimmed.length > max) throw badRequest(`${field} must be at most ${max} characters`);
   return trimmed;
 }
+
+/** A person's name as they are called: a single letter is a slip of the finger. */
+export const personName = (value, { max = 80 } = {}) => requiredString(value, 'Name', { max, min: MIN_NAME_LENGTH });
 
 /** Returns undefined when the value was not supplied, so it can be skipped in partial updates. */
 export function optionalString(value, field, { max = 2000 } = {}) {
@@ -60,6 +65,7 @@ export function password(value, field = 'Password') {
   if (typeof value !== 'string' || value.length === 0) throw badRequest(`${field} is required`);
   if (value.length < MIN_PASSWORD_LENGTH) throw badRequest(`${field} must be at least ${MIN_PASSWORD_LENGTH} characters`);
   if (value.length > 128) throw badRequest(`${field} must be at most 128 characters`);
+  if (isEasyPassword(value)) throw badRequest('This password is too easy to guess. Choose another one.');
   return value;
 }
 

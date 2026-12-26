@@ -6,7 +6,7 @@
 import { useMemo, useSyncExternalStore } from 'react';
 import { DIVISIONS, nearestDivision } from '../../data/divisions.js';
 import {
-  countryPlace, divisionAt, divisionNear, isCountryId, loadAll, loadAround, loadDivision, loadedCount, loadedPlaces, placesMatching, placesWithin,
+  countryPlace, divisionAt, divisionNear, divisionsAt, isCountryId, loadAll, loadAround, loadDivision, loadedCount, loadedPlaces, placesMatching, placesWithin,
 } from './country.js';
 import {
   DEFAULT_AREA, MAX_KM, distanceKm, fetchDivision, fetchMyDivision, fetchNearby, mergePlaces, radiusOf,
@@ -185,14 +185,18 @@ export function startHospitals() {
 export function chooseKind(kind) { set({ kind }); }
 /**
  * For a place opened by its address (a saved link, a reload): fetches the file it is in. `near` is where it is said
- * to be, when that is known; otherwise every division is looked through. Resolves when there is nothing more to wait for.
+ * to be and `division` the division its link names, when either is known. The files are fetched one after the other,
+ * the likeliest first, and no more once the place is found: on a phone that has none of them yet, all eight at once
+ * took 18 seconds. Resolves when there is nothing more to wait for.
  */
-export async function findPlace(id, near) {
+export async function findPlace(id, near, division) {
   if (!isCountryId(id) || countryPlace(id)) return;
-  try {
-    if (near) await loadAround(near);
-    if (!countryPlace(id)) await loadAll();
-  } catch { /* not here and not reachable: the page says so */ }
+  const likely = [division, ...(near ? divisionsAt(near) : []), ...(state.location ? divisionsAt(state.location) : [])];
+  const order = [...new Set([...likely, ...DIVISIONS.map((d) => d.id)])].filter((key) => DIVISIONS.some((d) => d.id === key));
+  for (const key of order) {
+    try { await loadDivision(key); } catch { /* not reachable: another file may be kept on the phone */ }
+    if (countryPlace(id)) return;
+  }
 }
 export function chooseArea(area) {
   const sameList = radiusOf(area) !== null && holds === 'nearby';

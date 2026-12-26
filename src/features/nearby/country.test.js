@@ -9,7 +9,7 @@ import {
   placesInDivision, placesMatching, placesWithin,
 } from './country.js';
 import { directionsUrl, distanceKm, savedFor } from './hospitals.js';
-import { KINDS, isCarePlace } from './placeRules.js';
+import { KINDS, isCarePlace, statedKind } from './placeRules.js';
 
 const CITIES = {
   dhaka: [23.7461, 90.3742], chattogram: [22.3569, 91.7832], rajshahi: [24.3745, 88.6042], khulna: [22.8456, 89.5403],
@@ -103,6 +103,62 @@ test('a union that is called like its upazila is said once', () => {
   const [byArea, placed] = decode('rangpur', file);
   assert.deepEqual([byArea.area, byArea.search], ['Kishoreganj, Nilphamari', 'Rajib Community Clinic, Kishoreganj, Nilphamari']);
   assert.equal(placed.area, 'Kishoreganj, Nilphamari');
+});
+
+test('an area is said in Bangla as far as its Bangla names are known', () => {
+  const file = {
+    DISTRICTS: ['Dinajpur'], UPAZILAS: ['Biral', 'Bochaganj'], DISTRICTS_BN: ['দিনাজপুর'], UPAZILAS_BN: ['বিরল', 0], UNIONS_BN: { '0|Rani Pukur': 'রানীপুকুর' },
+    PLACES: [['a1', 'Haljay Community Clinic', 0, 25.6, 88.5, 3, 0, 0, 0, 'Rani Pukur'], ['g2', 'Mushidhat Community Clinic', 0, 25.8, 88.4, 3, 0, 1, 0, 'Mushidhat'],
+      ['n3', 'Biral Hospital', 0, 25.6, 88.5, 0, 0, 0, 0, 'Station Road'], ['a4', 'Biral Community Clinic', 0, 25.6, 88.5, 3, 0, 0, 0, 'Biral']],
+  };
+  const [byUnion, half, mapped, sameName] = decode('rangpur', file);
+  assert.deepEqual([byUnion.area, byUnion.area_bn], ['Rani Pukur, Biral, Dinajpur', 'রানীপুকুর, বিরল, দিনাজপুর']);
+  // A part nobody has in Bangla stays as it is: better half the address than a guess.
+  assert.deepEqual([half.area, half.area_bn], ['Mushidhat, Bochaganj, Dinajpur', 'Mushidhat, Bochaganj, দিনাজপুর']);
+  assert.deepEqual([mapped.area, mapped.area_bn, mapped.address], ['Biral, Dinajpur', 'বিরল, দিনাজপুর', 'Station Road']);
+  assert.deepEqual([sameName.area, sameName.area_bn], ['Biral, Dinajpur', 'বিরল, দিনাজপুর'], 'a union called like its upazila is said once here too');
+  // It is searched for on the map in English, which every map service reads.
+  assert.equal(byUnion.search, 'Haljay Community Clinic, Rani Pukur, Biral, Dinajpur');
+  assert.deepEqual(placesMatching([byUnion, half], 'রানীপুকুর').map((h) => h.id), ['gov-1'], 'and is found by its Bangla name');
+  // A file from before the Bangla names came still reads: nothing is said twice.
+  const [old] = decode('rangpur', { DISTRICTS: file.DISTRICTS, UPAZILAS: file.UPAZILAS, PLACES: file.PLACES });
+  assert.equal(old.area_bn, undefined);
+});
+
+test('the areas have their Bangla names, and an upazila is written one way', async () => {
+  let unions = 0;
+  for (const d of DIVISIONS) {
+    const file = await LOADERS[d.id]();
+    assert.equal(file.DISTRICTS_BN.length, file.DISTRICTS.length);
+    assert.equal(file.UPAZILAS_BN.length, file.UPAZILAS.length);
+    assert.ok(file.DISTRICTS_BN.every((name) => /^[\u0980-\u09ff ]+$/.test(name)), `${d.id}: every district has a Bangla name`);
+    file.UPAZILAS.forEach((name, i) => { if (name) assert.match(String(file.UPAZILAS_BN[i]), /^[\u0980-\u09ff ]+$/, `${name} in ${d.id}`); });
+    for (const [key, name] of Object.entries(file.UNIONS_BN)) {
+      assert.match(key, /^\d+\|.+$/);
+      assert.ok(file.UPAZILAS[Number(key.split('|')[0])], key);
+      assert.match(name, /^[\u0980-\u09ff ]+$/, `${key}: ${name}`);
+      unions += 1;
+    }
+    // "Banaripara" and "Banari Para", "Bogura Sadar" and "Bogra Sadar": one upazila under two names in one list.
+    const plain = (name) => name.toLowerCase().replace(/\([^)]*\)/g, '').replace(/[^a-z]/g, '').replace(/(.)\1+/g, '$1');
+    const seen = new Map();
+    for (const name of file.UPAZILAS.filter(Boolean)) {
+      assert.ok(!seen.has(plain(name)), `${d.id}: "${name}" and "${seen.get(plain(name))}"`);
+      seen.set(plain(name), name);
+    }
+    assert.ok(!file.UPAZILAS.some((name) => /bogra|comilla|chittagong|barisal|jhalokati|maulvi/i.test(name)), `${d.id}: an upazila named after its district is spelt as the district is`);
+  }
+  assert.ok(unions > 2500, `${unions} unions have a Bangla name`);
+  const inBangla = all.filter((h) => h.area_bn && !/[A-Za-z]/.test(h.area_bn)).length;
+  assert.ok(inBangla > all.length * 0.8, `${inBangla} of ${all.length} places say their area wholly in Bangla`);
+});
+
+test('a hospital, clinic or diagnostic centre is the kind its names say', () => {
+  // One entry could take a higher kind from another entry of the same place, and then stood in the list as
+  // "… Diagnostic Centre" with a hospital's mark. Where both of its names say one of the three, that is its kind.
+  const THREE = ['hospital', 'clinic', 'diagnostic'];
+  const off = all.filter((h) => THREE.includes(h.type) && THREE.includes(statedKind(`${h.name} ${h.name_bn || ''}`)) && statedKind(`${h.name} ${h.name_bn || ''}`) !== h.type);
+  assert.deepEqual(off.map((h) => `${h.name}: ${h.type}`), []);
 });
 
 test('rows of a file become places', () => {

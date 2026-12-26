@@ -13,6 +13,16 @@ import { removeFiles } from './documentFiles.js';
 /** Example data (patients, follow-ups, doctors) for development and demos; never on by default in production. */
 export const SAMPLE_DATA = import.meta.env.DEV || import.meta.env.VITE_SAMPLE_DATA === 'true';
 
+/**
+ * The chamber workspace and a patient's clinic access are a model of what is planned: they keep everything on this
+ * device and are tied to no real booking. They are shown where sample data is on, and to the admin, who knows what
+ * they are; nobody else is offered them, so no doctor takes the workspace for the place their bookings arrive.
+ */
+export function useDemoScreens() {
+  const { user } = useAuth();
+  return SAMPLE_DATA || user?.role === 'admin';
+}
+
 const GUEST_KEY = 'veda_care_v1:guest';
 const LEGACY_REMINDERS_KEY = 'veda_reminders';
 // Earlier versions kept a second copy of the account's checks here, readable by whoever used the device next.

@@ -345,7 +345,7 @@ const doctorProfile = (b) => ({
 
 router.post('/doctors', async (req, res) => {
   const b = req.body || {};
-  const name = v.requiredString(b.name, 'Name', { max: 120 });
+  const name = v.personName(b.name, { max: 120 });
   const email = v.email(b.email);
   const password = v.password(b.password);
   const profile = doctorProfile(b);
@@ -375,7 +375,7 @@ router.post('/doctors', async (req, res) => {
 
 router.put('/doctors/:id', async (req, res) => {
   const b = req.body || {};
-  const name = b.name === undefined ? undefined : v.requiredString(b.name, 'Name', { max: 120 });
+  const name = b.name === undefined ? undefined : v.personName(b.name, { max: 120 });
   const email = b.email === undefined ? undefined : v.email(b.email);
   const fields = { name, ...doctorProfile(b), is_active: v.optionalBoolean(b.is_active, 'Active') };
 
@@ -509,8 +509,9 @@ router.put('/consultations/:id/status', async (req, res) => {
   }
   await updateRow('consultations', req.params.id, { status, meeting_link: meetingLink }, { touch: true, label: 'Consultation' });
   if (before.status !== status) {
-    // The doctor hears about a visit that is now on, or no longer on; the patient about the clinic's answer.
-    const calledOff = status === 'cancelled' && before.status === 'confirmed';
+    // The doctor hears about a visit that is now on, or no longer on (they were told when it was asked for);
+    // the patient about the clinic's answer.
+    const calledOff = status === 'cancelled' && before.status !== 'in_progress';
     if (status === 'confirmed' || calledOff) await alertDoctor(before.doctor_id);
     if (status === 'confirmed' || status === 'cancelled') await alertPatient(before.user_id);
   }

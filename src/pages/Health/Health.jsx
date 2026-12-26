@@ -187,7 +187,7 @@ const checkLink = (h) => (h.condition
   : `/symptom-checker?q=${encodeURIComponent(h.title)}`);
 
 export function History() {
-  const { t, language, day } = useLang();
+  const { t, serverText, language, day } = useLang();
   const { history, loading, unreachable, reload } = useHistory();
   const clearHistory = useClearHistory();
   const showToast = useToast();
@@ -201,7 +201,7 @@ export function History() {
       reload();
       setAsking(false);
       showToast(t('History cleared'));
-    } catch (err) { setError(err.message); }
+    } catch (err) { setError(serverText(err.message)); }
   };
 
   return (

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { KINDS, isCarePlace, kindOf, plainName, properName, splitScripts, tidyName } from './placeRules.js';
+import { isCarePlace, kindOf, KINDS, plainName, properName, splitScripts, statedKind, tidyName } from './placeRules.js';
 
 test('names compare without capitals and punctuation', () => {
   assert.equal(plainName('Square Hospitals Ltd.'), plainName('square  hospitals, LTD'));
@@ -57,6 +57,18 @@ test('a place is the kind its own name says it is', () => {
   assert.equal(kindOf('Talha Health Care Ltd', 'diagnostic'), 'diagnostic');
   assert.equal(kindOf('Clinical Lab', 'hospital'), 'hospital');
   assert.equal(kindOf('Medinova', 'something else'), 'hospital');
+});
+
+test('what a name states is told apart from what it was only tagged as', () => {
+  assert.equal(statedKind('Holy Health Hospital and Diagnostic Center'), 'hospital');
+  assert.equal(statedKind('Diba Nishi Diagnostic Centre'), 'diagnostic');
+  assert.equal(statedKind('Green Health Limited'), null);
+  assert.equal(statedKind(''), null);
+  assert.equal(statedKind(undefined), null);
+  // "Clinical" is not "clinic", in either script: a clinical laboratory is where tests are done.
+  for (const name of ['Chevron Clinical Laboratory', 'শেভরন ক্লিনিক্যাল ল্যাবরেটরী', 'Metro Clinical Pathology মেট্রো ক্লিনিক্যাল প্যাথলজি']) assert.equal(statedKind(name), 'diagnostic', name);
+  assert.equal(statedKind('মুক্তি ক্লিনিক'), 'clinic');
+  assert.equal(statedKind('মা ক্লিনিক এন্ড ক্লিনিক্যাল ল্যাব'), 'clinic', 'a clinic that also has a laboratory is a clinic');
 });
 
 test('a name is written as a name', () => {

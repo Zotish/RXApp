@@ -51,8 +51,8 @@ const fromBooking = (b) => ({
 
 const REFRESH_MS = 30_000; // so a confirmation shows up while someone waits for it
 
-/** Appointments from the account plus any sample bookings on this device. */
-export function useAppointments() {
+/** Appointments from the account plus any sample bookings on this device. `refreshMs`: how often the account is asked again. */
+export function useAppointments(refreshMs = REFRESH_MS) {
   const { user } = useAuth();
   const { care, change } = useCare();
   const userId = user?.id;
@@ -70,10 +70,33 @@ export function useAppointments() {
       .catch(() => setServer((s) => (s.userId === userId && s.status === 'ready' ? s : { userId, items: [], status: 'error' })));
   }, [userId, change]);
   useEffect(() => { load(); }, [load]);
-  useRefresh(load, REFRESH_MS);
+  useRefresh(load, refreshMs);
 
   // Never show one account's appointments to another.
   const mine = server.userId === userId ? server : { items: [], status: 'loading' };
   const status = userId ? mine.status : 'ready';
   return { appointments: sortAppointments([...care.bookings.map(fromBooking), ...(userId ? mine.items : [])]), status, reload: load };
+}
+
+const WAITING_MS = 60_000;
+
+/** For a doctor: how many bookings wait for their own answer. Always 0 for anyone else, who is not asked about either. */
+export function useWaitingVisits() {
+  const { user } = useAuth();
+  const userId = ['doctor', 'admin'].includes(user?.role) ? user.id : null;
+  const [waiting, setWaiting] = useState({ userId: null, count: 0 });
+
+  const load = useCallback(() => {
+    if (!userId) return;
+    publicAPI.getMyConsultations()
+      .then((data) => {
+        const mine = (data.consultations || []).map(fromServer).filter((a) => a.asDoctor && a.status === 'pending' && isUpcoming(a));
+        setWaiting({ userId, count: mine.length });
+      })
+      .catch(() => { /* the last number stays until the next try */ });
+  }, [userId]);
+  useEffect(() => { load(); }, [load]);
+  useRefresh(load, WAITING_MS);
+
+  return userId && waiting.userId === userId ? waiting.count : 0;
 }

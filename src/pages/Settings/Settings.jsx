@@ -6,6 +6,7 @@ import { setNotifications, setVoiceAlerts, toggleAlertKind } from '../../care/ca
 import { askForNotifications, speakAlert, stopSpeaking } from '../../care/notifications.js';
 import { ALERT_KINDS, alertLanguage, sampleAlertText } from '../../care/voiceAlerts.js';
 import { useAuth } from '../../context/AuthContext';
+import { MIN_PASSWORD_LENGTH, isEasyPassword } from '../../features/account/passwordRules.js';
 import { useClearHistory } from '../../features/conditions/useHistory';
 import { useLang } from '../../i18n/LanguageContext';
 import Icon from '../../ui/Icon';
@@ -16,7 +17,7 @@ import useGoBack from '../../ui/useGoBack.js';
 import { SignedIn } from '../Profile/Profile';
 
 export default function Settings() {
-  const { t } = useLang();
+  const { t, serverText } = useLang();
   const { user } = useAuth();
   const { care, change, reset } = useCare();
   const clearHistory = useClearHistory();
@@ -35,7 +36,7 @@ export default function Settings() {
       await clearHistory();
       close();
       showToast(t('History cleared'));
-    } catch (err) { setError(err.message); }
+    } catch (err) { setError(serverText(err.message)); }
   };
   const resetData = () => {
     stopSpeaking();
@@ -86,7 +87,7 @@ export default function Settings() {
 }
 
 export function ChangePassword() {
-  const { t } = useLang();
+  const { t, serverText } = useLang();
   const { changePassword } = useAuth();
   const showToast = useToast();
   const goBack = useGoBack('/settings');
@@ -99,15 +100,17 @@ export function ChangePassword() {
     e.preventDefault();
     setError('');
     if (!form.current) { setError(t('Enter your current password.')); return; }
-    if (form.next.length < 8) { setError(t('The password must be at least 8 characters.')); return; }
+    if (form.next.length < MIN_PASSWORD_LENGTH) { setError(t('The password must be at least 8 characters.')); return; }
     if (form.next !== form.confirm) { setError(t('The new passwords do not match.')); return; }
+    if (form.next === form.current) { setError(t('The new password must be different from the current one')); return; }
+    if (isEasyPassword(form.next)) { setError(t('This password is too easy to guess. Choose another one.')); return; }
     setBusy(true);
     try {
       await changePassword(form.current, form.next);
       goBack();
       showToast(t('Password changed. Other devices are signed out.'));
     } catch (err) {
-      setError(err.message);
+      setError(serverText(err.message));
       setBusy(false);
     }
   };
@@ -130,7 +133,7 @@ export function ChangePassword() {
 }
 
 export function DeleteAccount() {
-  const { t } = useLang();
+  const { t, serverText } = useLang();
   const { user, deleteAccount } = useAuth();
   const navigate = useNavigate();
   const showToast = useToast();
@@ -149,7 +152,7 @@ export function DeleteAccount() {
       forgetCare(id);
       showToast(t('Account deleted'));
     } catch (err) {
-      setError(err.message);
+      setError(serverText(err.message));
       setBusy(false);
     }
   };

@@ -50,8 +50,9 @@ import { fileURLToPath } from 'node:url';
 import saved from '../src/data/bangladeshHospitals.js';
 import { DIVISIONS } from '../src/data/divisions.js';
 import { distanceKm, namesOf, samePlace, savedFor } from '../src/features/nearby/hospitals.js';
-import { KINDS, isCarePlace, kindOf, plainName, properName, tidyName } from '../src/features/nearby/placeRules.js';
+import { KINDS, isCarePlace, kindOf, plainName, properName, statedKind, tidyName } from '../src/features/nearby/placeRules.js';
 import { CELL, MARGIN, cellOf } from '../src/features/nearby/cells.js';
+import { DISTRICTS_BN, areaNames } from './area-names.mjs';
 import { alsoCalled, isTheHospital } from './map-names.mjs';
 import { SPELT_NOW, soundOf, soundsAlike, soundsWithin } from './name-sounds.mjs';
 
@@ -72,6 +73,25 @@ const divisionOf = (name) => DIVISIONS.findIndex((d) => d.names.some((n) => n.to
 /* Districts are written the way the government writes them now; the map's export still has some older spellings. */
 const DISTRICT_NOW = { Barisal: 'Barishal', Bogra: 'Bogura', Brahamanbaria: 'Brahmanbaria', Nawabganj: 'Chapainawabganj', Chittagong: 'Chattogram', Comilla: 'Cumilla', Jessore: 'Jashore', Jhalokati: 'Jhalokathi', Maulvibazar: 'Moulvibazar', Netrakona: 'Netrokona', Khagrachari: 'Khagrachhari' };
 const district = (name) => DISTRICT_NOW[name] || name || '';
+/* An upazila is written one way. The registry and the map spell 47 of them differently ("Banaripara" and "Banari
+   Para", "Bogura Sadar" and "Bogra Sadar"), and so one upazila showed under two names. The spelling on the right is
+   the registry's, which is the government's own; where the registry itself has two, or an older one than the
+   district's ("Maulvibazar Sadar" in Moulvibazar, "Chittogram Port"), the one that goes with the district's name.
+   Each pair was looked at: Dhamrai and Demra, Ramganj and Ramgati, Nasirnagar and Nabinagar, Amtali and Taltali
+   sound alike and are four pairs of different upazilas. */
+const UPAZILA_NOW = {
+  Sabujbagh: 'Sabujbag', Shahbagh: 'Shahbag', 'Sher-e-bangla Nagar': 'Sher-e-Bangla Nagar', 'Kuliar Char': 'Kuliarchar', 'Tungi Para': 'Tungipara',
+  'Kotali Para': 'Kotalipara', 'Shib Char': 'Shibchar', 'Balia Kandi': 'Baliakandi', Roypur: 'Raipur', 'Noakhali Sadar (Sudharam)': 'Noakhali Sadar',
+  'Baghai Chhari': 'Baghaichari', 'Belai Chhari': 'Belaichari', 'Jurai Chhari': 'Juraichari', 'Kawkhali (Betbunia)': 'Kowkhali', 'Brahman Para': 'Brahmanpara',
+  Manoharganj: 'Monoharganj', 'Comilla Adarsha Sadar': 'Cumilla Adarsha Sadar', 'Comilla Sadar Dakshin': 'Cumilla Sadar Dakshin', Fatikchhari: 'Fatikchari',
+  'Chittagong Port': 'Chattogram Port', 'Chittogram Port': 'Chattogram Port', 'Haim Char': 'Haimchar', Naikhongchhari: 'Naikhongchari', Rowangchhari: 'Rowangchari',
+  Manikchhari: 'Manikchari', 'Ullah Para': 'Ullahpara', 'Bogra Sadar': 'Bogura Sadar', 'Nawabganj Sadar': 'Chapainawabganj Sadar', Paikgachha: 'Paikgacha',
+  'Bagher Para': 'Bagherpara', Chaugachha: 'Chaugacha', Jhikargachha: 'Jhikargacha', Manirampur: 'Monirampur', 'Mujib Nagar': 'Mujibnagar', 'Kala Para': 'Kalapara',
+  'Banari Para': 'Banaripara', 'Barisal Sadar (Kotwali)': 'Barishal Sadar', Burhanuddin: 'Borhanuddin', 'Char Fasson': 'Charfasson', Charfession: 'Charfasson',
+  'Jhalokati Sadar': 'Jhalokathi Sadar', 'Maulvibazar Sadar': 'Moulvibazar Sadar', 'Maulvi Bazar Sadar': 'Moulvibazar Sadar', 'Beani Bazar': 'Beanibazar',
+  Golabganj: 'Golapganj', Saghatta: 'Saghata', 'Mitha Pukur': 'Mithapukur', Gaffargaon: 'Gafargaon', Gauripur: 'Gouripur', Muktagachha: 'Muktagacha',
+};
+const upazilaNow = (name) => UPAZILA_NOW[name] || name || '';
 const spaced = (text) => String(text || '').replace(/\s+/g, ' ').trim();
 const left = (table, why) => { table[why] = (table[why] || 0) + 1; };
 const fromRegistryId = (h) => h.id[0] === 'g' || h.id[0] === 'a'; // "a": known by its area only, see "the large hospitals"
@@ -635,7 +655,14 @@ function takeFrom(twin, place) {
   const hadBangla = Boolean(twin.name_bn);
   twin.name_bn ||= place.name_bn || (banglaOnly(place) && !banglaOnly(twin) ? place.name : null);
   if (!twin.phone && place.phone) Object.assign(twin, { phone: place.phone, phoneFrom: place.phoneFrom || '' });
-  if (RANK[place.kind] > RANK[twin.kind] && !(fromOvertureId(place) && fromMapId(twin))) twin.kind = place.kind;
+  if (RANK[place.kind] > RANK[twin.kind] && !(fromOvertureId(place) && fromMapId(twin))) {
+    // One facility in the registry twice, as the hospital and again for its laboratory or its clinic ("Holy Health
+    // Diagnostic Center" and "Holy Health Hospital and Diagnostic Center"): the row that says it is the hospital has
+    // the name to show. It is put in when the files are written, so that nothing is matched by another name meanwhile.
+    const both = (h) => `${h.name} ${h.name_bn || ''}`;
+    if (fromRegistryId(twin) && fromRegistryId(place) && statedKind(both(twin)) && statedKind(both(place)) === place.kind) twin.shown = { name: place.name, name_bn: place.name_bn || null };
+    twin.kind = place.kind;
+  }
   if (fromOvertureId(twin) && fromRegistryId(place)) {
     // A row that was left out for its position names one of Overture's places. The registry names the facility's
     // upazila itself, which is surer than what stands around the pin; and where the page has a Bangla name only, or
@@ -749,6 +776,24 @@ for (const row of adrift.filter((r) => !r.adopted).sort((x, y) => worth(y) - wor
   byAreaOnly[!village ? 'a hospital, clinic or diagnostic centre listed by its upazila' : row.extra ? 'a village clinic or union centre listed by its union' : 'a village clinic or union centre listed by its upazila (no union named)'] += 1;
 }
 
+/* ---------- what a place is shown as ---------- */
+/* A hospital, a clinic or a diagnostic centre is what its name says: one entry may have taken a higher kind from
+   another entry of the same place ("Diba Nishi Diagnostic Centre" from a page called "Diba Nishi Clinic"), and then
+   stood in the list with one kind's name and another kind's mark. Where the name says nothing, the kind it was given
+   stays. A village clinic or a union's centre is what the registry's type says, whatever its typist made of the name. */
+const BY_ITS_NAME = new Set(['hospital', 'clinic', 'diagnostic']);
+let renamed = 0;
+let rekinded = 0;
+for (const h of kept) {
+  if (h.shown && h.shown.name !== h.name) { Object.assign(h, h.shown); renamed += 1; }
+  const said = BY_ITS_NAME.has(h.kind) ? statedKind(`${h.name} ${h.name_bn || ''}`) : null;
+  if (BY_ITS_NAME.has(said) && said !== h.kind) { h.kind = said; rekinded += 1; }
+}
+
+/* The Bangla names of the areas, read off the registry's own Bangla names (scripts/area-names.mjs). */
+const areasBn = areaNames(registry.map((r) => ({ district: district(spaced(r.District)), upazila: upazilaNow(spaced(r.Upazila)), union: spaced(r.Union), bangla: r.Namebn })));
+const inBangla = { upazilas: [0, 0], unions: [0, 0] };
+
 /* ---------- 4. one file for each division ---------- */
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(OUT, { recursive: true });
@@ -758,11 +803,25 @@ let bytes = 0;
 DIVISIONS.forEach((d, at) => {
   const places = kept.filter((h) => h.division === at).sort((a, b) => a.id.localeCompare(b.id));
   const districts = [...new Set(places.map((h) => h.district))].sort();
-  const upazilas = [...new Set(places.map((h) => h.upazila))].sort();
+  const upazilas = [...new Set(places.map((h) => upazilaNow(h.upazila)))].sort();
+  // Each upazila's district, to ask for its Bangla name: two upazilas of one name in two districts may be written differently.
+  const districtOf = new Map(places.map((h) => [upazilaNow(h.upazila), h.district]));
+  const upazilasBn = upazilas.map((name) => (name && areasBn.upazila(districtOf.get(name), name)) || 0);
+  upazilas.forEach((name, i) => { if (name) { inBangla.upazilas[1] += 1; if (upazilasBn[i]) inBangla.upazilas[0] += 1; } });
+  const unionsBn = {};
+  for (const h of places) {
+    if (!fromRegistryId(h) || !h.extra) continue;
+    const key = `${upazilas.indexOf(upazilaNow(h.upazila))}|${h.extra}`;
+    if (key in unionsBn) continue;
+    unionsBn[key] = areasBn.union(h.district, upazilaNow(h.upazila), h.extra) || 0;
+    inBangla.unions[1] += 1;
+    if (unionsBn[key]) inBangla.unions[0] += 1;
+  }
+  for (const key of Object.keys(unionsBn)) if (!unionsBn[key]) delete unionsBn[key];
   const rows = places.map((h) => {
     // A registry entry whose position Overture's pin confirms ("c"), or that was moved to the pin ("q"); Overture's number is marked.
     const id = fromRegistryId(h) && (h.agreed || h.pinned) ? `${h.agreed ? 'c' : 'q'}${h.id.slice(1)}` : h.id;
-    const row = [id, h.name, h.name_bn || 0, h.lat, h.lon, KINDS.indexOf(h.kind), districts.indexOf(h.district), upazilas.indexOf(h.upazila), h.phone ? `${h.phoneFrom === 'overture' ? '~' : ''}${h.phone}` : 0, h.extra || 0];
+    const row = [id, h.name, h.name_bn || 0, h.lat, h.lon, KINDS.indexOf(h.kind), districts.indexOf(h.district), upazilas.indexOf(upazilaNow(h.upazila)), h.phone ? `${h.phoneFrom === 'overture' ? '~' : ''}${h.phone}` : 0, h.extra || 0];
     while (row.length > 8 && row.at(-1) === 0) row.pop(); // only the mobile number and the address or union may be left off
     return JSON.stringify(row);
   });
@@ -773,6 +832,12 @@ DIVISIONS.forEach((d, at) => {
    https://cdla.dev/permissive-2-0/ , and from Foursquare, © 2024 Foursquare Labs, Inc., under Apache 2.0). */
 export const DISTRICTS = ${JSON.stringify(districts)};
 export const UPAZILAS = ${JSON.stringify(upazilas)};
+/** The same in Bangla, name for name; 0 where no Bangla name is known. The upazilas' names are read off the registry's
+    own Bangla names (scripts/area-names.mjs), as are the unions' below. */
+export const DISTRICTS_BN = ${JSON.stringify(districts.map((name) => DISTRICTS_BN[name] || 0))};
+export const UPAZILAS_BN = ${JSON.stringify(upazilasBn)};
+/** A union's Bangla name, by "its upazila's place in UPAZILAS|its name as the rows write it". A union that is not here has none. */
+export const UNIONS_BN = JSON.parse(${quoted(JSON.stringify(unionsBn))});
 /** [id, name, Bangla name or 0, lat, lon, kind (its place in KINDS), district, upazila, mobile number or 0,
      for a map entry ("n…", "w…", "r…") its address, for a registry entry ("g…", or "a…" when only its upazila is known) its union].
      A registry entry whose own position Overture's pin confirms starts with "c" instead of "g"; one that was moved
@@ -805,6 +870,7 @@ const count = (test) => kept.filter(test).length;
 const atRegistry = (h) => fromRegistryId(h) && !h.pinned && !h.rough;
 console.log(`${kept.length} places written to src/data/hospitals/ (${Math.round(bytes / 1024)} KB in ${DIVISIONS.length} files): ${count(fromMapId)} at the map's position${mapDay ? ` (map of ${mapDay})` : ''}, ${count(atRegistry)} at the registry's (registry of ${registryDay}), ${count((h) => h.pinned || fromOvertureId(h))} at Overture's pin${overtureDay ? ` (release of ${overtureDay})` : ''}, ${count((h) => h.rough)} known by their upazila only`);
 if (overtureFile) console.log(`Overture: ${count((h) => h.agreed)} registry entries stand where Overture's pin confirms them, ${count((h) => h.pinned)} were moved to its pin, and ${count(fromOvertureId)} places are Overture's alone (${count((h) => fromOvertureId(h) && h.registered)} of them named by a registry row that had been left out for its position: ${adopted} such rows in all).`);
+console.log(`Shown: ${renamed} places under the name of the row that says they are a hospital or clinic, ${rekinded} as the kind their name says. Bangla names for ${inBangla.upazilas[0]} of ${inBangla.upazilas[1]} upazilas and ${inBangla.unions[0]} of ${inBangla.unions[1]} unions.`);
 table(`The map: ${features.length} entries, ${fromMap.length} taken. Left out:`, mapLeft);
 table(`The registry: ${registry.length} rows, ${fromRegistry.length} taken. Left out:`, registryLeft);
 table(`Registry rows left out for their position that no pin could be found for (${Object.values(byAreaOnly).reduce((sum, n) => sum + n, 0)}):`, byAreaOnly);

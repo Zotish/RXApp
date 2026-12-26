@@ -1,8 +1,9 @@
 /* Follow-ups, the patient's side: dates set by a linked clinic, clinic access, and when to be reminded.
-   The clinic is the chamber workspace on this same device; nothing is sent anywhere yet. */
+   The clinic is the chamber workspace on this same device; nothing is sent anywhere yet. So clinic access is a demo
+   screen like the workspace itself (CareContext useDemoScreens), and is offered only where that is. */
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { useCare } from '../../care/CareContext';
+import { useCare, useDemoScreens } from '../../care/CareContext';
 import * as store from '../../care/careStore.js';
 import { useAuth } from '../../context/AuthContext';
 import { useLang } from '../../i18n/LanguageContext';
@@ -15,17 +16,18 @@ import useGoBack from '../../ui/useGoBack.js';
 export function FollowUps() {
   const { t } = useLang();
   const { care } = useCare();
+  const demo = useDemoScreens();
   const all = store.ownFollows(care);
   const next = all.filter(store.isScheduled);
   const past = all.filter((f) => !store.isScheduled(f));
-  const row = (f) => <FollowRow key={f.id} follow={f} title={care.clinic.name} to={`/follow-ups/${f.id}`} />;
+  const row = (f) => <FollowRow key={f.id} follow={f} title={t(care.clinic.name)} to={`/follow-ups/${f.id}`} />;
   return (
     <>
       <Title>{t('Follow-ups')}</Title>
-      {next.length ? <div className="list">{next.map(row)}</div> : <Empty>{care.linked ? t('No upcoming follow-ups') : t('No clinic linked')}</Empty>}
+      {next.length ? <div className="list">{next.map(row)}</div> : <Empty>{care.linked || !demo ? t('No upcoming follow-ups') : t('No clinic linked')}</Empty>}
       {past.length > 0 && <><h2 className="minor-title">{t('Past visits')}</h2><div className="list">{past.map(row)}</div></>}
       <div className="sp12" />
-      <Row lead="building" label={t('Clinic access')} sub={care.linked ? care.clinic.name : t('Not linked')} to="/follow-ups/clinic" />
+      {demo && <Row lead="building" label={t('Clinic access')} sub={care.linked ? t(care.clinic.name) : t('Not linked')} to="/follow-ups/clinic" />}
       <Row lead="bell" label={t('Reminder preferences')} to="/follow-ups/reminders" />
     </>
   );
@@ -42,7 +44,7 @@ export function FollowUpDetail() {
   return (
     <>
       <Title>{t('Follow-up details')}</Title>
-      <PersonTop icon="doctor" name={care.clinic.name} sub={t('In-person follow-up')} />
+      <PersonTop icon="doctor" name={t(care.clinic.name)} sub={t('In-person follow-up')} />
       <Detail label={t('Date')}>{day(f.date)}</Detail>
       <Detail label={t('Time')}>{time(f.time)}</Detail>
       <Detail label={t('Status')}>{t(store.followStatus(f))}</Detail>
@@ -66,7 +68,7 @@ export function ClinicAccess() {
   return (
     <>
       <Title>{t('Clinic access')}</Title>
-      <PersonTop icon="building" name={care.clinic.name} sub={care.linked ? t('Connected') : t('Not connected')} />
+      <PersonTop icon="building" name={t(care.clinic.name)} sub={care.linked ? t('Connected') : t('Not connected')} />
       <p className="section-copy">{t('Share your appointment and follow-up schedule with this sample chamber. Access can be revoked at any time.')}</p>
       <div className="sp18" />
       <Button onClick={toggle}>{care.linked ? t('Revoke access') : t('Allow sample access')}</Button>

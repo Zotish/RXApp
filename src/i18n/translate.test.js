@@ -4,7 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  DUE_FILTERS, FAMILY_ROLES, FOLLOW_LEADS, FOLLOW_STATUSES, PLANS, READINESS_ITEMS, RECORD_KINDS, sampleCare,
+  DEFAULT_CLINIC_NAME, DUE_FILTERS, FAMILY_ROLES, FOLLOW_LEADS, FOLLOW_STATUSES, PLANS, READINESS_ITEMS, RECORD_KINDS, SAMPLE_CLINIC_NAME, emptyCare, sampleCare,
 } from '../care/careStore.js';
 import { ALERT_KINDS } from '../care/voiceAlerts.js';
 import { BODY_AREAS } from '../features/conditions/bodyAreas.js';
@@ -44,6 +44,10 @@ test('lists shown through t(…) have Bangla versions too', () => {
     ...sample.people.flatMap((p) => [p.name, p.role]), ...sample.reminders.map((r) => r.name),
     ...sample.notes.flatMap((n) => [n.title, n.date]), ...sample.records.map((r) => r.name), ...sample.follows.map((f) => f.note),
     ...sample.savedDoctors.map((d) => d.specialization), sample.clinic.role, sample.visitQuestion,
+    // A chamber nobody has named, and what a doctor is asked before an answer to a booking is sent (Appointments.jsx DOCTOR_STEPS).
+    emptyCare().clinic.name, sample.clinic.name, DEFAULT_CLINIC_NAME, SAMPLE_CLINIC_NAME,
+    'Visit accepted', 'Decline this booking?', 'Booking declined', 'Cancel this visit?', 'Cancel visit', 'Visit cancelled', 'Mark as completed?', 'Mark as completed',
+    'Visit completed', 'The patient is told. It cannot be reopened.', 'It cannot be reopened.',
     'Pending', 'Confirmed', 'In progress', 'Completed', 'Cancelled', 'Declined', 'Critical', 'Moderate',
     'Morning', 'Afternoon', 'Night', 'Emergency', 'Phone', 'Ambulance', 'Helpline', 'Requests', 'Due / overdue', 'Family medicine',
   ];

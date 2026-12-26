@@ -10,7 +10,8 @@ import MapWithList from '../../features/nearby/MapWithList';
 import {
   RADII_KM, directionsUrl, freshPlace, phoneNumbers, placeName, savedById, telHref,
 } from '../../features/nearby/hospitals.js';
-import { KIND_NAMES } from '../../features/nearby/kinds.js';
+import KindMark from '../../features/nearby/KindMark';
+import { KIND_NAMES, markOf } from '../../features/nearby/kinds.js';
 import { KINDS } from '../../features/nearby/placeRules.js';
 import {
   chooseArea, chooseKind, findPlace, retryHospitals, retryLocation, showMatching, startHospitals, useHospitals,
@@ -22,9 +23,13 @@ import { Button, Detail, Empty, FilterButton, Loading, Row, Title } from '../../
 import Sheet from '../../ui/Sheet';
 import { useToast } from '../../ui/ToastContext';
 
+/** A place's own page. The address names the division its file is in, so a link sent to somebody opens without
+    looking through the whole country (useHospitals findPlace). */
+const placePath = (place) => `/nearby/${encodeURIComponent(place.id)}${place.division ? `?in=${encodeURIComponent(place.division)}` : ''}`;
+
 function usePlaceText() {
   const { t, bn, num } = useLang();
-  const type = (h) => t((KIND_NAMES[h.type] || KIND_NAMES.hospital)[0]);
+  const type = (h) => t(KIND_NAMES[markOf(h.type)][0]);
   const exact = (km) => (km < 1
     ? t('{n} m', { n: Math.round(km * 1000) })
     : t('{km} km', { km: num(km, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) }));
@@ -33,7 +38,9 @@ function usePlaceText() {
   const divisionName = (d) => (bn ? `${d.bn} বিভাগ` : `${d.en} division`);
   // A place saved before Bangla names existed still gets its Bangla name from the built-in list.
   const nameOf = (h) => placeName(h.name_bn ? h : { ...h, name_bn: savedById(h.id)?.name_bn }, bn);
-  return { type, distance, divisionName, nameOf };
+  // "Bahagili, Kishoreganj, Nilphamari", in Bangla where the names are known in Bangla.
+  const areaOf = (h) => (bn && h.area_bn) || h.area;
+  return { type, distance, divisionName, nameOf, areaOf };
 }
 
 const ROWS_AT_ONCE = 300; // a whole division has thousands of places: more rows than a phone should hold at once
@@ -41,13 +48,13 @@ const ROWS_AT_ONCE = 300; // a whole division has thousands of places: more rows
     not built again each time something else on the page changes. The nearest come first; the rest on request. */
 const PlaceRows = memo(function PlaceRows({ places, showDistance, onOpen }) {
   const { t } = useLang();
-  const { type, distance, nameOf } = usePlaceText();
+  const { type, distance, nameOf, areaOf } = usePlaceText();
   const [limit, setLimit] = useState(ROWS_AT_ONCE);
   const shown = places.slice(0, limit);
   // The places known by their area only come last (useHospitals sorts them so), under a line that says what they are.
   const known = shown.findIndex((h) => h.rough);
   const row = (h) => (
-    <Row key={h.id} bold label={nameOf(h)} sub={showDistance ? `${type(h)} · ${h.rough ? t('in {place}', { place: h.area }) : distance(h.km, h.unsure)}` : type(h)} onClick={() => onOpen(h)} />
+    <Row key={h.id} bold mark={<KindMark kind={h.type} />} label={nameOf(h)} sub={showDistance ? `${type(h)} · ${h.rough ? t('in {place}', { place: areaOf(h) }) : distance(h.km, h.unsure)}` : type(h)} onClick={() => onOpen(h)} />
   );
   return (
     <>
@@ -89,8 +96,8 @@ function KindSheet({ kind, onPick, onClose }) {
   return (
     <Sheet title={t('Kind of place')} onClose={onClose}>
       <div className="list">
-        <Row label={t('All places')} tail={kind === 'all' ? 'check' : ''} onClick={() => onPick('all')} />
-        {KINDS.map((k) => <Row key={k} label={t(KIND_NAMES[k][1])} tail={kind === k ? 'check' : ''} onClick={() => onPick(k)} />)}
+        <Row mark={<KindMark kind="all" />} label={t('All places')} tail={kind === 'all' ? 'check' : ''} onClick={() => onPick('all')} />
+        {KINDS.map((k) => <Row key={k} mark={<KindMark kind={k} />} label={t(KIND_NAMES[k][1])} tail={kind === k ? 'check' : ''} onClick={() => onPick(k)} />)}
       </div>
     </Sheet>
   );
@@ -113,7 +120,7 @@ export function Nearby() {
   useEffect(startHospitals, []);
 
   // A distance that was measured from a division's main city is not carried along: it is not the person's distance.
-  const open = useCallback((place) => navigate(`/nearby/${encodeURIComponent(place.id)}`, { state: { place: showDistance ? place : { ...place, km: undefined } } }), [navigate, showDistance]);
+  const open = useCallback((place) => navigate(placePath(place), { state: { place: showDistance ? place : { ...place, km: undefined } } }), [navigate, showDistance]);
   const show = useCallback((view) => setParams(view === 'list' ? { view } : {}, { replace: true }), [setParams]);
   const pick = (next) => { setChoosing(false); chooseArea(next); };
   const pickKind = (next) => { setFiltering(false); chooseKind(next); };
@@ -234,7 +241,8 @@ export function HospitalDetail() {
   const { id } = useParams();
   const { state } = useLocation();
   const { t } = useLang();
-  const { type, distance, divisionName, nameOf } = usePlaceText();
+  const { type, distance, divisionName, nameOf, areaOf } = usePlaceText();
+  const [params] = useSearchParams();
   const { care, change } = useCare();
   const { places, division, here, accuracy, knowsWhere } = useHospitals();
   const showToast = useToast();
@@ -248,25 +256,26 @@ export function HospitalDetail() {
   const place = freshPlace(fresh, copy, Boolean(savedById(id)));
 
   // Opened by its address (a saved link, a reload): the place is looked up in the country's files, first where the
-  // copy says it is.
+  // copy says it is, or in the division the link names ("?in=dhaka").
   const [nearLat, nearLon] = copy ? [copy.lat, copy.lon] : [];
+  const linkedIn = params.get('in');
   useEffect(() => {
     let here = true;
-    findPlace(id, nearLat ? [nearLat, nearLon] : null).then(() => { if (here) setLooked(id); });
+    findPlace(id, nearLat ? [nearLat, nearLon] : null, linkedIn).then(() => { if (here) setLooked(id); });
     return () => { here = false; };
-  }, [id, nearLat, nearLon]);
+  }, [id, nearLat, nearLon, linkedIn]);
   if (!place) return looked === id ? <Navigate to="/nearby" replace /> : <Loading>{t('Loading…')}</Loading>;
 
   const saved = care.savedFacilities.some((h) => h.id === place.id);
   const numbers = phoneNumbers(place);
-  const where = place.address || place.area || (listed && division ? divisionName(division) : '');
+  const where = place.address || areaOf(place) || (listed && division ? divisionName(division) : '');
   // What comes from a list as it stands there, unchecked by anybody here, so the person knows to make sure first:
   // the government's list as each facility typed it in, and Overture's list of places, where a pin may be off or
   // the place gone.
   const fromRegistry = numbers.length > 0 && place.phoneFrom === 'registry';
   const fromOverture = numbers.length > 0 && place.phoneFrom === 'overture';
   let unchecked = '';
-  if (place.rough) unchecked = t('Veda only knows that this place is in {place}, not where in it. Search for it on the map, or call first.', { place: place.area });
+  if (place.rough) unchecked = t('Veda only knows that this place is in {place}, not where in it. Search for it on the map, or call first.', { place: areaOf(place) });
   else if (place.source === 'overture') {
     unchecked = numbers.length > 0
       ? t('The position is from Overture Maps, an open list of places. Veda has not checked it, so call before you go.')
@@ -323,7 +332,7 @@ export function SavedCare() {
       <p className="section-caption">{t('Facilities')}</p>
       <div className="list">
         {care.savedFacilities.map((h) => (
-          <Row key={h.id} bold lead="pin" label={nameOf(h)} sub={type(h)} to={`/nearby/${encodeURIComponent(h.id)}`} state={{ place: h }} />
+          <Row key={h.id} bold mark={<KindMark kind={h.type} />} label={nameOf(h)} sub={type(h)} to={placePath(h)} state={{ place: h }} />
         ))}
         {!care.savedFacilities.length && <Empty>{t('No saved facilities')}</Empty>}
       </div>

@@ -9,6 +9,9 @@
    ============================================= */
 
 export const CARE_VERSION = 1;
+/** What a chamber is called until its doctor names it. Screens show it through t(…), so it reads in the person's language. */
+export const DEFAULT_CLINIC_NAME = 'My chamber';
+export const SAMPLE_CLINIC_NAME = 'Veda Sample Chamber';
 /** In the chamber's patient list, this record is the person using the app. */
 export const OWN_PATIENT_ID = 'P-001';
 /** The sample doctor whose bookings land in the sample chamber's request list. */
@@ -78,7 +81,7 @@ export function emptyCare() {
     voiceAlerts: defaultVoiceAlerts(),
     bookings: [], // sample doctors only; real appointments live on the server
     upcoming: [], // { id, date, time, name }: server appointments, copied here for alerts
-    clinic: { name: 'My chamber', hours: '', plan: 'Solo', role: 'Doctor' },
+    clinic: { name: DEFAULT_CLINIC_NAME, hours: '', plan: 'Solo', role: 'Doctor' },
     linked: false,
     followNotices: true,
     followLead: '1 day before',
@@ -107,7 +110,7 @@ export function sampleCare(today = isoDay()) {
     visitQuestion: 'What should I bring to my next appointment?',
     savedDoctors: [{ id: CHAMBER_DOCTOR_ID, name: 'Sample doctor A', specialization: 'General medicine' }],
     readiness: [true, false, false],
-    clinic: { name: 'Veda Sample Chamber', hours: 'Sat–Thu · 9 AM–5 PM', plan: 'Solo', role: 'Doctor' },
+    clinic: { name: SAMPLE_CLINIC_NAME, hours: 'Sat–Thu · 9 AM–5 PM', plan: 'Solo', role: 'Doctor' },
     linked: true,
     patients: [
       { id: OWN_PATIENT_ID, name: 'Demo user', consent: true },

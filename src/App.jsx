@@ -2,7 +2,7 @@ import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
 import { Navigate, Route, Routes, useLocation, useSearchParams } from 'react-router-dom';
 
 import AlertRunner from './care/AlertRunner';
-import { CareProvider } from './care/CareContext';
+import { CareProvider, useDemoScreens } from './care/CareContext';
 import ErrorBoundary from './components/ErrorBoundary/ErrorBoundary';
 import InstallPrompt, { NetworkBar } from './components/InstallPrompt/InstallPrompt';
 import VoiceAssistant from './components/VoiceAssistant/VoiceAssistant';
@@ -88,6 +88,15 @@ function PageLoading() {
   return <Loading>{t('Loading…')}</Loading>;
 }
 
+/** The chamber workspace and clinic access are demo screens (CareContext useDemoScreens): anybody else is sent on to `to`. */
+function DemoOnly({ to, children }) {
+  const demo = useDemoScreens();
+  const { loading } = useAuth();
+  if (demo) return children;
+  return loading ? <PageLoading /> : <Navigate to={to} replace />;
+}
+const chamberOnly = (page) => <DemoOnly to="/profile">{page}</DemoOnly>;
+
 function PhoneApp() {
   const { language } = useLang();
   const { pathname } = useLocation();
@@ -149,22 +158,22 @@ function PhoneApp() {
             <Route path="/documents/:id" element={<DocumentDetail />} />
 
             <Route path="/follow-ups" element={<FollowUps />} />
-            <Route path="/follow-ups/clinic" element={<ClinicAccess />} />
+            <Route path="/follow-ups/clinic" element={<DemoOnly to="/follow-ups"><ClinicAccess /></DemoOnly>} />
             <Route path="/follow-ups/reminders" element={<FollowReminder />} />
             <Route path="/follow-ups/:id" element={<FollowUpDetail />} />
 
-            <Route path="/chamber" element={<ChamberToday />} />
-            <Route path="/chamber/patients" element={<ChamberPatients />} />
-            <Route path="/chamber/patients/new" element={<ChamberAddPatient />} />
-            <Route path="/chamber/patients/:id" element={<ChamberPatient />} />
-            <Route path="/chamber/patients/:id/consent" element={<ChamberConsent />} />
-            <Route path="/chamber/schedule" element={<ChamberSchedule />} />
-            <Route path="/chamber/follow-ups" element={<ChamberDue />} />
-            <Route path="/chamber/follow-ups/:id" element={<ChamberEditFollow />} />
-            <Route path="/chamber/requests" element={<ChamberRequests />} />
-            <Route path="/chamber/reports" element={<ChamberReports />} />
-            <Route path="/chamber/settings" element={<ChamberSettings />} />
-            <Route path="/chamber/plans" element={<ChamberPlans />} />
+            <Route path="/chamber" element={chamberOnly(<ChamberToday />)} />
+            <Route path="/chamber/patients" element={chamberOnly(<ChamberPatients />)} />
+            <Route path="/chamber/patients/new" element={chamberOnly(<ChamberAddPatient />)} />
+            <Route path="/chamber/patients/:id" element={chamberOnly(<ChamberPatient />)} />
+            <Route path="/chamber/patients/:id/consent" element={chamberOnly(<ChamberConsent />)} />
+            <Route path="/chamber/schedule" element={chamberOnly(<ChamberSchedule />)} />
+            <Route path="/chamber/follow-ups" element={chamberOnly(<ChamberDue />)} />
+            <Route path="/chamber/follow-ups/:id" element={chamberOnly(<ChamberEditFollow />)} />
+            <Route path="/chamber/requests" element={chamberOnly(<ChamberRequests />)} />
+            <Route path="/chamber/reports" element={chamberOnly(<ChamberReports />)} />
+            <Route path="/chamber/settings" element={chamberOnly(<ChamberSettings />)} />
+            <Route path="/chamber/plans" element={chamberOnly(<ChamberPlans />)} />
 
             <Route path="/dashboard" element={<Moved when={{ 'view=history': '/history' }}><Navigate to="/my-health" replace /></Moved>} />
             <Route path="*" element={<Navigate to="/" replace />} />

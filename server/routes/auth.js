@@ -37,7 +37,7 @@ router.post('/register', authLimiter, async (req, res) => {
   const body = req.body || {};
   const email = v.email(body.email);
   const password = v.password(body.password);
-  const name = v.requiredString(body.name, 'Name', { max: 80 });
+  const name = v.personName(body.name);
   const phone = v.phone(body.phone) ?? null;
   const language = v.LANGUAGES.includes(body.language) ? body.language : 'en';
   const ageGroup = v.AGE_GROUPS.includes(body.age_group) ? body.age_group : null;
@@ -95,7 +95,7 @@ router.put('/profile', authenticate, async (req, res) => {
   const body = req.body || {};
   const updates = {};
 
-  if (body.name !== undefined) updates.name = v.requiredString(body.name, 'Name', { max: 80 });
+  if (body.name !== undefined) updates.name = v.personName(body.name);
   if (body.email !== undefined) updates.email = v.email(body.email);
   if (body.phone !== undefined) updates.phone = v.phone(body.phone);
   if (body.language !== undefined) updates.language = v.oneOf(body.language, v.LANGUAGES, 'Language');
@@ -133,6 +133,7 @@ router.put('/password', authenticate, authLimiter, async (req, res) => {
   if (!(await bcrypt.compare(body.currentPassword, record.password))) {
     return res.status(400).json({ error: 'Current password is incorrect' });
   }
+  if (newPassword === body.currentPassword) throw v.badRequest('The new password must be different from the current one');
 
   const hashed = await bcrypt.hash(newPassword, BCRYPT_ROUNDS);
   const nextVersion = (record.token_version || 0) + 1;

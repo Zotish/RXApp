@@ -1,7 +1,10 @@
 /* Profile: the account, and the way into everything that belongs to it. */
 import { useRef, useState } from 'react';
 import { Navigate } from 'react-router-dom';
+import { SAMPLE_DATA, useDemoScreens } from '../../care/CareContext';
+import { MIN_NAME_LENGTH } from '../../features/account/passwordRules.js';
 import { useAuth } from '../../context/AuthContext';
+import { useWaitingVisits } from '../../features/doctors/useDoctors';
 import usePendingBookings from '../../features/doctors/usePendingBookings.js';
 import { useLang } from '../../i18n/LanguageContext';
 import { authAPI } from '../../services/api';
@@ -16,6 +19,10 @@ export function Profile() {
   const { user } = useAuth();
   const { count: waiting } = usePendingBookings();
   const waitingText = waiting === 1 ? t('1 new booking') : t('{n} new bookings', { n: waiting });
+  const demo = useDemoScreens();
+  // A doctor's own bookings that wait for their yes or no.
+  const mine = useWaitingVisits();
+  const mineText = mine === 1 ? t('1 booking waits for your answer') : mine ? t('{n} bookings wait for your answer', { n: mine }) : '';
   return (
     <>
       <h1 className="sr-only">{t('Profile')}</h1>
@@ -26,12 +33,12 @@ export function Profile() {
         <Row lead="calendar" label={t('Follow-ups')} to="/follow-ups" />
         <Row lead="users" label={t('Family')} to="/family" />
         <Row lead="folder" label={t('Health documents')} to="/documents" />
-        <Row lead="calendar" label={t('Appointments')} to="/appointments" />
+        <Row lead="calendar" label={t('Appointments')} sub={mineText} to="/appointments" />
         <Row lead="bookmark" label={t('Saved care')} to="/saved" />
         <Row lead="volume" label={t('Voice alerts')} to="/settings/voice-alerts" />
         <Row lead="globe" label={t('Language')} to="/profile/language" />
         <Row lead="settings" label={t('Privacy & settings')} to="/settings" />
-        <Row lead="doctor" label={t('Chamber workspace')} to="/chamber" />
+        {demo && <Row lead="doctor" label={t('Chamber workspace')} sub={SAMPLE_DATA ? '' : t('Demo')} to="/chamber" />}
         <Row lead="info" label={t('About Veda')} to="/about" />
         {user?.role === 'admin' && (
           <Row lead="shield" label={t('Admin')} sub={waiting ? waitingText : ''} to={waiting ? '/admin?section=consultations' : '/admin'} />
@@ -52,7 +59,7 @@ export function SignedIn({ path, children }) {
 }
 
 function EditForm({ user }) {
-  const { t } = useLang();
+  const { t, serverText } = useLang();
   const { updateUser } = useAuth();
   const showToast = useToast();
   const goBack = useGoBack('/profile');
@@ -69,7 +76,7 @@ function EditForm({ user }) {
       updateUser((await authAPI.updateProfile({ avatar: await avatar() })).user);
       showToast(t('Profile updated'));
     } catch (err) {
-      setError(err.message || t('The photo could not be saved.'));
+      setError(serverText(err.message) || t('The photo could not be saved.'));
     } finally { setBusy(false); }
   };
   const onFile = (e) => {
@@ -85,6 +92,7 @@ function EditForm({ user }) {
     e.preventDefault();
     setError('');
     if (!form.name.trim()) { setError(t('Enter your name.')); return; }
+    if (form.name.trim().length < MIN_NAME_LENGTH) { setError(t('Enter your full name.')); return; }
     setBusy(true);
     try {
       const res = await authAPI.updateProfile({ name: form.name.trim(), email: form.email.trim(), phone: form.phone.trim() });
@@ -92,7 +100,7 @@ function EditForm({ user }) {
       goBack();
       showToast(t('Profile updated'));
     } catch (err) {
-      setError(err.message);
+      setError(serverText(err.message));
       setBusy(false);
     }
   };
