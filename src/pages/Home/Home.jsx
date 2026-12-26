@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useCare } from '../../care/CareContext';
+import { useCare, useFollowUps } from '../../care/CareContext';
 import { nextFollow } from '../../care/careStore.js';
-import { conditionName, findExactCondition, searchConditions } from '../../features/conditions/conditionSearch.js';
+import { conditionKey, conditionName, findExactCondition, searchConditions } from '../../features/conditions/conditionSearch.js';
 import { isUpcoming } from '../../features/doctors/booking.js';
 import { useAppointments } from '../../features/doctors/useDoctors';
 import { useLang } from '../../i18n/LanguageContext';
@@ -21,6 +21,7 @@ export default function Home() {
   const typed = query.trim();
   const suggestions = typed ? searchConditions(typed, { limit: 5 }) : COMMON;
   const next = nextFollow(care);
+  const followUps = useFollowUps();
   // The next visit a doctor (or the clinic) has said yes to. The list has the soonest first.
   const { appointments } = useAppointments(VISITS_EVERY_MS);
   const visit = appointments.find((a) => ['confirmed', 'in_progress'].includes(a.status) && isUpcoming(a));
@@ -33,7 +34,7 @@ export default function Home() {
       <div className="sp12" />
       <Button onClick={search}>{t('Continue')}</Button>
       <div className="list">
-        {suggestions.map((c) => <Row key={c.id} label={conditionName(c, language)} to={`/symptom-checker?id=${encodeURIComponent(c.id)}`} />)}
+        {suggestions.map((c) => <Row key={c.id} label={conditionName(c, language)} to={`/symptom-checker?id=${encodeURIComponent(conditionKey(c))}`} />)}
         {!suggestions.length && <Empty>{t('No matching conditions')}</Empty>}
       </div>
       {!typed && (
@@ -44,10 +45,12 @@ export default function Home() {
               sub={[day(visit.date, SHORT_DAY), time(visit.time), visit.asDoctor ? visit.patient : visit.doctor].filter(Boolean).join(' · ')}
             />
           )}
-          <Row
-            bold lead="calendar" label={t('Next follow-up')} to="/follow-ups"
-            sub={next ? `${day(next.date)} · ${time(next.time)}` : t('No upcoming follow-up')}
-          />
+          {followUps && (
+            <Row
+              bold lead="calendar" label={t('Next follow-up')} to="/follow-ups"
+              sub={next ? `${day(next.date)} · ${time(next.time)}` : t('No upcoming follow-up')}
+            />
+          )}
           <Row lead="heart" label={t('My health')} to="/my-health" />
           <Row lead="users" label={t('Family')} to="/family" />
           <Row lead="folder" label={t('Documents')} to="/documents" />

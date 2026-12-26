@@ -2,7 +2,7 @@
    Each division is its own file, fetched the first time Nearby needs it and kept by the offline cache with the rest
    of the app, so it is there without a connection too. No React here. */
 import { DIVISIONS } from '../../data/divisions.js';
-import { AREAS, LOADERS } from '../../data/hospitals/index.js';
+import { AREAS, LOADERS, OWN_AREAS } from '../../data/hospitals/index.js';
 import { cellOf } from './cells.js';
 import { distanceKm } from './hospitals.js';
 import { KINDS, plainName } from './placeRules.js';
@@ -27,12 +27,14 @@ const FOUND_BY_POSITION = new Set(['community-clinic', 'health-centre']);
  *   somewhere in that area, good for listing it among the places there and for nothing else.
  * - "o": a place only Overture has, at Overture's pin: `unsure`, and nobody has checked that it is still there. The
  *   id starts with "ovt-".
+ * - "p": a place only Overture has, whose pin is the point of its whole town (three or more pages share it): `rough`
+ *   like "a", known by its district alone, or by its upazila where a registry row names it. The id starts with "ovt-".
  * `source` is 'overture' where the position is Overture's pin ("q" and "o").
  * A phone number says whose it is (`phoneFrom`): the registry's, or Overture's when the file marks it with "~".
  */
 export const decode = (divisionId, { PLACES, DISTRICTS, UPAZILAS, DISTRICTS_BN = [], UPAZILAS_BN = [], UNIONS_BN = {} }) => PLACES.map((row) => {
   const from = row[0][0];
-  const rough = from === 'a';
+  const rough = from === 'a' || from === 'p';
   const registered = 'gcqa'.includes(from);
   const pinned = from === 'q' || from === 'o';
   const [type, upazila, district] = [KINDS[row[5]], UPAZILAS[row[7]], DISTRICTS[row[6]]];
@@ -40,7 +42,7 @@ export const decode = (divisionId, { PLACES, DISTRICTS, UPAZILAS, DISTRICTS_BN =
   // A union that is called like its upazila ("Kishoreganj, Kishoreganj") is said once.
   const union = registered && row[9] && String(row[9]).toLowerCase() !== String(upazila || '').toLowerCase() ? row[9] : null;
   const place = {
-    id: registered ? `gov-${row[0].slice(1)}` : from === 'o' ? `ovt-${row[0].slice(1)}` : `osm-${row[0]}`,
+    id: registered ? `gov-${row[0].slice(1)}` : from === 'o' || from === 'p' ? `ovt-${row[0].slice(1)}` : `osm-${row[0]}`,
     name: row[1],
     name_bn: row[2] || null,
     lat: row[3],
@@ -64,6 +66,16 @@ export const decode = (divisionId, { PLACES, DISTRICTS, UPAZILAS, DISTRICTS_BN =
   }
   return place;
 });
+
+/** Where one of Veda's own Dhaka hospitals stands ("bd-…"), as the files know it: { area, area_bn }; null for any other place. */
+export function ownArea(id) {
+  const known = OWN_AREAS[String(id).replace(/^bd-/, '')];
+  if (!known) return null;
+  const [upazila, district, upazilaBn, districtBn] = known;
+  const area = [upazila, district].filter(Boolean).join(', ');
+  const inBangla = [upazilaBn || upazila, districtBn || district].filter(Boolean).join(', ');
+  return inBangla === area ? { area } : { area, area_bn: inBangla };
+}
 
 /** Is this the id of a place from these files? Then a page opened by its address can look it up in them. */
 export const isCountryId = (id) => /^(osm|gov|ovt)-/.test(String(id));

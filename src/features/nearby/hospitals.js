@@ -6,7 +6,7 @@
 import bangladeshHospitals from '../../data/bangladeshHospitals.js';
 import { divisionFromTags, divisionHospitalQuery, myDivisionQuery, nearestDivision } from '../../data/divisions.js';
 import { HOSPITAL_NAMES_BN } from '../../data/hospitalNamesBn.js';
-import { isCarePlace, kindOf, plainName, properName, splitScripts, tidyName } from './placeRules.js';
+import { isCarePlace, isPersonsName, kindOf, plainName, properName, splitScripts, tidyName } from './placeRules.js';
 
 export const RADII_KM = [1, 2, 3, 4, 5];
 export const MAX_KM = RADII_KM[RADII_KM.length - 1];
@@ -98,7 +98,7 @@ export const toPlaces = (elements) => elements
       type: kindOf(`${name} ${name_bn || ''}`, tags.amenity === 'clinic' ? 'clinic' : 'hospital'),
     };
   })
-  .filter((h) => h.lat && h.lon && isCarePlace(h.name) && isCarePlace(h.name_bn || h.name));
+  .filter((h) => h.lat && h.lon && isCarePlace(h.name) && isCarePlace(h.name_bn || h.name) && !isPersonsName(h.name));
 
 export async function fetchNearby([lat, lon], signal) {
   const around = `(around:${MAX_KM * 1000},${lat},${lon})`;

@@ -5,7 +5,7 @@ import { useCare } from '../../care/CareContext';
 import { addBooking, newId, toggleDoctor } from '../../care/careStore.js';
 import { useAuth } from '../../context/AuthContext';
 import { bookingDays, monthLabel, parseSlot } from '../../features/doctors/booking.js';
-import { doctorTypeName, kindOfDoctor, kindsFrom } from '../../features/doctors/doctorTypes.js';
+import { doctorTypeName, doctorTypeShort, kindOfDoctor, kindsFrom, specialityOf } from '../../features/doctors/doctorTypes.js';
 import { isDoctorSlot, slotInstant, slotsFor } from '../../features/doctors/schedule.js';
 import useAvailability from '../../features/doctors/useAvailability.js';
 import useDoctorRequest from '../../features/doctors/useDoctorRequest.js';
@@ -22,6 +22,12 @@ import { useToast } from '../../ui/ToastContext';
 const PATH = '/teleconsultation';
 const doctorPath = (id, step = '') => `${PATH}/${encodeURIComponent(id)}${step}`;
 
+/** The line under a doctor's name, in the reader's language. */
+const useSpeciality = () => {
+  const { t, language } = useLang();
+  return (doctor) => specialityOf(doctor, language, doctor.specialization && t(doctor.specialization));
+};
+
 /** Bangla words people say for a specialty → the start of its English name. */
 const SPOKEN = { 'হৃদরোগ': 'cardio', 'হার্ট': 'cardio', 'শিশু': 'pediat', 'চর্মরোগ': 'dermat', 'মেডিসিন': 'medicin' };
 
@@ -31,6 +37,7 @@ export function Doctors() {
   const showToast = useToast();
   const { user } = useAuth();
   const { doctors, status, retry } = useDoctors();
+  const lineOf = useSpeciality();
   // A doctor who is not listed yet asks to join from here; their own row then says how the request stands.
   const { request } = useDoctorRequest();
   const mayJoin = !user || user.role === 'user';
@@ -52,10 +59,12 @@ export function Doctors() {
   const kindName = doctorTypeName(wanted[0], language);
   const dropKind = () => { if (wanted.length) setParams({}, { replace: true }); };
 
-  const specialties = useMemo(() => [...new Set(doctors.map((d) => d.specialization).filter(Boolean))].sort(), [doctors]);
+  // The specialties to choose from are the lines the list shows, so they read in the person's language.
+  const specialties = [...new Set(doctors.map(lineOf).filter(Boolean))].sort();
+  const chosen = specialties.includes(specialty) ? specialty : ''; // a choice made in the other language no longer names one
   const typed = query.trim().toLowerCase();
-  const visible = pool.filter((d) => (!specialty || d.specialization === specialty)
-    && (!typed || `${d.name} ${d.specialization || ''} ${d.qualification || ''}`.toLowerCase().includes(typed)));
+  const visible = pool.filter((d) => (!chosen || lineOf(d) === chosen)
+    && (!typed || `${d.name} ${lineOf(d)} ${d.specialization || ''} ${d.qualification || ''}`.toLowerCase().includes(typed)));
   const choose = (next) => { setSpecialty(next); dropKind(); setChoosing(false); };
 
   // Voice: "medicine", "book now".
@@ -65,8 +74,8 @@ export function Doctors() {
       setQuery('');
       if (!said || ['সব', 'all', 'show all'].includes(said)) { setSpecialty(''); return; }
       const stem = Object.entries(SPOKEN).find(([word]) => said.includes(word))?.[1] || said.slice(0, 6);
-      const match = specialties.find((s) => s.toLowerCase().includes(stem));
-      setSpecialty(match || '');
+      const match = doctors.find((d) => { const text = `${lineOf(d)} ${d.specialization || ''}`.toLowerCase(); return text.includes(stem) || text.includes(said); });
+      setSpecialty(match ? lineOf(match) : '');
       if (!match) showToast(t('No match, so all doctors are shown'));
     };
     const onBook = () => { if (visible[0]) navigate(doctorPath(visible[0].id, '/schedule')); };
@@ -76,19 +85,19 @@ export function Doctors() {
       window.removeEventListener('voice-doctor-filter', onFilter);
       window.removeEventListener('voice-book-appointment', onBook);
     };
-  }, [visible, specialties, navigate, showToast, t]);
+  }, [visible, doctors, lineOf, navigate, showToast, t]);
 
   return (
     <>
       <h1 className="sr-only">{t('Doctors')}</h1>
       <div className="searchrow">
         <SearchBar label={t('Search doctors')} value={query} onChange={setQuery} />
-        <FilterButton name={t('Specialty')} label={specialty ? t(specialty) : byKind ? kindName : t('All')} onClick={() => setChoosing(true)} />
+        <FilterButton name={t('Specialty')} label={chosen || (byKind ? doctorTypeShort(wanted[0], language) : t('All'))} onClick={() => setChoosing(true)} />
       </div>
       {noneOfKind && <p className="smallnote">{t('No {kind} in Veda yet, so all doctors are shown.', { kind: kindName })}</p>}
       <div className="list near-search">
         {visible.map((d) => (
-          <PersonRow key={d.id} name={d.name} sub={d.specialization ? t(d.specialization) : doctorTypeName(kindOfDoctor(d), language)} to={doctorPath(d.id)} />
+          <PersonRow key={d.id} name={d.name} sub={lineOf(d)} to={doctorPath(d.id)} />
         ))}
         {status === 'loading' && <Loading>{t('Loading…')}</Loading>}
         {status === 'ready' && !visible.length && <Empty>{doctors.length ? t('No matching doctor') : t('No doctors available yet')}</Empty>}
@@ -101,7 +110,7 @@ export function Doctors() {
       {choosing && (
         <Sheet title={t('Specialty')} onClose={() => setChoosing(false)}>
           {['', ...specialties].map((s) => (
-            <Row key={s || 'all'} label={s ? t(s) : t('All')} tail={s === specialty && !(byKind && !s) ? 'check' : ''} onClick={() => choose(s)} />
+            <Row key={s || 'all'} label={s || t('All')} tail={s === chosen && !(byKind && !s) ? 'check' : ''} onClick={() => choose(s)} />
           ))}
         </Sheet>
       )}
@@ -131,6 +140,7 @@ export function DoctorDetail() {
   const { care, change } = useCare();
   const showToast = useToast();
   const fee = useFee();
+  const lineOf = useSpeciality();
   const availability = useAvailability();
   return (
     <WithDoctor>
@@ -138,7 +148,7 @@ export function DoctorDetail() {
         const saved = care.savedDoctors.some((x) => x.id === d.id);
         return (
           <>
-            <PersonTop heading large name={d.name} sub={d.specialization && t(d.specialization)} />
+            <PersonTop heading large name={d.name} sub={lineOf(d)} />
             <Detail label={t('Consultation')}>{t('Video')}</Detail>
             <Detail label={t('Fee')}>{fee(d)}</Detail>
             <Detail label={t('Registration')}>{d.bmdc_number ? t('BMDC {n}', { n: d.bmdc_number }) : d.sample ? t('Not verified · demo') : t('Not verified')}</Detail>
@@ -231,6 +241,7 @@ export function Review() {
   const { change } = useCare();
   const navigate = useNavigate();
   const fee = useFee();
+  const lineOf = useSpeciality();
   const [params] = useSearchParams();
   const slot = parseSlot(params.get('at'));
   const [notes, setNotes] = useState('');
@@ -266,7 +277,7 @@ export function Review() {
           <Title>{t('Review booking')}</Title>
           <div className="person booking-with">
             <div className="avatar"><Icon name="user" size={24} /></div>
-            <div className="person-info"><b>{d.name}</b>{d.specialization && <span>{t(d.specialization)}</span>}</div>
+            <div className="person-info"><b>{d.name}</b>{lineOf(d) && <span>{lineOf(d)}</span>}</div>
           </div>
           <Detail label={t('Date')}>{day(slot.date, FULL_DAY)}</Detail>
           <Detail label={t('Time')}>{time(slot.time)}</Detail>

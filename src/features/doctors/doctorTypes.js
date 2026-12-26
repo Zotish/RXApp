@@ -33,5 +33,19 @@ export const kindOfDoctor = (doctor) => (BY_ID.has(doctor?.doctor_type)
   ? doctor.doctor_type
   : DOCTOR_TYPES.find((kind) => kind.words.test(doctor?.specialization || ''))?.id || null);
 
+/** The name without what its brackets explain, for a button: "ENT specialist". */
+export const doctorTypeShort = (id, language) => doctorTypeName(id, language).replace(/\s*\([^)]*\)/g, '').trim();
+
+const BANGLA_LETTERS = /[\u0980-\u09FF]/;
+/** The line under a doctor's name, in the reader's language. Their specialization is typed once, in English or in
+    Bangla; `said` is that text as the app can put it ("General medicine" has its own Bangla). While it is still in the
+    other language, the name of the doctor's kind stands in for it, which Veda has in both. */
+export function specialityOf(doctor, language, said = doctor?.specialization) {
+  const kind = doctorTypeName(kindOfDoctor(doctor), language);
+  const typed = String(said || '').trim();
+  if (!typed) return kind;
+  return BANGLA_LETTERS.test(typed) === (language === 'bn') ? typed : kind || typed;
+}
+
 /** "ent,medicine" from an address → the kinds it names, each once. */
 export const kindsFrom = (text) => [...new Set(String(text || '').split(',').map((part) => part.trim()).filter((id) => BY_ID.has(id)))];

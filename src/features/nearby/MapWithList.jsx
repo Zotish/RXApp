@@ -12,7 +12,7 @@ import { showArea, zoomBy } from './showArea.js';
 let leftAt = 0; // where the panel was, for coming back from a hospital's page
 
 /** `head` stays in sight at the top of the panel; `children` is the list under it. */
-export default function MapWithList({ center, radiusKm, zoom, places, you, accuracy, onPick, head, children }) {
+export default function MapWithList({ center, radiusKm, zoom, places, you, accuracy, onPick, onPickSeveral, head, children }) {
   const { t } = useLang();
   const [map, setMap] = useState(null);
   const [raised, setRaised] = useState(false);
@@ -94,7 +94,7 @@ export default function MapWithList({ center, radiusKm, zoom, places, you, accur
     <div className="mapstage" ref={stage}>
       <HospitalMap
         full center={center} radiusKm={radiusKm} zoom={zoom} places={places} you={you} accuracy={accuracy} covered={peek}
-        onPick={onPick} onReady={setMap} onTouched={lower}
+        onPick={onPick} onPickSeveral={onPickSeveral} onReady={setMap} onTouched={lower}
       />
       <div className="mapgap">
         <i className="maphalf" />

@@ -57,6 +57,9 @@ Where data lives:
   prices) and **Follow-ups → Clinic access** are offered only where sample data is on, and to the admin, whose Profile
   marks the row *Demo*. Anybody else who opens their address is sent on to Profile or Follow-ups
   (`useDemoScreens` in `src/care/CareContext.jsx`). A doctor's real bookings are under **Appointments**.
+  A follow-up is set in that workspace, so **Follow-ups** itself is linked from Home, My health and Profile only
+  where the workspace is, or for somebody who has a follow-up (`useFollowUps`): anybody else would find it empty
+  for ever.
 - **Sample data** (sample patients, follow-ups and doctors) appears in development and when `VITE_SAMPLE_DATA=true`.
   A production build starts empty.
 
@@ -69,9 +72,11 @@ Where data lives:
    *Cancelled*. Once it is confirmed, the person and the doctor both see **Join video visit** under
    **Profile → Appointments**, and the person's Home shows it as **Next appointment**. A doctor the admin added signs in
    with the email and password typed in **Add Doctor**.
-3. Afterwards the doctor taps **Mark as completed**; before it, **Cancel visit** calls an accepted visit off. Each of
-   these is asked once more, because none can be taken back (`PUT /api/public/consultations/:id/answer`: only the
-   doctor the visit was booked with).
+3. From the visit's start the doctor can tap **Mark as completed**; before it, **Cancel visit** calls an accepted
+   visit off. Each of these is asked once more, because none can be taken back
+   (`PUT /api/public/consultations/:id/answer`: only the doctor the visit was booked with). A visit cannot be
+   completed before it has begun, by the doctor or in the admin panel: closing tomorrow's visit today would offer
+   its time to someone else.
 4. Calls run on meet.jit.si, which starts a call only when someone signs in there: the doctor taps **Log-in** on the call
    page and uses Google. The patient needs no account.
 
@@ -122,6 +127,25 @@ yet, everyone is shown and the page says so.
   for children, or both. A condition the clinic added itself shows only what was chosen for it.
 - A doctor's kind is chosen in **Add Doctor** (*Kind of doctor*). Where none is chosen it is read from the typed
   specialization (`kindOfDoctor`), so "ENT & Head Neck Surgery" still counts as an ENT specialist.
+- The **specialization** is typed once, in English or in Bangla. The line under a doctor's name shows it to readers
+  of that language; readers of the other one see the name of the doctor's kind instead, which Veda has in both
+  ("Child health" is "শিশু বিশেষজ্ঞ" in Bangla), unless the app has its own Bangla for the phrase (`specialityOf`).
+  A doctor whose kind is unknown shows what was typed, in either language.
+
+## Symptom search
+
+Home and **Check symptoms** search the same way (`src/features/conditions/conditionSearch.js`):
+
+- A condition's names come first, then the other words people use for it: the clinic's own list
+  (`matchSymptoms`), Bangla typed in English letters (`banglish.js`) and plain English for a hard name
+  (`plainEnglish.js`: "no sleep" for Insomnia, "itching" for Scabies). Those two lists hold what the clinic's own
+  Bangla words mean and nothing more; **a doctor should read them once**, and decides where a new symptom belongs.
+- A word is found from its start, never from its middle: "bp" is not in "(LBP)", a burn is not heartburn.
+- A spelling slip is forgiven only in a word of six letters or more ("hedache", "tonsilitis"). One letter makes
+  another word of a short one: "rash" is not "kash" (a cough), "hat betha" is a hand and "hatu betha" a knee. So
+  the parts of the body are listed in each form people write, and "pain" may be spelled any of its ways.
+- A condition's page is addressed by a plain word, `/symptom-checker?id=fever`. Older links and saved checks, which
+  carry the id of one age's entry, still open.
 
 ## Hospitals (Nearby)
 
@@ -194,18 +218,35 @@ Nearby shows places from three sides (`src/features/nearby`):
      that is none of the registry's, and a hospital named after one district with its pin in another;
    - a place the map has too is listed once, at the map's position;
    - a place the registry has too stays the registry's entry. Where its own position lies within 350 m of the
-     pin, two sources agree and the position counts as confirmed (about 590 places). Where it does not, or the
+     pin, two sources agree and the position counts as confirmed (about 580 places). Where it does not, or the
      registry has none, the entry is moved to the pin, if the pin lies in the upazila the registry names (about
-     420 places), and stays `unsure`;
-   - what only Overture has (about 3,200 places) is `unsure` as well, and the app says on its page that the
+     430 places), and stays `unsure`;
+   - what only Overture has (about 3,100 places) is `unsure` as well, and the app says on its page that the
      position is from Overture Maps and unchecked. Its upazila is worked out from the places around the pin, so
      near a border it can name the neighbouring one;
+   - a pin that three or more of Overture's rows share is no place's pin. A page whose owner named only the town
+     gets the town's point, and so does every other such page: 1,190 of the 15,381 rows stand on 222 such points,
+     83 of them on one point in the middle of Dhaka, among them a hospital in Keraniganj and a clinic whose address
+     is in Barishal. No registry entry is moved to such a point, and a place that only Overture has there (about
+     165) is listed as `rough`, by its district alone, without a pin and without a distance;
    - a registry row without a usable position gives the map's or Overture's place of that name its Bangla name,
-     its number and its upazila (about 840 rows).
+     its number and its upazila (about 825 rows).
    Names are matched by spelling and, because a fifth of Overture's names are in Bangla only and the registry
    spells one English word five ways in Bangla, by sound (`scripts/name-sounds.mjs`): "নিউ ঢাকা মডার্ন ক্লিনিক" is
    "New Dhaka Modern Clinic". A phone number from Overture is marked in the files and the app says whose it is.
    **Nobody has checked these pins or called these numbers either.**
+
+   **One place, one entry; one number, one place.** One mobile number and one name in one district is one place
+   listed twice (a hospital's second page, or a registry row for a place whose page has its pin elsewhere): it is
+   listed once, about 370 times. Village clinics are left alone, because two of one union often give one number. A
+   number that then still stands at differently named places in more than one upazila is shown at none of them
+   (about 200 places): it cannot be the number of each. Within one upazila it stays (a hospital and its laboratory),
+   and so it does for places of one name (two branches).
+
+   **A name has to name a place** (`placeRules.js`). Not listed: a name that only says the kind of place
+   ("Hospital", "ক্লিনিক"), a person's name by itself on the map or in Overture, and a place for looks ("… Hair
+   Care", "… Aesthetics"). A village clinic whose registry row gives only its village ("Habla Dakshin") is shown as
+   "Habla Dakshin Community Clinic", which is what its Bangla name says.
 
    **What is still missing.** On 25 December 2026 the hospitals, clinics and diagnostic centres that Google Maps
    shows were read off by hand in six places (Hasnabad in South Keraniganj, Mirpur 10, GEC Circle in Chattogram,
@@ -243,8 +284,15 @@ Nearby shows places from three sides (`src/features/nearby`):
    hospitals in the health directorate's registry, on 24 December 2026; each entry names the page in `source` and
    the day in `checked`. Nobody has called them. Three hospitals show no number because none could be confirmed.
    Before changing a number, read it on the official page and update `checked` and `source`.
+   Their **Location** line comes from the files of the first source (`OWN_AREAS`): the district, and before it the
+   upazila (in the city, the thana) only where the map's entry and a registry row for that hospital name the same
+   one. For these hospitals the two differ as often as not, so 22 of the 35 say "Dhaka" and no more.
 3. **The live map search** (Overpass), when it answers: it adds phone numbers and places newer than the files.
    When it does not answer, nothing is said, because the places are already shown.
+
+On the map, places that would cover each other share one pin with their number. Touching it zooms in; where the
+places stand on one spot (one building, or one point given for several), no zoom would part them, so the pin opens
+a list of them instead.
 
 While Nearby is open the app follows the phone's position as exactly as the phone gives it (GPS when it has it) and
 shows it as a blue dot above the pins, with a faint circle when the phone is unsure by more than 30 m. The first

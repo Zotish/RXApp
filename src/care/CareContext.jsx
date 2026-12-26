@@ -7,7 +7,7 @@
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { emptyCare, importMedicineReminders, parseCare, sampleCare } from './careStore.js';
+import { emptyCare, importMedicineReminders, ownFollows, parseCare, sampleCare } from './careStore.js';
 import { removeFiles } from './documentFiles.js';
 
 /** Example data (patients, follow-ups, doctors) for development and demos; never on by default in production. */
@@ -21,6 +21,13 @@ export const SAMPLE_DATA = import.meta.env.DEV || import.meta.env.VITE_SAMPLE_DA
 export function useDemoScreens() {
   const { user } = useAuth();
   return SAMPLE_DATA || user?.role === 'admin';
+}
+
+/** Whether to offer the person their follow-ups. A follow-up is set in the chamber workspace, so they are offered
+    where that is, and to anyone who has one. Everybody else would be sent to a page that can never fill. */
+export function useFollowUps() {
+  const { care } = useCare();
+  return useDemoScreens() || ownFollows(care).length > 0;
 }
 
 const GUEST_KEY = 'veda_care_v1:guest';

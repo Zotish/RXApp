@@ -8,7 +8,7 @@ import Sheet from '../../ui/Sheet';
 import { useClinicContent } from '../content/useClinicContent.js';
 import { bodyArea } from './bodyAreas.js';
 import { CATEGORIES, categoryOf } from './categories.js';
-import { conditionName, findExactCondition, searchConditions } from './conditionSearch.js';
+import { conditionKey, conditionName, findExactCondition, searchConditions } from './conditionSearch.js';
 
 export default function ConditionList({ initialQuery = '', initialCategory = 'all', initialArea = '' }) {
   const { t, bn, language } = useLang();
@@ -42,7 +42,7 @@ export default function ConditionList({ initialQuery = '', initialCategory = 'al
     if (area) params.set('area', area.id);
     else if (category !== 'all') params.set('cat', category);
     navigate({ search: params.toString() }, { replace: true });
-    navigate(`/symptom-checker?id=${encodeURIComponent(condition.id)}`);
+    navigate(`/symptom-checker?id=${encodeURIComponent(conditionKey(condition))}`);
   };
 
   // Enter opens the condition that was named, or the only one left.

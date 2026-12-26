@@ -501,11 +501,15 @@ router.put('/consultations/:id/status', async (req, res) => {
     meetingLink = v.optionalString(b.meeting_link, 'Meeting link', { max: 500 });
     if (!/^https:\/\//i.test(meetingLink)) throw v.badRequest('Meeting link must start with https://');
   }
-  const before = await db.prepare('SELECT status, doctor_id, user_id FROM consultations WHERE id = ?').get(req.params.id);
+  const before = await db.prepare('SELECT status, doctor_id, user_id, scheduled_at FROM consultations WHERE id = ?').get(req.params.id);
   if (!before) throw v.notFound('Consultation not found');
   // The patient has been told it is over, and its time may already belong to someone else.
   if (['completed', 'cancelled'].includes(before.status) && status !== before.status) {
     throw v.badRequest('This booking is closed and cannot be changed');
+  }
+  // A visit is over only once it has begun: closing tomorrow's visit today would offer its time to someone else.
+  if (status === 'completed' && before.status !== 'completed' && Date.parse(before.scheduled_at) > Date.now()) {
+    throw v.badRequest('This visit has not started yet');
   }
   await updateRow('consultations', req.params.id, { status, meeting_link: meetingLink }, { touch: true, label: 'Consultation' });
   if (before.status !== status) {

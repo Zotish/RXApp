@@ -2,7 +2,7 @@
 import { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { agesAvailableFor } from '../data/medicalData.js';
-import { ageLabel, conditionById, conditionName, norm } from '../features/conditions/conditionSearch.js';
+import { ageLabel, conditionById, conditionKey, conditionName, norm } from '../features/conditions/conditionSearch.js';
 import { ageIn, conditionIn, conditionNamed, screenForCommand } from '../features/voice/commands.js';
 
 const VoiceContext = createContext(null);
@@ -582,7 +582,7 @@ export function VoiceProvider({ children }) {
     ? conditionById(new URLSearchParams(location.search).get('id')) : null);
 
   const openCondition = (condition) => {
-    navigate(`/symptom-checker?id=${encodeURIComponent(condition.id)}`);
+    navigate(`/symptom-checker?id=${encodeURIComponent(conditionKey(condition))}`);
     askAge(condition);
   };
 
@@ -616,7 +616,7 @@ export function VoiceProvider({ children }) {
     if (!age) return false;
     const ages = agesAvailableFor(condition);
     if (ages.includes(age)) {
-      navigate(`/symptom-checker?id=${encodeURIComponent(condition.id)}&age=${age}`);
+      navigate(`/symptom-checker?id=${encodeURIComponent(conditionKey(condition))}&age=${age}`);
       showGuidance(condition, age);
     } else if (age === 'which-child') {
       speak(t('শিশুর বয়স কত বছর?', 'How old is the child, in years?'));

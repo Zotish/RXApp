@@ -1,7 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { conditionDatabase, agesAvailableFor, resolveConditionForAge } from '../../data/medicalData.js';
-import { searchConditions, findExactCondition, ageLabel, AGE_GROUPS } from './conditionSearch.js';
+import { searchConditions, findExactCondition, ageLabel, AGE_GROUPS, conditionById, conditionKey, searchable } from './conditionSearch.js';
+import { BANGLISH } from './banglish.js';
+import { PLAIN_ENGLISH } from './plainEnglish.js';
 
 test('empty queries return nothing', () => {
   assert.deepEqual(searchConditions(''), []);
@@ -77,7 +79,87 @@ test('Bangla typed in English letters is understood', () => {
 });
 
 test('a spelling slip is forgiven, a different word is not', () => {
-  const cases = { feverr: 'Fever', hedache: 'Headache', diarrea: 'Diarrhoea', 'matha beta': 'Headache', tonsilitis: 'Acute Tonsillitis', jaundise: 'Jaundice' };
+  const cases = {
+    feverr: 'Fever', hedache: 'Headache', diarrea: 'Diarrhoea', 'matha beta': 'Headache', tonsilitis: 'Acute Tonsillitis', jaundise: 'Jaundice',
+    headahce: 'Headache', dairrhea: 'Diarrhoea', 'patla paykana': 'Diarrhoea', 'chiken pox': 'Chicken Pox',
+  };
   for (const [typed, name] of Object.entries(cases)) assert.equal(searchConditions(typed)[0]?.name, name, typed);
   for (const typed of ['xyz', 'covid', 'qwertyuiop', 'bone', 'cat']) assert.deepEqual(searchConditions(typed), [], typed);
+});
+
+test('a short word is never read as another: one letter makes another part of the body, or another illness', () => {
+  // each of these was answered with a condition once: "rash" with Cough ("kash"), "dat betha" (a tooth) with Abdominal Pain ("pet betha")
+  const wrong = [
+    'rash', 'dat betha', 'pa betha', 'hat betha', 'hate betha', 'hater betha', 'kesh', 'gasp', 'dead', 'dada', 'pora',
+    'heartache', 'heart ache', 'toothache', 'earache', 'enema', 'thana', 'diabetes', 'chest pain',
+  ];
+  for (const typed of wrong) assert.deepEqual(searchConditions(typed).map((c) => c.name), [], typed);
+  // nor on the way to a longer word, once its first letters stop being the start of a name ("amb" still starts "ambol")
+  for (const [word, from] of [['ambulance', 4], ['blood pressure', 2], ['kidney stone', 2]]) {
+    for (let length = from; length <= word.length; length += 1) assert.deepEqual(searchConditions(word.slice(0, length)).map((c) => c.name), [], word.slice(0, length));
+  }
+});
+
+test('a word is found from its start, not from its middle', () => {
+  assert.deepEqual(searchConditions('bp'), [], '"bp" is not in "(LBP)"');
+  assert.deepEqual(searchConditions('worm'), [], 'worms are not ringworm');
+  assert.deepEqual(searchConditions('burn'), [], 'a burn is not heartburn');
+  assert.equal(searchConditions('lbp')[0].name, 'Low Back Pain (LBP)');
+  assert.equal(searchConditions('boil')[0].name, 'Abscess / Boil', 'after the slash');
+  assert.equal(searchConditions('vomit')[0].name, 'Nausea & Vomiting');
+  assert.equal(searchConditions('swelling')[0].name, 'Oedema (Swelling)', 'inside the brackets');
+  assert.deepEqual(searchConditions('('), []);
+});
+
+test('"pain" is one word however it is spelled', () => {
+  for (const pain of ['betha', 'beta', 'batha', 'byatha', 'bytha', 'bedona']) {
+    assert.equal(searchConditions(`pet ${pain}`)[0]?.name, 'Abdominal Pain', pain);
+    assert.equal(findExactCondition(`komor ${pain}`)?.name, 'Low Back Pain (LBP)', pain);
+  }
+  const all = ['Abdominal Pain', 'Headache', 'Knee Joint Pain', 'Low Back Pain (LBP)', 'Sore Throat'];
+  assert.deepEqual(searchConditions('ব্যথা').map((c) => c.name).sort(), all);
+  assert.deepEqual(searchConditions('ব্যাথা').map((c) => c.name).sort(), all, 'the other Bangla spelling');
+});
+
+test('a part of the body is found in each form people write', () => {
+  const cases = {
+    'mathay betha': 'Headache', 'mathar betha': 'Headache', 'mata betha': 'Headache', 'pete betha': 'Abdominal Pain', 'peter betha': 'Abdominal Pain',
+    'golay betha': 'Sore Throat', 'golar betha': 'Sore Throat', 'komore betha': 'Low Back Pain (LBP)', 'pithe betha': 'Low Back Pain (LBP)',
+    'pite betha': 'Low Back Pain (LBP)', 'hatur betha': 'Knee Joint Pain', 'hatute betha': 'Knee Joint Pain',
+  };
+  for (const [typed, name] of Object.entries(cases)) assert.deepEqual(searchConditions(typed).map((c) => c.name), [name], typed);
+});
+
+test('plain English finds a condition with a hard name', () => {
+  const cases = {
+    sleep: 'Insomnia', 'no sleep': 'Insomnia', sleepless: 'Insomnia', itching: 'Scabies', itchy: 'Scabies', breathing: 'Bronchial Asthma',
+    'short of breath': 'Bronchial Asthma', dizzy: 'Vertigo', 'swollen feet': 'Oedema (Swelling)', 'mouth ulcer': 'Aphthous Ulcer',
+    backache: 'Low Back Pain (LBP)', 'stomach ache': 'Abdominal Pain', 'runny nose': 'Common Cold', 'loose stool': 'Diarrhoea',
+    'hard stool': 'Constipation', constipated: 'Constipation', coughing: 'Cough', 'throat pain': 'Sore Throat', boils: 'Abscess / Boil',
+    anxious: 'Anxiety & Depression', 'bed wetting': 'Nocturnal Enuresis (Bedwetting)', 'throwing up': 'Nausea & Vomiting',
+  };
+  for (const [typed, name] of Object.entries(cases)) assert.deepEqual(searchConditions(typed).map((c) => c.name), [name], typed);
+  // everyday words that are in those phrases, or near them, find nothing by themselves
+  for (const typed of ['problem', 'skin', 'eye', 'swollen tonsils', 'worried']) assert.deepEqual(searchConditions(typed), [], typed);
+});
+
+test('every list of other words belongs to a condition that exists', () => {
+  const families = new Set(searchable().map((c) => c.family || c.id));
+  for (const [list, words] of [['BANGLISH', BANGLISH], ['PLAIN_ENGLISH', PLAIN_ENGLISH]]) {
+    for (const family of Object.keys(words)) assert.ok(families.has(family), `${list}.${family}`);
+  }
+});
+
+test('an address names a condition by a plain word, and older addresses still open', () => {
+  for (const c of searchable()) {
+    const key = conditionKey(c);
+    assert.match(key, /^[a-z_]+$/, `${c.name}: ${key}`);
+    assert.equal(conditionById(key), c, key);
+    assert.equal(conditionById(c.id), c, `${c.id}, as saved checks and older links have it`);
+  }
+  assert.equal(conditionKey(conditionById('fever')), 'fever');
+  assert.equal(conditionById('fever_photo34_18_').name, 'Fever');
+  assert.equal(conditionById('nope'), null);
+  assert.equal(conditionById(''), null);
+  assert.equal(conditionKey({ id: 'clinic-1' }), 'clinic-1', 'a condition the clinic added has only its id');
 });

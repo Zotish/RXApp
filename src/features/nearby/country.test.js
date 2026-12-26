@@ -2,14 +2,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import bangladeshHospitals from '../../data/bangladeshHospitals.js';
 import { DIVISIONS } from '../../data/divisions.js';
-import { AREAS, LOADERS, SNAPSHOT } from '../../data/hospitals/index.js';
+import { AREAS, LOADERS, OWN_AREAS, SNAPSHOT } from '../../data/hospitals/index.js';
 import { cellOf } from './cells.js';
 import {
   countryPlace, decode, divisionAt, divisionNear, divisionsAt, isCountryId, loadAll, loadAround, loadDivision, loadedCount, loadedPlaces,
-  placesInDivision, placesMatching, placesWithin,
+  ownArea, placesInDivision, placesMatching, placesWithin,
 } from './country.js';
 import { directionsUrl, distanceKm, savedFor } from './hospitals.js';
-import { KINDS, isCarePlace, statedKind } from './placeRules.js';
+import { KINDS, isCarePlace, isPersonsName, statedKind } from './placeRules.js';
 
 const CITIES = {
   dhaka: [23.7461, 90.3742], chattogram: [22.3569, 91.7832], rajshahi: [24.3745, 88.6042], khulna: [22.8456, 89.5403],
@@ -65,13 +65,15 @@ test('the data files are well formed', async () => {
 });
 
 test('a place from the registry is marked: its position is not confirmed', () => {
-  const [mapped, registered, pinned] = [all.filter((h) => h.id.startsWith('osm-')), all.filter((h) => h.id.startsWith('gov-')), all.filter((h) => h.id.startsWith('ovt-'))];
+  const [mapped, registered, overtures] = [all.filter((h) => h.id.startsWith('osm-')), all.filter((h) => h.id.startsWith('gov-')), all.filter((h) => h.id.startsWith('ovt-'))];
+  // One of Overture's alone stands at its pin, unless that pin is the point of its whole town (see the test below).
+  const pinned = overtures.filter((h) => !h.rough);
   assert.ok(mapped.length > 2000 && registered.length > 10000 && pinned.length > 2000, `${mapped.length} + ${registered.length} + ${pinned.length}`);
   assert.ok(mapped.every((h) => !h.unsure && !h.search && !h.rough && !h.source));
   // A registry place is unsure unless Overture's pin stands beside its own position; at Overture's pin it is unsure and says so.
   const confirmed = registered.filter((h) => !h.unsure);
   assert.ok(confirmed.length > 300 && confirmed.length < registered.length / 10 && confirmed.every((h) => !h.source && !h.search && !h.rough), String(confirmed.length));
-  assert.ok(pinned.every((h) => h.unsure && h.source === 'overture' && h.search === `${h.name}, ${h.area}` && !h.rough));
+  assert.ok(pinned.every((h) => h.unsure && h.source === 'overture' && h.search === `${h.name}, ${h.area}`));
   assert.ok(all.filter((h) => h.source === 'overture').every((h) => h.unsure && h.search));
   // A facility that the registry has but nobody can place is known by its area only: listed there, searched for by
   // name, never given a pin's worth of trust. A village clinic or union centre names its union where it has one.
@@ -90,6 +92,59 @@ test('a place from the registry is marked: its position is not confirmed', () =>
   assert.equal(village.search, undefined);
   assert.ok(directionsUrl(village).endsWith(`destination=${village.lat},${village.lon}`));
   for (const kind of KINDS) assert.ok(all.filter((h) => h.type === kind).length > 500, kind);
+});
+
+test("a town's point is nobody's pin", () => {
+  // A page whose owner named only the town gets the town's point, and so do all the others: 83 rows of Overture's
+  // stand on one point in the middle of Dhaka. Such a place is listed by its area, without a pin and without a distance.
+  const overtures = all.filter((h) => h.id.startsWith('ovt-'));
+  const onTownsPoint = overtures.filter((h) => h.rough);
+  assert.ok(onTownsPoint.length > 100 && onTownsPoint.length < overtures.length / 10, `${onTownsPoint.length} of ${overtures.length}`);
+  assert.ok(onTownsPoint.every((h) => h.unsure && !h.source && h.area && h.search === `${h.name}, ${h.area}`));
+  assert.ok(onTownsPoint.filter((h) => !h.area.includes(', ')).length > onTownsPoint.length / 2, 'most are known by their district alone');
+  // What is left at Overture's pins: never three on one point.
+  const onPin = new Map();
+  for (const h of all.filter((x) => x.source === 'overture')) onPin.set(`${h.lat},${h.lon}`, (onPin.get(`${h.lat},${h.lon}`) || 0) + 1);
+  assert.ok(Math.max(...onPin.values()) <= 2, `${Math.max(...onPin.values())} places on one of Overture's points`);
+  // And in all the list, hardly any point holds three places (a town's point typed in by three facilities is left out too).
+  const onPoint = new Map();
+  for (const h of all.filter((x) => !x.rough)) onPoint.set(`${h.lat},${h.lon}`, (onPoint.get(`${h.lat},${h.lon}`) || 0) + 1);
+  assert.ok([...onPoint.values()].filter((n) => n > 2).length < 5);
+});
+
+test('a name says which place it is', () => {
+  // Not "Hospital", not a person, not a salon: the rules are in placeRules.js, and every name in the files passes them.
+  assert.deepEqual(all.filter((h) => !h.id.startsWith('gov-') && isPersonsName(h.name)).map((h) => h.name), []);
+  assert.deepEqual(all.filter((h) => /^(the )?(hospitals?|clinics?|হাসপাতাল|ক্লিনিক)$/i.test(h.name.trim())).map((h) => h.name), []);
+  // A village clinic of the registry says that it is one, also where its row gave only the village ("Habla Dakshin").
+  const village = all.filter((h) => h.id.startsWith('gov-') && h.type === 'community-clinic' && /[A-Za-z]{2}/.test(h.name));
+  assert.ok(village.length > 14000);
+  assert.deepEqual(village.filter((h) => !/cl[a-z]?n[a-z]?[ck]|\bc\.? ?c\b/i.test(h.name)).map((h) => h.name), []);
+});
+
+test('one mobile number is not shown at many places', () => {
+  const at = new Map();
+  for (const h of all) if (h.phone) at.set(h.phone, [...(at.get(h.phone) || []), h]);
+  const shared = [...at.values()].filter((group) => group.length > 1);
+  assert.ok(shared.filter((group) => group.length > 2).length < 10, 'hardly any number stands at three places');
+  // Two places of one number are in one upazila (a hospital and its laboratory), or carry one name (two branches).
+  const apart = shared.filter((group) => new Set(group.map((h) => h.area.split(', ').slice(-2).join(', '))).size > 1);
+  assert.ok(apart.length < shared.length / 5, `${apart.length} of ${shared.length} numbers stand in two upazilas`);
+});
+
+test("Veda's own hospitals say where they stand", () => {
+  assert.deepEqual(Object.keys(OWN_AREAS).sort(), bangladeshHospitals.map((h) => h.id).sort());
+  for (const h of bangladeshHospitals) {
+    const { area, area_bn: inBangla } = ownArea(`bd-${h.id}`);
+    assert.match(area, /^([A-Z][A-Za-z. -]+, )?Dhaka$/, h.name);
+    assert.match(inBangla, /ঢাকা$/, h.name);
+  }
+  // The thana is given where the map and the registry name the same one, and only there.
+  assert.deepEqual(ownArea('bd-united'), { area: 'Gulshan, Dhaka', area_bn: 'গুলশান, ঢাকা' });
+  assert.deepEqual(ownArea('bd-evercare'), { area: 'Dhaka', area_bn: 'ঢাকা' }, 'the map says Badda, the registry Bhatara');
+  assert.equal(ownArea('osm-n12'), null);
+  assert.equal(ownArea('bd-nope'), null);
+  assert.equal(ownArea(undefined), null);
 });
 
 test('an id says whether a place is one of these files', () => {
@@ -162,8 +217,8 @@ test('a hospital, clinic or diagnostic centre is the kind its names say', () => 
 });
 
 test('rows of a file become places', () => {
-  const file = { DISTRICTS: ['Pabna'], UPAZILAS: ['Bhangura'], PLACES: [['n12', 'Sadar Hospital', 'সদর হাসপাতাল', 24.2, 89.4, 0, 0, 0, 0, 'Station Rd'], ['g7', 'Char Community Clinic', 0, 24.21, 89.41, 3, 0, 0, '01712345678', 'Ashtamanisha'], ['g8', 'Seba Clinic', 0, 24.2, 89.4, 1, 0, 0], ['a9', 'Bhangura 20 bed Hospital', 0, 24.2, 89.4, 0, 0, 0, 0, 'Ashtamanisha'],
-    ['o3d90e5c157f6', 'Nur Clinic', 0, 24.2, 89.4, 1, 0, 0, '~01812345678'], ['c10', 'Asha Hospital', 'আশা হাসপাতাল', 24.2, 89.4, 0, 0, 0, '01912345678'], ['q11', 'Mukti Diagnostic Centre', 0, 24.2, 89.4, 4, 0, 0, '~01612345678']] };
+  const file = { DISTRICTS: ['Pabna'], UPAZILAS: ['Bhangura', ''], PLACES: [['n12', 'Sadar Hospital', 'সদর হাসপাতাল', 24.2, 89.4, 0, 0, 0, 0, 'Station Rd'], ['g7', 'Char Community Clinic', 0, 24.21, 89.41, 3, 0, 0, '01712345678', 'Ashtamanisha'], ['g8', 'Seba Clinic', 0, 24.2, 89.4, 1, 0, 0], ['a9', 'Bhangura 20 bed Hospital', 0, 24.2, 89.4, 0, 0, 0, 0, 'Ashtamanisha'],
+    ['o3d90e5c157f6', 'Nur Clinic', 0, 24.2, 89.4, 1, 0, 0, '~01812345678'], ['p5a0e5c157f61', 'Town Hospital', 0, 24.2, 89.4, 0, 0, 1], ['c10', 'Asha Hospital', 'আশা হাসপাতাল', 24.2, 89.4, 0, 0, 0, '01912345678'], ['q11', 'Mukti Diagnostic Centre', 0, 24.2, 89.4, 4, 0, 0, '~01612345678']] };
   assert.deepEqual(decode('rajshahi', file), [
     { id: 'osm-n12', name: 'Sadar Hospital', name_bn: 'সদর হাসপাতাল', lat: 24.2, lon: 89.4, type: 'hospital', division: 'rajshahi', area: 'Bhangura, Pabna', address: 'Station Rd', phone: null },
     { id: 'gov-7', name: 'Char Community Clinic', name_bn: null, lat: 24.21, lon: 89.41, type: 'community-clinic', division: 'rajshahi', area: 'Ashtamanisha, Bhangura, Pabna', address: '', phone: '01712345678', phoneFrom: 'registry', unsure: true },
@@ -172,6 +227,8 @@ test('rows of a file become places', () => {
     { id: 'gov-9', name: 'Bhangura 20 bed Hospital', name_bn: null, lat: 24.2, lon: 89.4, type: 'hospital', division: 'rajshahi', area: 'Ashtamanisha, Bhangura, Pabna', address: '', phone: null, unsure: true, rough: true, search: 'Bhangura 20 bed Hospital, Ashtamanisha, Bhangura, Pabna' },
     // Only Overture knows it: its pin is not confirmed, so it is searched for by name. The number is Overture's too.
     { id: 'ovt-3d90e5c157f6', name: 'Nur Clinic', name_bn: null, lat: 24.2, lon: 89.4, type: 'clinic', division: 'rajshahi', area: 'Bhangura, Pabna', address: '', phone: '01812345678', phoneFrom: 'overture', source: 'overture', unsure: true, search: 'Nur Clinic, Bhangura, Pabna' },
+    // Only Overture knows it, and its pin is the point of the whole town: known by its district alone, like "a".
+    { id: 'ovt-5a0e5c157f61', name: 'Town Hospital', name_bn: null, lat: 24.2, lon: 89.4, type: 'hospital', division: 'rajshahi', area: 'Pabna', address: '', phone: null, unsure: true, rough: true, search: 'Town Hospital, Pabna' },
     // The registry's position with Overture's pin beside it: confirmed. The number is the registry's.
     { id: 'gov-10', name: 'Asha Hospital', name_bn: 'আশা হাসপাতাল', lat: 24.2, lon: 89.4, type: 'hospital', division: 'rajshahi', area: 'Bhangura, Pabna', address: '', phone: '01912345678', phoneFrom: 'registry' },
     // A registry facility that was moved to Overture's pin: not confirmed.

@@ -12,7 +12,8 @@ const CIRCLE = { color: '#729f86', weight: 1.4, fillColor: '#5e997c', fillOpacit
 const HERE = L.divIcon({ className: '', html: '<span class="map-here"></span>', iconSize: [22, 22], iconAnchor: [11, 11] });
 const UNSURE = { stroke: false, fillColor: '#1a73e8', fillOpacity: 0.13 }; // how far off the phone says it may be
 const PIN_GAP = 27; // pixels; closer pins share one
-const CLOSEST_ZOOM = 17; // from here on every place has its own pin
+const CLOSEST_ZOOM = 17; // from here on every place has its own pin, unless another stands on the very spot
+const SAME_SPOT = 8; // pixels at that zoom, some nine metres: pins this close lie on top of each other, and only one could be touched
 // Each kind of place has its own colour and small picture (veda.css .kind-…), the same as in the list.
 // Leaflet builds markers from HTML text. One icon is kept for each look, so a pin is not built again each time
 // the map is drawn.
@@ -38,8 +39,9 @@ const numberPin = (group, text) => {
 };
 const CROWD = 80; // a longer list (a city centre, a whole division) only gets pins where the map is looking
 
-/** One pin per place; places that would overlap share a pin with their number, which zooms in. */
-function Pins({ places, onPick }) {
+/** One pin per place; places that would overlap share a pin with their number. Touching it zooms in, or lists the
+    places when they stand on one spot (one building, or one point given for several) and no zoom would part them. */
+function Pins({ places, onPick, onPickSeveral }) {
   const map = useMap();
   const { t, num, bn } = useLang();
   const look = () => ({ zoom: map.getZoom(), bounds: map.getBounds().pad(0.25) });
@@ -51,7 +53,7 @@ function Pins({ places, onPick }) {
   const groups = useMemo(() => {
     // A place known by its area only gets no pin: nobody knows where in that area it stands.
     const seen = places.filter((h) => !h.rough && (!bounds || bounds.contains([h.lat, h.lon])));
-    return groupPins(seen, (h) => map.project([h.lat, h.lon], zoom), zoom >= CLOSEST_ZOOM ? 0 : PIN_GAP);
+    return groupPins(seen, (h) => map.project([h.lat, h.lon], zoom), zoom >= CLOSEST_ZOOM ? SAME_SPOT : PIN_GAP);
   }, [map, places, zoom, bounds]);
   return groups.map((group) => {
     const [first] = group;
@@ -69,10 +71,12 @@ function Pins({ places, onPick }) {
     const label = t('{n} places', { n: group.length });
     // The places come to lie in the part of the map that shows, not under the list panel at its foot.
     const zoomIn = () => map.fitBounds(group.map((h) => [h.lat, h.lon]), { paddingTopLeft: [36, 36], paddingBottomRight: [36, coveredBy(map) + 36], maxZoom: CLOSEST_ZOOM });
+    const spot = map.project([first.lat, first.lon], CLOSEST_ZOOM);
+    const onOneSpot = Boolean(onPickSeveral) && group.every((h) => map.project([h.lat, h.lon], CLOSEST_ZOOM).distanceTo(spot) < SAME_SPOT);
     return (
       <Marker
         key={`${first.id}+${group.length}`} position={[first.lat, first.lon]} icon={numberPin(group, num(group.length))}
-        title={label} alt={label} eventHandlers={{ click: zoomIn }}
+        title={label} alt={label} eventHandlers={{ click: onOneSpot ? () => onPickSeveral(group) : zoomIn }}
       />
     );
   });
@@ -150,7 +154,7 @@ function Touches({ onTouched }) {
 /** `small`: on a hospital's own page. `full`: behind the list panel, which brings its own buttons (MapWithList) and
     says how many pixels of the map's foot it covers at rest (`covered`). */
 export default function HospitalMap({
-  center, radiusKm = null, zoom = 13, places, you, accuracy = null, onPick, small = false, full = false, onReady, onTouched, covered = 0,
+  center, radiusKm = null, zoom = 13, places, you, accuracy = null, onPick, onPickSeveral, small = false, full = false, onReady, onTouched, covered = 0,
 }) {
   const { t } = useLang();
   return (
@@ -158,7 +162,7 @@ export default function HospitalMap({
       <MapContainer ref={onReady} center={center} zoom={zoom} zoomControl={false} attributionControl={false} scrollWheelZoom={full}>
         <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
         {/* Before View: it must already be listening when View sets the first zoom. */}
-        <Pins places={places} onPick={onPick} />
+        <Pins places={places} onPick={onPick} onPickSeveral={onPickSeveral} />
         <View center={center} radiusKm={radiusKm} zoom={zoom} remember={full} covered={covered} />
         {radiusKm && <Circle center={center} radius={radiusKm * 1000} pathOptions={CIRCLE} interactive={false} />}
         {you && accuracy > 30 && <Circle center={you} radius={Math.min(accuracy, 2000)} pathOptions={UNSURE} interactive={false} />}

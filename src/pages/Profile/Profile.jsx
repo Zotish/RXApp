@@ -1,7 +1,7 @@
 /* Profile: the account, and the way into everything that belongs to it. */
 import { useRef, useState } from 'react';
 import { Navigate } from 'react-router-dom';
-import { SAMPLE_DATA, useDemoScreens } from '../../care/CareContext';
+import { SAMPLE_DATA, useDemoScreens, useFollowUps } from '../../care/CareContext';
 import { MIN_NAME_LENGTH } from '../../features/account/passwordRules.js';
 import { useAuth } from '../../context/AuthContext';
 import { useWaitingVisits } from '../../features/doctors/useDoctors';
@@ -20,6 +20,7 @@ export function Profile() {
   const { count: waiting } = usePendingBookings();
   const waitingText = waiting === 1 ? t('1 new booking') : t('{n} new bookings', { n: waiting });
   const demo = useDemoScreens();
+  const followUps = useFollowUps();
   // A doctor's own bookings that wait for their yes or no.
   const mine = useWaitingVisits();
   const mineText = mine === 1 ? t('1 booking waits for your answer') : mine ? t('{n} bookings wait for your answer', { n: mine }) : '';
@@ -30,7 +31,7 @@ export function Profile() {
       <Button variant="secondary" to={user ? '/profile/edit' : '/login?redirect=%2Fprofile'}>{user ? t('Edit profile') : t('Sign in')}</Button>
       <div className="list">
         <Row lead="heart" label={t('My health')} to="/my-health" />
-        <Row lead="calendar" label={t('Follow-ups')} to="/follow-ups" />
+        {followUps && <Row lead="calendar" label={t('Follow-ups')} to="/follow-ups" />}
         <Row lead="users" label={t('Family')} to="/family" />
         <Row lead="folder" label={t('Health documents')} to="/documents" />
         <Row lead="calendar" label={t('Appointments')} sub={mineText} to="/appointments" />

@@ -4,6 +4,7 @@
    ============================================= */
 import { conditionDatabase, getLocalized } from '../../data/medicalData.js';
 import { BANGLISH } from './banglish.js';
+import { PLAIN_ENGLISH } from './plainEnglish.js';
 
 export const AGE_GROUPS = [
   { id: 'infant', en: '7 months – 2 years', bn: '৭ মাস – ২ বছর' },
@@ -24,56 +25,97 @@ export const norm = (s) => String(s || '').normalize('NFC').toLowerCase().trim()
 /** Only the "primary" entry of each condition family is searchable; ages resolve later. */
 export const searchable = (database = conditionDatabase) => database.filter((c) => !c.family || c.familyPrimary);
 
-/** Other words people use for a condition: the clinic's own list, and Bangla typed in English letters. */
-export const aliasesOf = (c) => [...(c.matchSymptoms || []), ...(BANGLISH[c.family || c.id] || [])].map(norm);
+/** Other words people use for a condition: the clinic's own list, Bangla typed in English letters, and plain English. */
+export const aliasesOf = (c) => [...(c.matchSymptoms || []), ...(BANGLISH[c.family || c.id] || []), ...(PLAIN_ENGLISH[c.family || c.id] || [])].map(norm);
 
-/** How many single-letter slips (a letter added, dropped or swapped for another) turn one word into the other. */
+/* "Pain" is spelled many ways in English letters (betha, beta, byatha…) and two ways in Bangla. They are one word,
+   so the search reads them as one spelling. */
+const PAIN = /(^|[^a-z])(?:beta|batha|byatha|bytha|byetha|byata|bedona|bedna)(?![a-z])/g;
+const searchKey = (text) => norm(text).replace(PAIN, '$1betha').replaceAll('ব্যাথা', 'ব্যথা');
+
+/** A text as its words alone: "Low Back Pain (LBP)" → "low back pain lbp". */
+const plain = (text) => text.replace(/[^\p{L}\p{M}\d]+/gu, ' ').trim();
+/** Whether the text has these words, from the start of a word: "pain" is in "Back Pain", "bp" is not in "(LBP)". */
+const hasWords = (text, words) => words !== '' && ` ${plain(text)}`.includes(` ${words}`);
+
+const SEARCHED = new WeakMap();
+/** What a condition is searched by: its two names and its other words, as the search reads them. */
+function searchedBy(c) {
+  if (!SEARCHED.has(c)) SEARCHED.set(c, { en: searchKey(c.name), bn: searchKey(c.translations?.bn?.name), aliases: aliasesOf(c).map(searchKey) });
+  return SEARCHED.get(c);
+}
+
+/** How many slips turn one word into the other: a letter added, dropped or swapped for another, or two neighbours changing places. */
 function slips(a, b) {
+  let before = null;
   let row = Array.from({ length: b.length + 1 }, (_, i) => i);
   for (let i = 1; i <= a.length; i += 1) {
     const next = [i];
-    for (let j = 1; j <= b.length; j += 1) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    for (let j = 1; j <= b.length; j += 1) {
+      next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (before && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) next[j] = Math.min(next[j], before[j - 2] + 1);
+    }
+    before = row;
     row = next;
   }
   return row[b.length];
 }
 
-/** Conditions whose name or other word is one slip away ("feverr", "hedache"); two for long words. */
+/* How many slips a typed word is forgiven: one from six letters, two from ten, none in a shorter word.
+   One letter makes another word of a short one: "rash" is not "kash" (a cough), "hater betha" is a hand and
+   "hatur betha" a knee, and "ambul" on its way to "ambulance" is not "ambol" (acidity). */
+const forgiven = (word) => (word.length < 6 ? 0 : word.length < 10 ? 1 : 2);
+
+/** The slips between what was typed and a name, word by word. Infinity when a word is further off than it is forgiven,
+    or begins with another letter: a slip is rarely in the first letter, and another word often differs just there. */
+function slipsBetween(typed, known) {
+  if (typed.length !== known.length) return Infinity;
+  let total = 0;
+  for (let i = 0; i < typed.length; i += 1) {
+    if (typed[i] === known[i]) continue;
+    const allowed = forgiven(typed[i]);
+    if (!allowed || typed[i][0] !== known[i][0] || Math.abs(typed[i].length - known[i].length) > allowed) return Infinity;
+    const off = slips(typed[i], known[i]);
+    if (off > allowed) return Infinity;
+    total += off;
+  }
+  return total;
+}
+
+/** Conditions whose name or other word is a spelling slip away ("feverr", "hedache", "patla paykana"), nearest first. */
 function nearMisses(q, database) {
-  if (q.length < 4) return [];
-  const allowed = q.length < 8 ? 1 : 2;
+  const typed = plain(q).split(' ');
   const found = [];
   for (const c of searchable(database)) {
-    const words = [norm(c.name), norm(c.translations?.bn?.name), ...aliasesOf(c)].filter((w) => Math.abs(w.length - q.length) <= allowed);
-    const off = Math.min(...words.map((w) => slips(q, w)));
-    if (off <= allowed) found.push({ c, off });
+    const { en, bn, aliases } = searchedBy(c);
+    const off = Math.min(...[en, bn, ...aliases].map((known) => slipsBetween(typed, plain(known).split(' '))));
+    if (Number.isFinite(off)) found.push({ c, off });
   }
-  return found.sort((a, b) => a.off - b.off).map((f) => f.c);
+  return found.sort((x, y) => x.off - y.off).map((f) => f.c);
 }
 
 /**
  * Ranked search over condition names (English + Bangla) and the other words people use.
  * Names come first: "fever" lists Fever, then Dengue Fever. Other words are only used when
  * no name fits, best kind of match first, so "fever" never lists conditions that merely mention it.
- * Last of all, a spelling slip is forgiven.
+ * Words are found from their start, never from their middle. Last of all, a spelling slip in a longer word is forgiven.
  */
 export function searchConditions(query, { limit = 8, database = conditionDatabase } = {}) {
-  const q = norm(query);
+  const q = searchKey(query);
   if (!q) return [];
+  const words = plain(q);
 
-  const byName = [[], [], []]; // is the name, starts it, is inside it
+  const byName = [[], [], []]; // is the name, starts it, starts a word inside it
   const byAlias = [[], [], []]; // is another word for it, starts one, starts a word inside one
   for (const c of searchable(database)) {
-    const en = norm(c.name);
-    const bn = norm(c.translations?.bn?.name);
-    const aliases = aliasesOf(c);
+    const { en, bn, aliases } = searchedBy(c);
 
     if (en === q || bn === q) byName[0].push(c);
     else if (en.startsWith(q) || bn.startsWith(q)) byName[1].push(c);
-    else if (en.includes(q) || bn.includes(q)) byName[2].push(c);
+    else if (hasWords(en, words) || hasWords(bn, words)) byName[2].push(c);
     else if (aliases.includes(q)) byAlias[0].push(c);
     else if (aliases.some((a) => a.startsWith(q))) byAlias[1].push(c);
-    else if (aliases.some((a) => ` ${a}`.includes(` ${q}`))) byAlias[2].push(c); // from the start of a word: "bone" is not in "breakbone"
+    else if (aliases.some((a) => hasWords(a, words))) byAlias[2].push(c); // "bone" is not in "breakbone"
   }
   const named = byName.flat();
   const found = named.length ? named : byAlias.find((tier) => tier.length > 0) || nearMisses(q, database);
@@ -82,17 +124,23 @@ export function searchConditions(query, { limit = 8, database = conditionDatabas
 
 /** Exact name / alias match, used for voice input and ?q= links. */
 export function findExactCondition(query, database = conditionDatabase) {
-  const q = norm(query);
+  const q = searchKey(query);
   if (!q) return null;
-  return searchable(database).find((c) => norm(c.name) === q || norm(c.translations?.bn?.name) === q || aliasesOf(c).includes(q)) || null;
+  return searchable(database).find((c) => { const by = searchedBy(c); return by.en === q || by.bn === q || by.aliases.includes(q); }) || null;
 }
 
 export const conditionName = (condition, language) =>
   getLocalized(condition, 'name', language) || condition?.name || '';
 
-/** Links may point at one age's entry; the family's main entry covers every age. */
+/** What a condition is called in an address: its family ("fever"), which every age shares and which reads as a word.
+    A condition's own id names the clinic's source page and one age ("fever_photo34_18_"). */
+export const conditionKey = (condition) => condition?.family || condition?.id || '';
+
+/** The condition an address names: by its family, or by the id of one age's entry, as older links and saved checks have it.
+    The family's main entry covers every age. */
 export function conditionById(id, database = conditionDatabase) {
-  const match = database.find((c) => c.id === id);
+  if (!id) return null;
+  const match = database.find((c) => c.id === id) || database.find((c) => c.family === id);
   if (!match?.family) return match || null;
   return database.find((c) => c.family === match.family && c.familyPrimary) || match;
 }

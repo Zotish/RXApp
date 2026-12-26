@@ -1,6 +1,7 @@
 /* Follow-ups, the patient's side: dates set by a linked clinic, clinic access, and when to be reminded.
    The clinic is the chamber workspace on this same device; nothing is sent anywhere yet. So clinic access is a demo
-   screen like the workspace itself (CareContext useDemoScreens), and is offered only where that is. */
+   screen like the workspace itself (CareContext useDemoScreens), and is offered only where that is. Home, My health
+   and Profile link here only for someone who can have a follow-up (CareContext useFollowUps). */
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useCare, useDemoScreens } from '../../care/CareContext';

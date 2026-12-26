@@ -98,6 +98,12 @@ describe('the doctor', () => {
     assert.match(own.meeting_link, /^https:\/\/meet\.jit\.si\/veda-/);
     assert.equal((await answer(doctor.token, 'confirm')).status, 400, 'once is enough');
 
+    // Over only once it has begun: tomorrow's visit closed today would offer its time to someone else.
+    const early = await answer(doctor.token, 'complete');
+    assert.equal(early.status, 400);
+    assert.equal(early.body.error, 'This visit has not started yet');
+    assert.equal((await listFor(patient.token))[0].status, 'confirmed');
+    await t.db.prepare('UPDATE consultations SET scheduled_at = ? WHERE id = ?').run(new Date(Date.now() - 60 * 1000).toISOString(), id);
     assert.equal((await answer(doctor.token, 'complete')).status, 200);
     assert.equal((await listFor(patient.token))[0].status, 'completed');
     for (const what of ['confirm', 'cancel', 'complete']) assert.equal((await answer(doctor.token, what)).status, 400, `closed: ${what}`);
@@ -347,7 +353,8 @@ describe('alerts', () => {
     await answer(id, 'confirm');
     assert.deepEqual(heard(), ['patient'], 'the doctor is not told what they did themself');
     pings = [];
-    await answer(id, 'complete');
+    await t.db.prepare('UPDATE consultations SET scheduled_at = ? WHERE id = ?').run(new Date(Date.now() - 60 * 1000).toISOString(), id);
+    assert.equal((await answer(id, 'complete')).status, 200);
     assert.deepEqual(heard(), []);
 
     const declined = await book(patient);

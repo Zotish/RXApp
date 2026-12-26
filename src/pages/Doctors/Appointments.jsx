@@ -1,5 +1,5 @@
 /* The person's appointments, and one appointment's details. */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useCare } from '../../care/CareContext';
 import { cancelBooking } from '../../care/careStore.js';
@@ -19,6 +19,7 @@ const STATUS = {
 };
 
 const FULL_DAY = { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' };
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Be told when a booking is confirmed or called off, even while Veda is closed. */
 function AlertSwitch() {
@@ -80,6 +81,16 @@ export function AppointmentDetail() {
   const [error, setError] = useState('');
 
   const a = appointments.find((x) => x.id === id);
+  // A visit can be marked as over from its start. The page is often opened a little before, to join the call,
+  // and is still open afterwards, so it looks at the clock again at that moment.
+  const startsAt = a?.when ? a.when.getTime() : 0;
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const wait = startsAt - Date.now();
+    if (!startsAt || wait > DAY_MS || wait < -60_000) return undefined;
+    const timer = setTimeout(() => setNow(Date.now()), Math.max(wait, 0) + 1000);
+    return () => clearTimeout(timer);
+  }, [startsAt]);
   if (!a) {
     return status === 'loading'
       ? <Loading>{t('Loading…')}</Loading>
@@ -116,10 +127,11 @@ export function AppointmentDetail() {
   };
   const openSheet = (which) => { setError(''); setAsking(which); };
   const step = DOCTOR_STEPS[asking];
-  // A booking made with this doctor waits for their yes or no; an accepted one can be called off or marked as over.
+  // A booking made with this doctor waits for their yes or no; an accepted one can be called off, and marked as over once it has begun.
   const theirs = a.asDoctor && !a.sample;
   const toAnswer = theirs && a.status === 'pending' && isUpcoming(a);
   const toClose = theirs && ['confirmed', 'in_progress'].includes(a.status);
+  const started = startsAt <= now;
 
   return (
     <>
@@ -154,7 +166,7 @@ export function AppointmentDetail() {
       )}
       {toClose && (
         <>
-          <Button variant="secondary" onClick={() => openSheet('complete')}>{t('Mark as completed')}</Button>
+          {started && <Button variant="secondary" onClick={() => openSheet('complete')}>{t('Mark as completed')}</Button>}
           {canCancel(a) && <Button variant="plainlink" onClick={() => openSheet('cancel')}>{t('Cancel visit')}</Button>}
         </>
       )}

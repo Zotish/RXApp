@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isCarePlace, kindOf, KINDS, plainName, properName, splitScripts, statedKind, tidyName } from './placeRules.js';
+import { isCarePlace, isPersonsName, kindOf, KINDS, plainName, properName, splitScripts, statedKind, tidyName } from './placeRules.js';
 
 test('names compare without capitals and punctuation', () => {
   assert.equal(plainName('Square Hospitals Ltd.'), plainName('square  hospitals, LTD'));
@@ -23,6 +23,23 @@ test('only places a sick person can be sent to are listed', () => {
     'উপজেলা প্রাণিসম্পদ দপ্তর ও ভেটেরিনারি হাসপাতাল', 'Federal Homieopathic Medical College And Hospital', 'সরকারি ইউনানি ও আয়ুর্বেদিক মেডিকেল কলেজ ও হাসপাতাল']) {
     assert.equal(isCarePlace(name), false, String(name));
   }
+});
+
+test('a name that names no place, or a place for looks, is not listed', () => {
+  // only the kind of place, which nobody could ask for
+  for (const name of ['Hospital', 'hospital', 'The Hospital', 'Clinic', 'Clinics', 'Health centre', 'Health Care', 'Diabetics', 'হাসপাতাল', 'ক্লিনিক', 'স্বাস্থ্য কেন্দ্র']) assert.equal(isCarePlace(name), false, name);
+  // looks, not illness
+  for (const name of ['New Roots Hair Care Private Limited', 'New Roots: Skin, Laser & Hair Transplant Clinic', 'Holy Family Hospital Hair Care Zone-PRP ZONE', 'Laser Aesthetics (PVT) Ltd.',
+    'Este Aesthetic Hospital Limited', 'MySkin Aesthetics, unisex salon and clinic', 'নিউ রুটস হেয়ার কেয়ার প্রাইভেট লিমিটেড', 'লেজার এয়েসথেটিকস প্রাইভেট লিমিটেড']) assert.equal(isCarePlace(name), false, name);
+  // real names that hold the same letters
+  for (const name of ['Medical Centre', 'The Medical Center', 'City Hospital', 'Kamal Hair & Skin Center', 'Green Skin, Hair, Laser & Diagnostic Center', 'Hairmara Union Health Center',
+    'Bhairab Upazila Health Complex', 'SALON Community Clinic, rajnagar', 'Islamia Eye & laser centre', 'Anaesthetic Care Hospital', 'Diabetic Somity Gazipur', 'চেয়ারম্যান বাড়ি কমিউনিটি ক্লিনিক']) assert.equal(isCarePlace(name), true, name);
+});
+
+test("a person's name alone is told from a place named after a person", () => {
+  for (const name of ['Md Khayrul Islam', 'Md. Abdul Hai', 'Mst. Rahima Khatun', 'Mohammad Ali', 'মোঃ করিম উদ্দিন']) assert.equal(isPersonsName(name), true, name);
+  for (const name of ['Md. Hasan Memorial Hospital', 'Mst. Rahima Khatun Community Clinic', 'Mohammadpur Fertility Centre', 'Mohammad Ali Hospital', 'MD Diagnostic Centre', 'Mdina Clinic',
+    'মোঃ আলী হাসপাতাল', 'Dhaka Medical College Hospital', '', null]) assert.equal(isPersonsName(name), false, String(name));
 });
 
 test('an address after a long name is taken off it', () => {

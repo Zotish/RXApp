@@ -304,6 +304,8 @@ router.put('/consultations/:id/answer', authenticate, async (req, res) => {
   if (!row) throw v.notFound('Consultation not found');
   if (!step.from.includes(row.status)) throw v.badRequest('This booking can no longer be changed that way');
   if (step.to === 'confirmed' && Date.parse(row.scheduled_at) < Date.now() - LATE_MS) throw v.badRequest('The time of this visit has passed');
+  // A visit is over only once it has begun: closing tomorrow's visit today would offer its time to someone else.
+  if (step.to === 'completed' && Date.parse(row.scheduled_at) > Date.now()) throw v.badRequest('This visit has not started yet');
   // The status is checked again in the same statement, so the doctor and the admin answering at once cannot both go through.
   const { changes } = await db.prepare(`
     UPDATE consultations SET status = ?, updated_at = datetime('now') WHERE id = ? AND status = ?

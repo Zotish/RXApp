@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DOCTOR_TYPES, DOCTOR_TYPE_IDS, doctorTypeName, isDoctorType, kindOfDoctor, kindsFrom } from './doctorTypes.js';
+import { DOCTOR_TYPES, DOCTOR_TYPE_IDS, doctorTypeName, doctorTypeShort, isDoctorType, kindOfDoctor, kindsFrom, specialityOf } from './doctorTypes.js';
 
 test('every kind of doctor has an id of its own and a name in both languages', () => {
   assert.equal(new Set(DOCTOR_TYPE_IDS).size, DOCTOR_TYPES.length);
@@ -38,4 +38,33 @@ test('kinds named in an address are taken once each, and unknown ones are droppe
   assert.deepEqual(kindsFrom(' chest , chest,<script>,medicine '), ['chest', 'medicine']);
   assert.deepEqual(kindsFrom(null), []);
   assert.deepEqual(kindsFrom(''), []);
+});
+
+test('a button gets the name without what its brackets explain', () => {
+  assert.equal(doctorTypeShort('ent', 'en'), 'ENT specialist');
+  assert.equal(doctorTypeShort('bone', 'en'), 'Orthopaedic specialist');
+  assert.equal(doctorTypeShort('ent', 'bn'), 'নাক-কান-গলা বিশেষজ্ঞ');
+  assert.equal(doctorTypeShort('women', 'bn'), 'স্ত্রীরোগ বিশেষজ্ঞ');
+  assert.equal(doctorTypeShort('child', 'en'), 'Child specialist');
+  assert.equal(doctorTypeShort('nope', 'en'), '');
+  for (const kind of DOCTOR_TYPES) for (const language of ['en', 'bn']) assert.doesNotMatch(doctorTypeShort(kind.id, language), /[()]|^$|\s{2}/, `${kind.id} ${language}`);
+});
+
+test("a doctor's line is in the reader's language: what was typed, or the name of their kind", () => {
+  // typed in English, as most are; the app has no Bangla for it, so a Bangla reader gets the kind
+  assert.equal(specialityOf({ specialization: 'Child health' }, 'en'), 'Child health');
+  assert.equal(specialityOf({ specialization: 'Child health' }, 'bn'), 'শিশু বিশেষজ্ঞ');
+  // the app has its own Bangla for some ("General medicine"), which the caller passes in
+  assert.equal(specialityOf({ specialization: 'General medicine' }, 'bn', 'সাধারণ মেডিসিন'), 'সাধারণ মেডিসিন');
+  // typed in Bangla: it is the English reader who gets the kind
+  assert.equal(specialityOf({ specialization: 'শিশু স্বাস্থ্য' }, 'bn'), 'শিশু স্বাস্থ্য');
+  assert.equal(specialityOf({ specialization: 'শিশু স্বাস্থ্য' }, 'en'), 'Child specialist');
+  // the kind the admin chose wins over what the words suggest
+  assert.equal(specialityOf({ specialization: 'Sports injuries', doctor_type: 'bone' }, 'bn'), 'হাড় ও জোড়া (অর্থোপেডিক) বিশেষজ্ঞ');
+  // no kind known: what was typed is all there is
+  assert.equal(specialityOf({ specialization: 'Sports injuries' }, 'bn'), 'Sports injuries');
+  // nothing typed: the kind, or nothing
+  assert.equal(specialityOf({ doctor_type: 'ent' }, 'en'), 'ENT specialist (ear, nose, throat)');
+  assert.equal(specialityOf({}, 'bn'), '');
+  assert.equal(specialityOf(null, 'en'), '');
 });

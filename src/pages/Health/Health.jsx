@@ -1,12 +1,12 @@
 /* My health: the hub, today's tasks, journal, visit preparation, saved checks and reminders. */
 import { useState } from 'react';
 import { Navigate, useParams, useSearchParams } from 'react-router-dom';
-import { useCare } from '../../care/CareContext';
+import { useCare, useFollowUps } from '../../care/CareContext';
 import * as store from '../../care/careStore.js';
 import { askForNotifications } from '../../care/notifications.js';
 import { useAuth } from '../../context/AuthContext';
 import { useClearHistory, useHistory } from '../../features/conditions/useHistory';
-import { ageLabel } from '../../features/conditions/conditionSearch.js';
+import { ageLabel, conditionById, conditionKey } from '../../features/conditions/conditionSearch.js';
 import { useLang } from '../../i18n/LanguageContext';
 import { downloadText } from '../../utils/download.js';
 import {
@@ -21,13 +21,14 @@ export function MyHealth() {
   const { care } = useCare();
   const pending = store.todayItems(care).filter((x) => !x.done).length;
   const next = store.nextFollow(care);
+  const followUps = useFollowUps();
   return (
     <>
       <PersonContext />
       <Title>{t('My health')}</Title>
       <div className="list">
         <Row bold lead="calendar" label={t('Today')} sub={pending === 1 ? t('1 pending task') : t('{n} pending tasks', { n: pending })} to="/my-health/today" />
-        <Row lead="calendar" label={t('Follow-ups')} sub={next ? `${day(next.date)} · ${time(next.time)}` : t('No upcoming follow-up')} to="/follow-ups" />
+        {followUps && <Row lead="calendar" label={t('Follow-ups')} sub={next ? `${day(next.date)} · ${time(next.time)}` : t('No upcoming follow-up')} to="/follow-ups" />}
         <Row lead="notebook" label={t('Health journal')} to="/my-health/journal" />
         <Row lead="folder" label={t('Health documents')} to="/documents" />
         <Row lead="clipboard" label={t('Prepare for a visit')} to="/my-health/visit" />
@@ -182,8 +183,9 @@ export function VisitSummary() {
   );
 }
 
+/** A saved check names the entry of one age ("fever_photo34_18_"); the address names the condition ("fever"). */
 const checkLink = (h) => (h.condition
-  ? `/symptom-checker?id=${encodeURIComponent(h.condition)}${h.age ? `&age=${h.age}` : ''}`
+  ? `/symptom-checker?id=${encodeURIComponent(conditionKey(conditionById(h.condition)) || h.condition)}${h.age ? `&age=${h.age}` : ''}`
   : `/symptom-checker?q=${encodeURIComponent(h.title)}`);
 
 export function History() {

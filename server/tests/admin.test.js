@@ -273,6 +273,10 @@ describe('consultation status', () => {
     assert.equal((await t.request('PUT', `/admin/consultations/${id}/status`, { token: admin, body: { status: 'teleported' } })).status, 400);
     assert.equal((await t.request('PUT', `/admin/consultations/${id}/status`, { token: admin, body: { status: 'confirmed', meeting_link: 'javascript:alert(1)' } })).status, 400);
     assert.equal(booking.status, 201);
+    const early = await t.request('PUT', `/admin/consultations/${id}/status`, { token: admin, body: { status: 'completed' } });
+    assert.equal(early.status, 400, 'a visit is not over before it has begun');
+    assert.equal(early.body.error, 'This visit has not started yet');
+    await t.db.prepare('UPDATE consultations SET scheduled_at = ? WHERE id = ?').run(new Date(Date.now() - 60 * 1000).toISOString(), id);
     assert.equal((await t.request('PUT', `/admin/consultations/${id}/status`, { token: admin, body: { status: 'completed' } })).status, 200);
     assert.equal((await t.request('PUT', '/admin/consultations/missing/status', { token: admin, body: { status: 'completed' } })).status, 404);
   });

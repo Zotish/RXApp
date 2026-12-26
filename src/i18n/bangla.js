@@ -223,6 +223,7 @@ export default {
   'Location is off, so central Dhaka is shown.': 'অবস্থান বন্ধ আছে, তাই ঢাকার কেন্দ্র দেখানো হচ্ছে।',
   '1 place': '১টি জায়গা',
   '{n} places': '{n}টি জায়গা',
+  '{n} places here': 'এখানে {n}টি জায়গা',
   'Updating…': 'আপডেট হচ্ছে…',
   'Live update failed': 'নতুন তথ্য আনা যায়নি',
   'Finding hospitals…': 'হাসপাতাল খোঁজা হচ্ছে…',
@@ -743,6 +744,7 @@ export default {
   'Only upcoming consultations can be cancelled': 'শুধু সামনের অ্যাপয়েন্টমেন্ট বাতিল করা যায়',
   'This booking can no longer be changed that way': 'এই বুকিং আর এভাবে বদলানো যায় না',
   'The time of this visit has passed': 'এই সাক্ষাতের সময় পার হয়ে গেছে',
+  'This visit has not started yet': 'এই সাক্ষাৎ এখনো শুরু হয়নি',
   'This booking has just been changed. Please look again.': 'এই বুকিং এইমাত্র বদলেছে। আবার দেখুন।',
   'This browser is not supported': 'এই ব্রাউজারে এটি চলে না',
 

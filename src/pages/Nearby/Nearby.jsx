@@ -4,7 +4,8 @@ import { Navigate, useLocation, useNavigate, useParams, useSearchParams } from '
 import { useCare } from '../../care/CareContext';
 import { toggleFacility } from '../../care/careStore.js';
 import { DIVISIONS } from '../../data/divisions.js';
-import { countryPlace } from '../../features/nearby/country.js';
+import { specialityOf } from '../../features/doctors/doctorTypes.js';
+import { countryPlace, ownArea } from '../../features/nearby/country.js';
 import HospitalMap from '../../features/nearby/HospitalMap';
 import MapWithList from '../../features/nearby/MapWithList';
 import {
@@ -38,8 +39,9 @@ function usePlaceText() {
   const divisionName = (d) => (bn ? `${d.bn} বিভাগ` : `${d.en} division`);
   // A place saved before Bangla names existed still gets its Bangla name from the built-in list.
   const nameOf = (h) => placeName(h.name_bn ? h : { ...h, name_bn: savedById(h.id)?.name_bn }, bn);
-  // "Bahagili, Kishoreganj, Nilphamari", in Bangla where the names are known in Bangla.
-  const areaOf = (h) => (bn && h.area_bn) || h.area;
+  // "Bahagili, Kishoreganj, Nilphamari", in Bangla where the names are known in Bangla. One of Veda's own hospitals
+  // carries no area; the country's files know where it stands.
+  const areaOf = (h) => { const known = h.area ? h : ownArea(h.id); return (bn && known?.area_bn) || known?.area || ''; };
   return { type, distance, divisionName, nameOf, areaOf };
 }
 
@@ -91,6 +93,21 @@ function AreaSheet({ area, onPick, onClose }) {
   );
 }
 
+/** The places behind one pin of the map: they stand on one spot, so the map cannot show them apart. */
+function SpotSheet({ places, showDistance, onOpen, onClose }) {
+  const { t } = useLang();
+  const { type, distance, nameOf } = usePlaceText();
+  return (
+    <Sheet title={t('{n} places here', { n: places.length })} onClose={onClose}>
+      <div className="list">
+        {places.map((h) => (
+          <Row key={h.id} bold mark={<KindMark kind={h.type} />} label={nameOf(h)} sub={showDistance ? `${type(h)} · ${distance(h.km, h.unsure)}` : type(h)} onClick={() => onOpen(h)} />
+        ))}
+      </div>
+    </Sheet>
+  );
+}
+
 function KindSheet({ kind, onPick, onClose }) {
   const { t } = useLang();
   return (
@@ -111,6 +128,7 @@ export function Nearby() {
   const [choosing, setChoosing] = useState(false);
   const [filtering, setFiltering] = useState(false);
   const [calling, setCalling] = useState(false);
+  const [onSpot, setOnSpot] = useState(null); // the places behind one pin of the map, while their list is open
   const { area, kind, division, radiusKm, ready, listed, total, location, here, accuracy, status, usingDefault, showDistance } = useHospitals();
   const onMap = params.get('view') !== 'list';
   // A new list is drawn a moment after the rest of the page, in pieces, so a slow phone keeps answering meanwhile.
@@ -223,7 +241,7 @@ export function Nearby() {
       {ready && onMap && center && (
         <MapWithList
           key={radiusKm ? 'near' : 'division'} center={center} radiusKm={radiusKm} zoom={8}
-          places={listed} you={here} accuracy={accuracy} onPick={open} head={<>{count}{locationOff}</>}
+          places={listed} you={here} accuracy={accuracy} onPick={open} onPickSeveral={setOnSpot} head={<>{count}{locationOff}</>}
         >
           {results}{savedLink}{credit}
         </MapWithList>
@@ -232,6 +250,7 @@ export function Nearby() {
 
       {choosing && <AreaSheet area={area} onPick={pick} onClose={() => setChoosing(false)} />}
       {filtering && <KindSheet kind={kind} onPick={pickKind} onClose={() => setFiltering(false)} />}
+      {onSpot && <SpotSheet places={onSpot} showDistance={showDistance} onOpen={open} onClose={() => setOnSpot(null)} />}
       {calling && <EmergencySheet onClose={() => setCalling(false)} />}
     </div>
   );
@@ -323,7 +342,7 @@ export function HospitalDetail() {
 }
 
 export function SavedCare() {
-  const { t } = useLang();
+  const { t, language } = useLang();
   const { type, nameOf } = usePlaceText();
   const { care } = useCare();
   return (
@@ -339,7 +358,7 @@ export function SavedCare() {
       <p className="section-caption">{t('Doctors')}</p>
       <div className="list">
         {care.savedDoctors.map((d) => (
-          <Row key={d.id} bold lead="doctor" label={d.name} sub={d.specialization && t(d.specialization)} to={`/teleconsultation/${encodeURIComponent(d.id)}`} />
+          <Row key={d.id} bold lead="doctor" label={d.name} sub={specialityOf(d, language, d.specialization && t(d.specialization))} to={`/teleconsultation/${encodeURIComponent(d.id)}`} />
         ))}
         {!care.savedDoctors.length && <Empty>{t('No saved doctors')}</Empty>}
       </div>

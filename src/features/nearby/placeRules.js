@@ -11,12 +11,12 @@ export const plainName = (name) => String(name || '').normalize('NFC').toLowerCa
 const NOT_FOR_PEOPLE = /veterinar|animal|livestock|\bpet\b|\bvet\b|প্রাণী|প্রাণি|পশু|ভেটেরিনারি|ভেটেরিনারী/i;
 const NOT_GENERAL_CARE = new RegExp([
   'hijama', 'cupping', 'hom(?:e|i|oe|ie)o', 'unani', 'herbal', 'ayurved', 'হোমিও', 'হিজামা', 'ইউনানী', 'ইউনানি', 'আয়ুর্বেদ', // other systems of medicine
-  'beauty', 'parlou?r', 'slimming', 'cosmetic', 'laser skin', // looks, not illness
+  'beauty', 'parlou?r', 'slimming', 'cosmetic', 'laser skin', 'hair ?(care|transplant|zone|studio|removal)', '\\ba?esthetics?\\b', 'হেয়ার ?(কেয়ার|ট্রান্সপ্ল)', 'এসথেটিক', 'এস্থেটিক', 'এয়েসথেটিক', // looks, not illness
   'dent[ae]l', 'dantal', 'dentist', 'ডেন্টাল', 'দাঁতের', 'দন্ত', 'physio', 'ফিজিও', // their own kind of practice
   'pharmacy', 'pharma\\b', 'ফার্মেসি', 'ফার্মেসী', 'medicine? corner', 'medical hall', 'মেডিকেল হল', 'drug house', 'optic', 'blood bank', // shops and stores
   'information cent', 'supply chain', 'head office', // offices
   '\\bjail\\b', 'prison', 'কারাগার', // a jail's own hospital is not open to the public
-].join('|'), 'i');
+].join('|').normalize('NFC'), 'i');
 /* One room, ward or building of a hospital that has its own entry. Some of these words are also part of real names
    ("5 No Ward Community Clinic", "City Hospital, Block E"), so those only count when nothing says it is a place of care. */
 const ALWAYS_A_PART = /\b(opd|icu|ccu|nicu|bldg|buding|main gate|gate no)\b/i;
@@ -34,10 +34,22 @@ const A_DOCTORS_NAME = /^(prof|pro|dr|doctor)\b|^(ডাঃ|ডা\.|ডা |ড
 const A_DOCTORS_ROOM = /ch[ae]mber|চেম্বার/i;
 const SAYS_WHAT_IT_IS = /medical college|nursing|maternity|institute|foundation|diagnos|মেডিকেল কলেজ|নার্সিং/i;
 
+/* A name that only says what kind of place it is ("Hospital", "ক্লিনিক", "Health centre") names no place. */
+const ONLY_A_KIND = new RegExp('^(the )?(hospitals?|clinics?|health ?care|health cent(re|er)|diabetics?|হাসপাতাল|হসপিটাল|ক্লিনিক|স্বাস্থ্য কেন্দ্র|ডায়াবেটিস)$'.normalize('NFC'), 'i');
+
+/* A person's name and nothing else ("Md Khayrul Islam"): somebody put themself on the map, or onto a page. The
+   registry's rows are not asked this: a village clinic is often named after a person, and its row may give only that
+   name ("Mst. Rahima Khatun"), which the script that builds the list then completes. */
+const A_PERSONS_NAME = /^(?:(?:md|mst|mohammad|mohammed|muhammad|mosammat)\b\.?|মোঃ|মোছাঃ|মোসাঃ)\s/i;
+export const isPersonsName = (name) => {
+  const said = String(name || '').normalize('NFC').trim();
+  return A_PERSONS_NAME.test(said) && !PLACE_OF_CARE.test(said) && !SAYS_WHAT_IT_IS.test(said);
+};
+
 /** Should a place with this name be listed? Nameless places are not: nobody could ask for them or check them. */
 export function isCarePlace(name) {
-  const said = String(name || '').trim();
-  if (said.length < 3 || TYPED_ANYTHING.test(said)) return false;
+  const said = String(name || '').normalize('NFC').trim();
+  if (said.length < 3 || TYPED_ANYTHING.test(said) || ONLY_A_KIND.test(said)) return false;
   if (NOT_FOR_PEOPLE.test(said) || NOT_GENERAL_CARE.test(said) || ALWAYS_A_PART.test(said)) return false;
   if (A_DOCTORS_ROOM.test(said) || (A_DOCTORS_NAME.test(said) && !PLACE_OF_CARE.test(said) && !SAYS_WHAT_IT_IS.test(said))) return false;
   return PLACE_OF_CARE.test(said) || !(OFTEN_A_PART.test(said) || SOMETHING_ELSE.test(said));

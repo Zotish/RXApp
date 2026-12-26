@@ -154,9 +154,11 @@ body:has(.stage) { overflow: hidden; }
 .search:focus-within { outline: 2px solid #488b70; outline-offset: 2px; }
 .searchrow { display: flex; align-items: center; gap: 8px; }
 .searchrow .search { flex: 1 1 46%; min-width: 0; }
-/* A long choice (a kind of doctor) is cut short, so the search box beside it keeps its room. */
+/* A long choice (a kind of doctor) takes two lines, on the narrowest phones three, so it is read whole and the search
+   box beside it keeps its room. */
 .phone .searchrow .filter { flex: 0 1 auto; min-width: 0; max-width: 54%; }
-.phone .filter > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.phone .filter > span { min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; line-height: 1.15; text-align: left; }
+.phone .searchrow .filter > span { -webkit-line-clamp: 3; }
 .phone .filter { height: 49px; padding: 0 11px; display: flex; align-items: center; justify-content: space-between; gap: 8px; border-radius: 9px; background: var(--soft); font-size: 13px; white-space: nowrap; }
 
 /* ---------- buttons ---------- */
