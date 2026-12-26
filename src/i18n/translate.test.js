@@ -48,7 +48,12 @@ test('lists shown through t(…) have Bangla versions too', () => {
     emptyCare().clinic.name, sample.clinic.name, DEFAULT_CLINIC_NAME, SAMPLE_CLINIC_NAME,
     'Visit accepted', 'Decline this booking?', 'Booking declined', 'Cancel this visit?', 'Cancel visit', 'Visit cancelled', 'Mark as completed?', 'Mark as completed',
     'Visit completed', 'The patient is told. It cannot be reopened.', 'It cannot be reopened.',
-    'Pending', 'Confirmed', 'In progress', 'Completed', 'Cancelled', 'Declined', 'Critical', 'Moderate',
+    'Pending', 'Confirmed', 'In progress', 'Completed', 'Cancelled', 'Declined', 'Not answered', 'Critical', 'Moderate',
+    // Why a booking is over, for the patient and for the doctor (Appointments.jsx CLOSED), and the way on from there.
+    'You cancelled this booking.', 'The patient cancelled this booking.', 'The doctor could not take this booking.', 'You declined this booking.',
+    'The doctor cancelled this visit.', 'You cancelled this visit.', 'The clinic cancelled this booking.',
+    'The doctor did not answer in time, so this booking was closed.', 'This booking was not answered in time, so it was closed.',
+    'This doctor is no longer on Veda, so this visit was cancelled.', 'Book another time', 'Find a doctor',
     'Morning', 'Afternoon', 'Night', 'Emergency', 'Phone', 'Ambulance', 'Helpline', 'Requests', 'Due / overdue', 'Family medicine',
   ];
   assert.deepEqual([...new Set(lists)].filter((p) => bangla[p] === undefined), []);

@@ -20,7 +20,7 @@ export default function Settings() {
   const { t, serverText } = useLang();
   const { user } = useAuth();
   const { care, change, reset } = useCare();
-  const clearHistory = useClearHistory();
+  const clearHistory = useClearHistory({ everyone: true }); // from here it is every profile's checks, as the sheet says
   const showToast = useToast();
   const [sheet, setSheet] = useState('');
   const [error, setError] = useState('');

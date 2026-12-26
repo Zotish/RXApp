@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { bookingDays, canCancel, isUpcoming, joinLink, monthLabel, parseSlot, sortAppointments } from './booking.js';
-import { dhakaDay, dhakaTime, isDoctorSlot, parseDays, parseHours, sitsOn, slotInstant, slotsFor } from './schedule.js';
+import { awayFromDhaka, dhakaDay, dhakaTime, isDoctorSlot, parseDays, parseHours, sitsOn, slotInstant, slotsFor } from './schedule.js';
 
 const NOW = new Date('2026-12-14T09:00:00+06:00');
 
@@ -78,4 +78,22 @@ test('a moment is one of the doctor\'s times only in Bangladesh time', () => {
   assert.equal(isDoctorSlot(EVENING, new Date(when.getTime() + 17 * 60000)), false, 'not on the half hour');
   assert.equal(isDoctorSlot({}, slotInstant('2026-12-25', '03:17')), false);
   assert.equal(dhakaDay(new Date('2026-12-31T19:00:00Z')), '2027-01-01', 'late evening in UTC is already the next day in Dhaka');
+});
+
+test('a phone on another country\'s clock is away from Bangladesh time, so a visit\'s time is named there', () => {
+  const zone = process.env.TZ;
+  const visit = slotInstant('2026-12-27', '10:00');
+  try {
+    process.env.TZ = 'Asia/Dhaka';
+    assert.equal(awayFromDhaka(visit), false);
+    process.env.TZ = 'Asia/Dubai';
+    assert.equal(awayFromDhaka(visit), true);
+    assert.equal(visit.getHours(), 8, 'the same moment is 8 o\'clock there');
+    process.env.TZ = 'Asia/Kolkata';
+    assert.equal(awayFromDhaka(visit), true, 'half an hour off is off');
+    process.env.TZ = 'Asia/Thimphu';
+    assert.equal(awayFromDhaka(visit), false, 'another country with the same hour');
+  } finally {
+    if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone;
+  }
 });

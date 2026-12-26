@@ -24,7 +24,11 @@
     <meta name="twitter:image" content="/og-v2.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&family=Noto+Sans+Bengali:wght@400..700&display=swap" rel="stylesheet">
+    <!-- The two fonts are a finish, not a need. Asked for as a print style sheet, they hold nothing back: the first
+         screen is drawn at once in the phone's own fonts, and these take over when they have arrived. A font server
+         that answers slowly used to keep the whole app blank for as long as it took. -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&family=Noto+Sans+Bengali:wght@400..700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+    <noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&family=Noto+Sans+Bengali:wght@400..700&display=swap" rel="stylesheet"></noscript>
     <title>Veda — Clear care. One next step.</title>
   </head>
   <body>

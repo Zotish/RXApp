@@ -1,6 +1,7 @@
 import { test, before, after, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { ADMIN, slotAt, startServer } from './helpers.js';
+import { firstAidGuides } from '../../src/data/firstAidGuides.js';
 
 let t;
 let admin;
@@ -116,13 +117,29 @@ describe('symptoms, medicines, first aid', () => {
   });
 
   test('first aid CRUD normalises urgency', async () => {
-    const res = await t.request('POST', '/admin/first-aid', { token: admin, body: { title: 'Burns', urgency: 'High', steps: ['Cool with water'] } });
+    const res = await t.request('POST', '/admin/first-aid', { token: admin, body: { title: 'Dog bite', urgency: 'High', steps: ['Wash with soap and water'] } });
     assert.equal(res.status, 201);
     const bad = await t.request('PUT', `/admin/first-aid/${res.body.id}`, { token: admin, body: { urgency: 'extreme' } });
     assert.equal(bad.status, 400);
     const guides = await t.request('GET', '/public/first-aid');
     assert.equal(guides.body.guides[0].urgency, 'high');
-    assert.deepEqual(guides.body.guides[0].steps, ['Cool with water']);
+    assert.deepEqual(guides.body.guides[0].steps, ['Wash with soap and water']);
+  });
+
+  test('a guide cannot take the title of one of Veda\'s own: the app would list two of one name', async () => {
+    const add = (body) => t.request('POST', '/admin/first-aid', { token: admin, body: { steps: ['Step'], ...body } });
+    const own = firstAidGuides.find((g) => g.title === 'Burns');
+    for (const body of [{ title: 'Burns' }, { title: '  burns ' }, { title: 'Scalds', title_bn: own.translations.bn.title }]) {
+      const res = await add(body);
+      assert.equal(res.status, 409, JSON.stringify(body));
+      assert.match(res.body.error, /already has a guide/);
+    }
+    const mine = await add({ title: 'Nosebleed' });
+    assert.equal(mine.status, 201);
+    assert.equal((await t.request('PUT', `/admin/first-aid/${mine.body.id}`, { token: admin, body: { title: 'Snake bite' } })).status, 409);
+    assert.equal((await t.request('PUT', `/admin/first-aid/${mine.body.id}`, { token: admin, body: { title: 'Nosebleed (adult)' } })).status, 200);
+    const titles = (await t.request('GET', '/public/first-aid')).body.guides.map((g) => g.title);
+    assert.ok(!titles.includes('Burns') && !titles.includes('Snake bite'));
   });
 });
 

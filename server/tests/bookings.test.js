@@ -141,8 +141,12 @@ describe('the doctor', () => {
     const id = await book(patient);
     await t.request('PUT', `/admin/users/${doctor.userId}/role`, { token: admin, body: { role: 'user' } });
     assert.equal((await answer(id, 'confirm')).status, 404);
+    // The visit went with the role: the patient is not left waiting for someone who can no longer see it.
+    const gone = (await listFor(patient.token)).find((c) => c.id === id);
+    assert.deepEqual([gone.status, gone.closed_by], ['cancelled', 'doctor_left']);
     await t.request('PUT', `/admin/users/${doctor.userId}/role`, { token: admin, body: { role: 'doctor' } });
-    assert.equal((await answer(id, 'confirm')).status, 200);
+    assert.equal((await answer(id, 'confirm')).status, 400, 'it stays called off');
+    assert.equal((await answer(await book(patient), 'confirm')).status, 200, 'a new booking is answered as before');
   });
 
   test('loses the list when the admin takes the doctor role away', async () => {
@@ -151,6 +155,107 @@ describe('the doctor', () => {
     assert.deepEqual(await listFor(doctor.token), []);
     await t.request('PUT', `/admin/users/${doctor.userId}/role`, { token: admin, body: { role: 'doctor' } });
     assert.ok((await listFor(doctor.token)).length > 0);
+  });
+});
+
+describe('how a booking ends', () => {
+  const answer = (id, what, token = doctor.token) => t.request('PUT', `/public/consultations/${id}/answer`, { token, body: { answer: what } });
+  const rowFor = async (token, id) => (await listFor(token)).find((c) => c.id === id);
+  const moveTo = (id, hoursAgo) => t.db.prepare('UPDATE consultations SET scheduled_at = ? WHERE id = ?').run(new Date(Date.now() - hoursAgo * 3600 * 1000).toISOString(), id);
+
+  test('the patient and the doctor both read who called it off', async () => {
+    const patient = await t.registerUser();
+    const own = await book(patient);
+    await t.request('PUT', `/public/consultations/${own}/cancel`, { token: patient.token });
+    const declined = await book(patient);
+    await answer(declined, 'cancel');
+    const calledOff = await book(patient);
+    await answer(calledOff, 'confirm');
+    await answer(calledOff, 'cancel');
+    const byClinic = await book(patient);
+    await setStatus(byClinic, 'cancelled');
+    const kept = await book(patient);
+    await answer(kept, 'confirm');
+    const said = Object.fromEntries((await listFor(patient.token)).map((c) => [c.id, c.closed_by]));
+    assert.deepEqual([said[own], said[declined], said[calledOff], said[byClinic], said[kept]], ['patient', 'doctor_declined', 'doctor', 'clinic', null]);
+    assert.equal((await rowFor(doctor.token, own)).closed_by, 'patient', 'the doctor reads it too');
+    await answer(kept, 'cancel');
+  });
+
+  test('a booking nobody answered by its time is called off, and no longer counts as waiting', async () => {
+    const patient = await t.registerUser();
+    const waitingNow = async () => (await t.request('GET', '/admin/consultations/pending', { token: admin })).body.pending;
+    const before = await waitingNow();
+    const id = await book(patient);
+    assert.equal(await waitingNow(), before + 1);
+    await moveTo(id, 3);
+    assert.equal(await waitingNow(), before, 'the admin\'s number of new bookings no longer has it');
+    const row = await rowFor(patient.token, id);
+    assert.deepEqual([row.status, row.closed_by], ['cancelled', 'unanswered']);
+    // One that is only a little late still waits: the doctor may accept it for two hours.
+    const late = await book(patient);
+    await moveTo(late, 1);
+    assert.equal((await rowFor(patient.token, late)).status, 'pending');
+    assert.equal((await answer(late, 'confirm')).status, 200);
+    await answer(late, 'cancel');
+  });
+
+  test('a confirmed visit is taken to be over a day after its start', async () => {
+    const patient = await t.registerUser();
+    const id = await book(patient);
+    await answer(id, 'confirm');
+    await moveTo(id, 3);
+    assert.equal((await rowFor(patient.token, id)).status, 'confirmed', 'three hours later it may still be going on');
+    await moveTo(id, 25);
+    const row = await rowFor(patient.token, id);
+    assert.deepEqual([row.status, row.closed_by, row.meeting_link], ['completed', null, null]);
+  });
+
+  test('a doctor who deletes their account takes their open visits along, and the patient reads why', async () => {
+    const leaving = { name: 'Dr. Leaving', email: 'leaving@test.local', password: 'Password#123' };
+    const made = await t.request('POST', '/admin/doctors', { token: admin, body: leaving });
+    const signIn = await t.request('POST', '/auth/login', { body: leaving });
+    const patient = await t.registerUser();
+    const accepted = await request(patient, { doctor_id: made.body.id, scheduled_at: slotAt(1) });
+    assert.equal((await answer(accepted.body.id, 'confirm', signIn.body.token)).status, 200);
+    const waiting = await request(patient, { doctor_id: made.body.id, scheduled_at: slotAt(2) });
+    const over = await request(patient, { doctor_id: made.body.id, scheduled_at: slotAt(3) });
+    await t.request('PUT', `/public/consultations/${over.body.id}/cancel`, { token: patient.token });
+    assert.equal((await t.request('DELETE', '/auth/account', { token: signIn.body.token, body: { password: leaving.password } })).status, 200);
+    const rows = await listFor(patient.token);
+    for (const id of [accepted.body.id, waiting.body.id]) {
+      const row = rows.find((c) => c.id === id);
+      assert.deepEqual([row.status, row.closed_by, row.meeting_link, row.doctor_name], ['cancelled', 'doctor_left', null, 'Dr. Leaving']);
+    }
+    assert.equal(rows.find((c) => c.id === over.body.id).closed_by, 'patient', 'what was already over keeps its own reason');
+  });
+
+  test('the admin cannot list a doctor nobody can sign in as', async () => {
+    const show = (id) => t.request('PUT', `/admin/doctors/${id}`, { token: admin, body: { is_active: true } });
+    const listed = async (name) => (await t.request('GET', '/public/doctors')).body.doctors.some((d) => d.name === name);
+    const gone = { name: 'Dr. No Account', email: 'noaccount@test.local', password: 'Password#123' };
+    const made = await t.request('POST', '/admin/doctors', { token: admin, body: gone });
+    const signIn = await t.request('POST', '/auth/login', { body: gone });
+    await t.request('DELETE', '/auth/account', { token: signIn.body.token, body: { password: gone.password } });
+    const no = await show(made.body.id);
+    assert.equal(no.status, 409);
+    assert.match(no.body.error, /account was deleted/);
+    assert.equal(await listed('Dr. No Account'), false);
+    const row = (await t.request('GET', '/admin/doctors', { token: admin })).body.doctors.find((d) => d.id === made.body.id);
+    assert.deepEqual([row.account_role, row.email], [null, null]);
+
+    const back = { name: 'Dr. Was Doctor', email: 'wasdoctor@test.local', password: 'Password#123' };
+    const second = await t.request('POST', '/admin/doctors', { token: admin, body: back });
+    const account = (await t.request('POST', '/auth/login', { body: back })).body.user;
+    await t.request('PUT', `/admin/users/${account.id}/role`, { token: admin, body: { role: 'user' } });
+    const refused = await show(second.body.id);
+    assert.equal(refused.status, 409);
+    assert.match(refused.body.error, /under Users/);
+    assert.equal(await listed('Dr. Was Doctor'), false);
+    await t.request('PUT', `/admin/users/${account.id}/role`, { token: admin, body: { role: 'doctor' } });
+    assert.equal(await listed('Dr. Was Doctor'), true, 'making them a doctor again lists them');
+    assert.equal((await t.request('PUT', `/admin/doctors/${second.body.id}`, { token: admin, body: { is_active: false } })).status, 200);
+    assert.equal((await show(second.body.id)).status, 200, 'a doctor with a doctor\'s account is hidden and shown as before');
   });
 });
 

@@ -2,12 +2,13 @@
    VEDA - Care data provider
    Keeps careStore's state in React and in localStorage. Each account on this
    device has its own copy, so signing out never shows one person's notes to
-   the next. What a guest saved moves into the account they sign in to.
+   the next. What a guest saved moves into the account they sign in to: the
+   first time and every time after, so nothing saved while signed out is left behind.
    ============================================= */
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { emptyCare, importMedicineReminders, ownFollows, parseCare, sampleCare } from './careStore.js';
+import { emptyCare, importMedicineReminders, mergeCare, ownFollows, parseCare, sampleCare } from './careStore.js';
 import { removeFiles } from './documentFiles.js';
 
 /** Example data (patients, follow-ups, doctors) for development and demos; never on by default in production. */
@@ -42,10 +43,16 @@ const drop = (key) => { try { localStorage.removeItem(key); } catch { /* ignore 
 
 const startingCare = () => (SAMPLE_DATA ? sampleCare() : emptyCare());
 
+/** A guest's store nobody has saved anything in: there is nothing to move. */
+const isUntouched = (guest) => JSON.stringify(guest) === JSON.stringify(parseCare(JSON.stringify(startingCare())));
+
 function open(key) {
   const own = parseCare(read(key));
-  if (own) return { key, state: own, adoptedGuest: false };
   const guest = key === GUEST_KEY ? null : parseCare(read(GUEST_KEY));
+  if (own) {
+    // Someone whose sign-in had ended kept using Veda as a guest: what they saved meanwhile joins their account.
+    return guest && !isUntouched(guest) ? { key, state: mergeCare(own, guest), adoptedGuest: true } : { key, state: own, adoptedGuest: false };
+  }
   if (guest) return { key, state: guest, adoptedGuest: true };
   let legacy = null;
   try { legacy = JSON.parse(read(LEGACY_REMINDERS_KEY)); } catch { /* ignore malformed data */ }

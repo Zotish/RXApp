@@ -6,10 +6,11 @@ import { addBooking, newId, toggleDoctor } from '../../care/careStore.js';
 import { useAuth } from '../../context/AuthContext';
 import { bookingDays, monthLabel, parseSlot } from '../../features/doctors/booking.js';
 import { doctorTypeName, doctorTypeShort, kindOfDoctor, kindsFrom, specialityOf } from '../../features/doctors/doctorTypes.js';
-import { isDoctorSlot, slotInstant, slotsFor } from '../../features/doctors/schedule.js';
+import { awayFromDhaka, isDoctorSlot, slotInstant, slotsFor } from '../../features/doctors/schedule.js';
 import useAvailability from '../../features/doctors/useAvailability.js';
 import useDoctorRequest from '../../features/doctors/useDoctorRequest.js';
 import { useDoctors } from '../../features/doctors/useDoctors';
+import useVisitTime from '../../features/doctors/useVisitTime.js';
 import { useLang } from '../../i18n/LanguageContext';
 import { publicAPI } from '../../services/api';
 import Icon from '../../ui/Icon';
@@ -227,6 +228,8 @@ function ScheduleFor({ d }) {
         ))}
       </div>
       {!free.length && <p className="smallnote">{t('No free time on this day. Choose another day.')}</p>}
+      {/* A phone set to another country's clock: these are not its hours. */}
+      {awayFromDhaka(slotInstant(date, slots[0])) && <p className="smallnote">{t('These times are Bangladesh time.')}</p>}
       <div className="sp24" />
       <Button disabled={!slot || !taken} onClick={next}>{t('Continue')}</Button>
     </>
@@ -236,12 +239,13 @@ function ScheduleFor({ d }) {
 const FULL_DAY = { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' };
 
 export function Review() {
-  const { t, serverText, day, time } = useLang();
+  const { t, serverText, day } = useLang();
   const { user } = useAuth();
   const { change } = useCare();
   const navigate = useNavigate();
   const fee = useFee();
   const lineOf = useSpeciality();
+  const visit = useVisitTime();
   const [params] = useSearchParams();
   const slot = parseSlot(params.get('at'));
   const [notes, setNotes] = useState('');
@@ -280,7 +284,8 @@ export function Review() {
             <div className="person-info"><b>{d.name}</b>{lineOf(d) && <span>{lineOf(d)}</span>}</div>
           </div>
           <Detail label={t('Date')}>{day(slot.date, FULL_DAY)}</Detail>
-          <Detail label={t('Time')}>{time(slot.time)}</Detail>
+          <Detail label={t('Time')}>{visit.short(slot.time, slot.when)}</Detail>
+          {visit.away(slot.when) && <Detail label={t('On this phone')}>{visit.onThisPhone(slot.date, slot.when)}</Detail>}
           <Detail label={t('Type')}>{t('Video consultation')}</Detail>
           <Detail label={d.sample ? t('Sample fee') : t('Fee')}>{fee(d)}</Detail>
           <Field
@@ -299,7 +304,8 @@ export function Review() {
 }
 
 export function Confirmed() {
-  const { t, day, time } = useLang();
+  const { t, day } = useLang();
+  const visit = useVisitTime();
   const [params] = useSearchParams();
   const slot = parseSlot(params.get('at'));
   return (
@@ -313,7 +319,8 @@ export function Confirmed() {
           <div className="sp24" />
           <Detail label={t('Doctor')}>{d.name}</Detail>
           {slot && <Detail label={t('Date')}>{day(slot.date, FULL_DAY)}</Detail>}
-          {slot && <Detail label={t('Time')}>{time(slot.time)}</Detail>}
+          {slot && <Detail label={t('Time')}>{visit.short(slot.time, slot.when)}</Detail>}
+          {slot && visit.away(slot.when) && <Detail label={t('On this phone')}>{visit.onThisPhone(slot.date, slot.when)}</Detail>}
           <div className="sp24" />
           <Button to="/appointments">{t('View appointments')}</Button>
         </>

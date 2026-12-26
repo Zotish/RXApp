@@ -395,7 +395,13 @@
     overflow: auto hidden;
     border-right: 0;
     border-bottom: 1px solid var(--color-border);
+    /* The menu is longer than a phone is wide: its last piece fades out, which says there is more to the right. */
+    padding-right: 34px;
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 34px), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - 34px), transparent);
+    scrollbar-width: none;
   }
+  .admin-sidebar::-webkit-scrollbar { display: none; }
 
   .admin-sidebar-title {
     display: none;

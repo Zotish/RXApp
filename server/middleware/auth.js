@@ -35,7 +35,21 @@ async function resolveUser(req) {
 
   const user = await findTokenUser.get(payload.id);
   if (!user || (user.token_version || 0) !== (payload.tv || 0)) return { status: 'invalid' };
-  return { status: 'ok', user: { id: user.id, email: user.email, role: user.role } };
+  return {
+    status: 'ok',
+    user: { id: user.id, email: user.email, role: user.role },
+    token: { version: user.token_version || 0, issuedAt: payload.iat, expiresAt: payload.exp },
+  };
+}
+
+const DAY_SECONDS = 24 * 60 * 60;
+/**
+ * Whether a sign-in is old enough to be given a new token: after a day, or after half its life when that is shorter.
+ * Someone who opens Veda now and then is so never signed out by the clock alone.
+ */
+export function isDueForRenewal(token, now = Date.now() / 1000) {
+  if (!token?.issuedAt || !token?.expiresAt) return false;
+  return now - token.issuedAt > Math.min(DAY_SECONDS, (token.expiresAt - token.issuedAt) / 2);
 }
 
 export async function authenticate(req, res, next) {
@@ -43,6 +57,7 @@ export async function authenticate(req, res, next) {
   if (result.status === 'missing') return res.status(401).json({ error: 'Please sign in to continue.' });
   if (result.status === 'invalid') return res.status(401).json({ error: 'Your session has expired. Please sign in again.' });
   req.user = result.user;
+  req.token = result.token;
   next();
 }
 

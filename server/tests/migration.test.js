@@ -25,6 +25,15 @@ before(async () => {
       subscription_expiry TEXT, created_at TEXT DEFAULT (datetime('now')), updated_at TEXT DEFAULT (datetime('now'))
     );
   `);
+  // Bookings as the version before kept them: nothing said who called one off.
+  old.exec(`
+    CREATE TABLE consultations (
+      id TEXT PRIMARY KEY, user_id TEXT, doctor_id TEXT, status TEXT DEFAULT 'pending', scheduled_at TEXT,
+      duration_minutes INTEGER DEFAULT 15, notes TEXT, prescription TEXT, meeting_link TEXT,
+      created_at TEXT DEFAULT (datetime('now')), updated_at TEXT DEFAULT (datetime('now'))
+    );
+    INSERT INTO consultations (id, user_id, doctor_id, status, scheduled_at) VALUES ('c1', 'u3', 'd1', 'cancelled', '2026-12-20T04:00:00.000Z');
+  `);
   const hash = bcrypt.hashSync('OldPassword1', 4);
   const insert = old.prepare('INSERT INTO users (id, email, password, name) VALUES (?, ?, ?, ?)');
   insert.run('u1', 'Bob@X.com', hash, 'Bob upper');
@@ -63,6 +72,12 @@ const post = (url, body) => fetch(base + url, {
 test('new columns are added to an old users table', async () => {
   const cols = (await db.prepare('PRAGMA table_info(users)').all()).map((c) => c.name);
   for (const c of ['avatar', 'age_group', 'token_version']) assert.ok(cols.includes(c), c);
+});
+
+test('an old bookings table learns who called a booking off, and keeps the bookings it had', async () => {
+  const cols = (await db.prepare('PRAGMA table_info(consultations)').all()).map((c) => c.name);
+  assert.ok(cols.includes('closed_by'));
+  assert.deepEqual({ ...(await db.prepare('SELECT status, closed_by FROM consultations WHERE id = ?').get('c1')) }, { status: 'cancelled', closed_by: null });
 });
 
 test('one case clash does not stop other emails from being normalised', async () => {

@@ -48,11 +48,31 @@ The interface is a phone screen everywhere: full width on phones, a centred phon
 | `src/care/` | What a person keeps **on the device**: notes, documents, reminders, family profiles, saved places, follow-ups, chamber. |
 | `src/i18n/bangla.js` | The Bangla text for every phrase. Write `t('English')` on a screen and add its Bangla here; a test lists any that are missing. |
 
+The two web fonts (Inter, Noto Sans Bengali) are asked for without holding the page back (`index.html`): the first
+screen is drawn in the phone's own fonts at once, and the web fonts take over when they arrive. Before, a font server
+that answered slowly kept the whole app blank for as long as it took.
+
 Where data lives:
 
-- **In the account (API):** profile, appointments with real doctors, and checks saved while signed in.
+- **In the account (API):** profile, appointments with real doctors, and the person's own checks saved while signed in.
+  A check that reaches the server twice (the phone did not hear the answer on a weak connection) is kept once: the
+  phone sends the check's own id along (`client_id`).
 - **On the device only:** everything in `src/care/`, separately for each account. The chamber workspace, clinic link and
-  follow-ups are a working preview on one device; they are not connected to a real clinic yet.
+  follow-ups are a working preview on one device; they are not connected to a real clinic yet. Reminders and
+  Saved care say so on their screens, like notes, documents and family profiles.
+- **Family profiles.** Reminders, notes, documents and saved checks belong to the profile in use. A family member's
+  checks stay on the device with the rest of what is kept for them; Health history and Health report show the
+  profile in use, and the report's PDF carries that person's name.
+- **A guest's data.** What was saved while nobody was signed in joins the account at sign-in: the first time it
+  becomes the account's data on that device, later it is added to it (`mergeCare` in `src/care/careStore.js`), so
+  nothing saved while signed out is left behind.
+- **A sign-in that ends.** A sign-in lasts `JWT_EXPIRES_IN` (7 days by default) and is renewed whenever Veda is opened
+  once it is a day old (`GET /api/auth/me`), so one in use does not run out. When it does end by itself (Veda not
+  opened for that long, or the password changed elsewhere), the app is a guest's again and a line under the header
+  says so, with a way back in (`src/ui/SignedOutBar.jsx`): the person's reminders and notes are on the device, behind
+  their sign-in.
+- **Health report (PDF).** The PDF's own fonts only write Latin letters, so a name in Bangla is drawn by the browser
+  and placed as a small picture (`src/features/conditions/healthReport.js`).
 - **Demo screens.** Because of that, the chamber workspace (**Profile → Chamber workspace**, with its sample plans and
   prices) and **Follow-ups → Clinic access** are offered only where sample data is on, and to the admin, whose Profile
   marks the row *Demo*. Anybody else who opens their address is sent on to Profile or Follow-ups
@@ -80,7 +100,20 @@ Where data lives:
 4. Calls run on meet.jit.si, which starts a call only when someone signs in there: the doctor taps **Log-in** on the call
    page and uses Google. The patient needs no account.
 
-**Times.** In **Add Doctor** the admin ticks the days a doctor sees patients and gives a start and an end time
+**How a booking ends.** A cancelled booking remembers who called it off (`consultations.closed_by`): the patient, the
+doctor (a *decline* of a booking that was still waiting, or a visit called off after it was accepted), the clinic, or
+nobody: a booking not answered two hours after its time is closed as *Not answered*, and a confirmed visit counts as
+completed a day after its start (`server/utils/bookings.js`; this happens whenever somebody looks at bookings, as
+nothing runs on a clock). The patient and the doctor read the reason on the appointment's page, and the patient is
+offered **Book another time**. A doctor who deletes their account, or whom the admin turns back into an ordinary
+user, takes their open visits along: those are cancelled and each patient is told. **Show** is refused for a doctor
+whose account is gone or is no longer a doctor's, because nobody could answer a booking made with them.
+A doctor's Home says when bookings wait for their answer.
+
+**Times.** Every screen names a visit by its Bangladesh time. On a phone whose own clock is set to another country
+the time is marked "(Bangladesh)" and the same moment on the phone's clock is shown beside it
+(`src/features/doctors/useVisitTime.js`).
+In **Add Doctor** the admin ticks the days a doctor sees patients and gives a start and an end time
 (Bangladesh time). Patients are offered 30-minute visits inside those hours on the doctor's next five days. A doctor with
 nothing set is offered every day at 10:00, 10:30, 11:00, 3:00, 3:30 and 4:00. A time belongs to one patient: once it is
 requested, nobody else can take it until that booking is cancelled, and the API refuses any time the doctor does not offer
@@ -148,6 +181,12 @@ Home and **Check symptoms** search the same way (`src/features/conditions/condit
   carry the id of one age's entry, still open.
 
 ## Hospitals (Nearby)
+
+**Search by name.** The list has a search field. A name or an area typed there ("square", "ad-din", "mirpur", in
+English or Bangla) is looked for among every place that is on the phone, which is at least the person's own
+division, however far away, nearest first. When nothing fits, **Search all of Bangladesh** fetches the other
+divisions too (`chooseQuery` and `searchEverywhere` in `src/features/nearby/useHospitals.js`). The map shows the same
+places and names the search beside their number.
 
 Nearby shows places from three sides (`src/features/nearby`):
 
@@ -355,11 +394,16 @@ The 29 conditions with their medicines and the ten first-aid guides are part of 
 in the admin panel. What the admin adds there is fetched when Veda opens and kept on the device for offline use
 (`src/features/content`):
 
-- **A condition with a new name** appears in the symptom search with its guidance and warning signs. It has no medicines.
+- **A condition with a new name** appears in the symptom search (Home, Check symptoms and a typed command) with its
+  guidance and warning signs. It has no medicines, and can be saved to the history like any other.
 - **A condition named exactly like a built-in one** (for example "Dengue Fever") only lends its "When to see a doctor"
   lines to that condition's page, under *When to seek care*. Without such lines that part of the page only says to
   check with a doctor before taking any medicine.
-- **A first-aid guide** appears in the First aid list after the built-in ones.
+- **A first-aid guide** appears in the First aid list after the built-in ones. It needs a title of its own: one of
+  the ten built-in titles is refused, because the list would show two guides of one name.
+
+A change made in the admin panel is on a phone the next time Veda opens, or comes back to the front after ten minutes:
+the server is asked first, and the copy kept on the phone is only for when there is no connection.
 
 Bangla lines are shown as the admin typed them; where they are left empty, Bangla readers see the English lines.
 
@@ -372,7 +416,7 @@ Bangla lines are shown as the admin typed them; where they are left empty, Bangl
 | `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` | **Yes on Vercel** | The online database. Vercel adds both when you connect Turso to the project. Leave them empty on your computer. |
 | `DATABASE_PATH` | No | Where the SQLite file lives when Turso is not used. Default `server/veda.db`. |
 | `ALLOWED_ORIGINS` | Only for cross-domain setups | Comma-separated browser origins allowed to call the API. Not needed when the app and API share a domain (the Vercel setup). |
-| `JWT_EXPIRES_IN` | No | Session length, default `7d`. |
+| `JWT_EXPIRES_IN` | No | How long a sign-in lasts without Veda being opened, default `7d`. One in use is renewed. |
 | `TRANSLATION_ENABLED` | No | `false` skips machine translation when admins add content. |
 | `VITE_API_BASE` | No (frontend) | API base URL if the API is on another domain. Defaults to `/api`. |
 | `VITE_SAMPLE_DATA` | No (frontend) | `true` fills a production build with sample patients, follow-ups and doctors, for demos only. |

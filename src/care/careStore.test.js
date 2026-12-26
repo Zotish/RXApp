@@ -112,6 +112,55 @@ test('a saved check stays with the person, newest first, and is sent once', () =
   assert.equal(s.checks.length, 50);
 });
 
+test('a check belongs to the profile in use, and a family member\'s leaves with their profile', () => {
+  const check = (id, condition, at) => ({ id, condition, name: condition, age: 'adult', at });
+  let s = care.addPerson(care.emptyCare(), { id: 'person-1', name: 'Abba', role: 'Parent / guardian' });
+  s = care.saveCheck(s, check('c1', 'fever', '2026-12-14T08:00:00.000Z'));
+  s = care.switchPerson(care.setAccess(s, { id: 'person-1', access: true }), 'person-1');
+  s = care.saveCheck(s, check('c2', 'cough', '2026-12-14T09:00:00.000Z'));
+  assert.deepEqual(care.checksOf(s).map((c) => c.id), ['c2']);
+  assert.deepEqual(care.checksOf(s, 'self').map((c) => c.id), ['c1']);
+  assert.equal(care.isCheckSaved(s, 'fever', 'adult'), false, 'the person\'s own fever is not their father\'s');
+  assert.equal(care.isCheckSaved(s, 'cough', 'adult'), true);
+  // A check saved before checks had an owner is the person's own.
+  const old = { ...s, checks: [...s.checks, { id: 'c0', condition: 'headache', name: 'Headache', age: 'adult', at: '2026-12-01T08:00:00.000Z', sent: true }] };
+  assert.deepEqual(care.checksOf(old, 'self').map((c) => c.id), ['c1', 'c0']);
+  assert.deepEqual(care.clearChecks(old, 'person-1').checks.map((c) => c.id), ['c1', 'c0']);
+  assert.deepEqual(care.clearChecks(old, 'self').checks.map((c) => c.id), ['c2']);
+  assert.deepEqual(care.clearChecks(old).checks, []);
+  assert.deepEqual(care.removePerson(old, 'person-1').checks.map((c) => c.id), ['c1', 'c0']);
+});
+
+test('what a guest saved joins the account that signs in, and nothing is added twice', () => {
+  let account = care.saveNote(care.emptyCare(), { id: 'n-a', title: 'Mine', body: '' }, TODAY);
+  account = care.addReminder(account, { id: 'r-a', name: 'Metformin', times: ['08:00'] });
+  account = { ...account, notifications: false };
+  let guest = care.addReminder(care.emptyCare(), { id: 'r-g', name: 'Pressure tablet', times: ['21:00'] });
+  guest = care.addReminder(guest, { id: 'r-same', name: 'Metformin', times: ['08:00'] }); // set again while signed out
+  guest = care.saveNote(guest, { id: 'n-g', title: 'Guest note', body: '' }, TODAY);
+  guest = care.markCheckSent(care.saveCheck(guest, { id: 'c-g', condition: 'cough', name: 'Cough', age: 'adult', at: '2026-12-14T09:00:00.000Z' }), 'c-g');
+  guest = care.toggleFacility(guest, { id: 'h1', name: 'A hospital' });
+  guest = care.addPerson(guest, { id: 'person-g', name: 'Ma', role: 'Family member' });
+  guest = care.toggleReadiness(guest, 1);
+  guest = care.saveVisitQuestion(guest, 'Ask about sugar');
+
+  const merged = care.mergeCare(account, guest);
+  assert.deepEqual(merged.reminders.map((r) => r.id), ['r-a', 'r-g'], 'the same reminder is not there twice');
+  assert.deepEqual(merged.notes.map((n) => n.id).sort(), ['n-a', 'n-g']);
+  assert.deepEqual(merged.checks.map((c) => [c.id, c.sent]), [['c-g', false]], 'the account has not been sent it yet');
+  assert.deepEqual(merged.savedFacilities.map((h) => h.id), ['h1']);
+  assert.deepEqual(merged.people.map((p) => p.id), ['self', 'person-g']);
+  assert.deepEqual(merged.readiness, [false, true, false]);
+  assert.equal(merged.visitQuestion, 'Ask about sugar');
+  assert.equal(merged.notifications, false, 'the account keeps its own settings');
+  // The same things on the phone a second time add nothing, and an empty guest changes nothing.
+  assert.deepEqual(care.mergeCare(merged, guest), merged);
+  assert.deepEqual(care.mergeCare(account, care.emptyCare()), account);
+  // Something saved for a family profile the account does not have is not left without an owner.
+  const orphan = { ...care.emptyCare(), notes: [{ id: 'n-x', owner: 'person-gone', title: 'Whose?', body: '', date: TODAY }] };
+  assert.deepEqual(care.mergeCare(account, orphan).notes.map((n) => n.id), ['n-a']);
+});
+
 test('removing a reminder also clears its tick', () => {
   let s = care.toggleDone(sample(), { id: 't1', time: '09:00' }, TODAY);
   s = care.removeReminder(s, 't1');

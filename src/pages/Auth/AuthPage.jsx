@@ -15,7 +15,7 @@ const SUPPORT_CONTACT = (import.meta.env.VITE_SUPPORT_CONTACT || '').trim();
 
 export default function AuthPage() {
   const { t, serverText, bn, language } = useLang();
-  const { user, login, register } = useAuth();
+  const { user, lapsed, login, register } = useAuth();
   const { voiceEnabled, speak, listenForResponse, setPageBusy } = useVoice();
   const showToast = useToast();
   const navigate = useNavigate();
@@ -117,6 +117,8 @@ export default function AuthPage() {
       <Title>{registering ? t('Create account') : t('Sign in')}</Title>
       {/* Sent here from "Apply to join": the page says why, or it looks like a wrong turn. */}
       {redirectTo.startsWith('/teleconsultation/apply') && <p className="section-copy">{t('To join as a doctor, first sign in or create an account.')}</p>}
+      {/* The sign-in ended by itself: the app looks empty until they are back in. */}
+      {lapsed && !registering && <p className="section-copy">{t('You were signed out. Sign in to get your reminders and notes back.')}</p>}
       {registering && <Field label={t('Name')} value={form.name} autoComplete="name" maxLength={80} required onChange={set('name')} />}
       <Field label={t('Email')} type="email" inputMode="email" value={form.email} autoComplete="email" placeholder="you@example.com" required onChange={set('email')} />
       {registering && (

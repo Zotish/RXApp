@@ -21,6 +21,9 @@ export function monthLabel(days, language = 'en') {
   return first === last ? first : `${first} – ${last}`;
 }
 
+/** Who or what called a booking off, as the server keeps it (consultations.closed_by). */
+export const CLOSED_BY = ['patient', 'doctor_declined', 'doctor', 'clinic', 'unanswered', 'doctor_left'];
+
 const OPEN = ['pending', 'confirmed', 'in_progress'];
 /** Still to come: open, and no more than two hours past its start. */
 export const isUpcoming = ({ status, when }, now = new Date()) => OPEN.includes(status) && (!when || when.getTime() > now.getTime() - 2 * 3600 * 1000);

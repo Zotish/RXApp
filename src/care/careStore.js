@@ -72,7 +72,7 @@ export function emptyCare() {
     records: [], // { id, owner, name, kind, date, file?: { name, type, size } }
     visitQuestion: '',
     visitIncluded: ['notes', 'records'],
-    checks: [], // { id, condition, name, age, at, sent }: saved symptom checks; `sent` once the account has it
+    checks: [], // { id, owner, condition, name, age, at, sent }: saved symptom checks; `sent` once the account has it
     savedGuides: [],
     savedFacilities: [], // { id, name, type, lat, lon, phone, … }
     savedDoctors: [], // { id, name, specialization }
@@ -195,17 +195,58 @@ export function removePerson(state, id) {
     reminders: keep(state.reminders),
     notes: keep(state.notes),
     records: keep(state.records),
+    checks: keep(state.checks),
   };
 }
 
 /* ---------- saved symptom checks ---------- */
 const MAX_CHECKS = 50;
-export const isCheckSaved = (state, condition, age) => state.checks.some((c) => c.condition === condition && c.age === age);
+/** Whose check it is. One saved before checks had an owner is the person's own. */
+export const checkOwner = (check) => check.owner || 'self';
+/** The checks of one person: the profile in use unless another is named. */
+export const checksOf = (state, person = state.activePerson) => state.checks.filter((c) => checkOwner(c) === person);
+export const isCheckSaved = (state, condition, age) => checksOf(state).some((c) => c.condition === condition && c.age === age);
+/** A check belongs to the profile in use, like a note or a reminder: a parent's check is not the person's own. */
 export const saveCheck = (state, check) => ({
-  ...state, checks: [{ sent: false, ...check }, ...state.checks].slice(0, MAX_CHECKS),
+  ...state, checks: [{ sent: false, owner: state.activePerson, ...check }, ...state.checks].slice(0, MAX_CHECKS),
 });
 export const markCheckSent = (state, id) => ({ ...state, checks: state.checks.map((c) => (c.id === id ? { ...c, sent: true } : c)) });
-export const clearChecks = (state) => ({ ...state, checks: [] });
+/** Deletes one person's checks, or with no person named everybody's. */
+export const clearChecks = (state, person = null) => ({
+  ...state, checks: person ? state.checks.filter((c) => checkOwner(c) !== person) : [],
+});
+
+/* ---------- a guest's data joins an account ---------- */
+/**
+ * What was saved on this device while nobody was signed in joins the data of the account that signs in: the first
+ * time it simply becomes the account's (CareContext), and later it is added to what the account already has here.
+ * The account's own settings stay. Nothing is added twice: an item is the same one by its id, and a reminder also
+ * by what it says.
+ */
+export function mergeCare(account, guest) {
+  const byId = (mine, theirs) => [...mine, ...theirs.filter((x) => !mine.some((m) => m.id === x.id))];
+  const sameReminder = (a, b) => a.id === b.id || (a.owner === b.owner && a.kind === b.kind && a.name === b.name && String(a.times) === String(b.times));
+  const people = byId(account.people, guest.people);
+  const known = (items) => items.filter((x) => people.some((p) => p.id === (x.owner || 'self')));
+  const checks = [...known(guest.checks).filter((c) => !account.checks.some((m) => m.id === c.id)).map((c) => ({ ...c, sent: false })), ...account.checks]
+    .sort((a, b) => String(b.at).localeCompare(String(a.at)))
+    .slice(0, MAX_CHECKS);
+  return {
+    ...account,
+    people,
+    reminders: [...account.reminders, ...known(guest.reminders).filter((r) => !account.reminders.some((m) => sameReminder(m, r)))],
+    done: [...new Set([...account.done, ...guest.done])],
+    notes: byId(account.notes, known(guest.notes)),
+    records: byId(account.records, known(guest.records)),
+    checks,
+    savedGuides: [...new Set([...account.savedGuides, ...guest.savedGuides])],
+    savedFacilities: byId(account.savedFacilities, guest.savedFacilities),
+    savedDoctors: byId(account.savedDoctors, guest.savedDoctors),
+    readiness: account.readiness.map((ticked, i) => ticked || Boolean(guest.readiness[i])),
+    visitQuestion: account.visitQuestion || guest.visitQuestion,
+    bookings: byId(account.bookings, guest.bookings),
+  };
+}
 
 /* ---------- reminders and today ---------- */
 export const addReminder = (state, reminder) => ({

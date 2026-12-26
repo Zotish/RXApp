@@ -8,12 +8,14 @@ import db, { findUserIdByEmail, parseJson } from '../db.js';
 import { authenticate, requireAdmin } from '../middleware/auth.js';
 import { noStore } from '../middleware/security.js';
 import { alertDoctor, alertPatient } from '../utils/alerts.js';
+import { closeLapsed } from '../utils/bookings.js';
 import { translateObject } from '../utils/translator.js';
 import * as v from '../utils/validate.js';
 // Shared with the web app, so the admin panel, the booking screen and the API agree on a doctor's times.
 import { bmdcNumber } from '../../src/features/doctors/application.js';
 import { DOCTOR_TYPE_IDS } from '../../src/features/doctors/doctorTypes.js';
-import { parseDays, parseHours } from '../../src/features/doctors/schedule.js';
+import { OPEN_STATUSES, parseDays, parseHours } from '../../src/features/doctors/schedule.js';
+import { firstAidGuides } from '../../src/data/firstAidGuides.js';
 
 const router = Router();
 
@@ -57,6 +59,7 @@ const jsonList = (value, field, opts) => {
 
 // ============= DASHBOARD =============
 router.get('/dashboard', async (req, res) => {
+  await closeLapsed();
   const [stats, recentEvents, recentUsers, subscriptionStats] = await Promise.all([
     db.prepare(`
       SELECT
@@ -295,7 +298,7 @@ router.delete('/medicines/:id', async (req, res) => {
 // ============= DOCTORS =============
 router.get('/doctors', async (req, res) => {
   const doctors = await db.prepare(`
-    SELECT d.*, u.email FROM doctors d
+    SELECT d.*, u.email, u.role AS account_role FROM doctors d
     LEFT JOIN users u ON d.user_id = u.id
     ORDER BY d.created_at DESC
   `).all();
@@ -379,9 +382,14 @@ router.put('/doctors/:id', async (req, res) => {
   const email = b.email === undefined ? undefined : v.email(b.email);
   const fields = { name, ...doctorProfile(b), is_active: v.optionalBoolean(b.is_active, 'Active') };
 
-  const doctor = await db.prepare('SELECT user_id, approval FROM doctors WHERE id = ?').get(req.params.id);
+  const doctor = await db.prepare(`
+    SELECT d.user_id, d.approval, u.role AS account_role FROM doctors d LEFT JOIN users u ON u.id = d.user_id WHERE d.id = ?
+  `).get(req.params.id);
   if (!doctor) throw v.notFound('Doctor not found');
   if (fields.is_active && isOpenRequest(doctor)) throw v.conflict('Approve this doctor\'s request before showing them in the app');
+  // A listed doctor is booked at once, so they must be able to sign in and answer.
+  if (fields.is_active && !doctor.account_role) throw v.conflict('This doctor\'s account was deleted, so nobody could answer a booking. Add them again as a new doctor.');
+  if (fields.is_active && doctor.account_role === 'user') throw v.conflict('This person\'s account is no longer a doctor\'s. Make them a doctor under Users first.');
   // The doctor signs in with this email, so it is kept on their account.
   if (email && doctor.user_id && await findUserIdByEmail(email, doctor.user_id)) {
     throw v.conflict('An account with this email already exists');
@@ -429,6 +437,8 @@ async function assertNotLastAdmin(userId, nextRole) {
   }
 }
 
+const OPEN = OPEN_STATUSES.map((status) => `'${status}'`).join(', ');
+
 router.put('/users/:id/role', async (req, res) => {
   const role = v.oneOf(req.body?.role, v.ROLES, 'Role');
   const { id } = req.params;
@@ -448,7 +458,17 @@ router.put('/users/:id/role', async (req, res) => {
       await db.prepare('INSERT INTO doctors (id, user_id, name) VALUES (?, ?, ?)').run(uuidv4(), id, user.name || 'Doctor');
     }
   } else if (role === 'user') {
-    await db.prepare('UPDATE doctors SET is_active = 0 WHERE user_id = ?').run(id);
+    // They can no longer see or answer a booking, so their open visits are called off and each patient is told.
+    const waiting = await db.prepare(`
+      SELECT DISTINCT c.user_id FROM consultations c JOIN doctors d ON d.id = c.doctor_id
+      WHERE d.user_id = ? AND c.status IN (${OPEN})
+    `).all(id);
+    await db.batch([
+      [`UPDATE consultations SET status = 'cancelled', closed_by = 'doctor_left', updated_at = datetime('now')
+        WHERE doctor_id IN (SELECT id FROM doctors WHERE user_id = ?) AND status IN (${OPEN})`, id],
+      ['UPDATE doctors SET is_active = 0 WHERE user_id = ?', id],
+    ]);
+    await Promise.all(waiting.map((row) => alertPatient(row.user_id)));
   }
   res.json({ message: 'User role updated' });
 });
@@ -475,6 +495,7 @@ router.put('/users/:id/plan', async (req, res) => {
 
 // ============= CONSULTATIONS =============
 router.get('/consultations', async (req, res) => {
+  await closeLapsed();
   const consultations = await db.prepare(`
     SELECT c.*, u.name AS user_name, u.email AS user_email, d.name AS doctor_name, d.specialization
     FROM consultations c
@@ -487,6 +508,7 @@ router.get('/consultations', async (req, res) => {
 
 // How many bookings wait for an answer. Asked for often, so it stays small.
 router.get('/consultations/pending', async (req, res) => {
+  await closeLapsed();
   res.json(await db.prepare(`
     SELECT (SELECT COUNT(*) FROM consultations WHERE status = 'pending') AS pending,
       (SELECT COUNT(*) FROM doctors WHERE approval = 'pending') AS doctorRequests
@@ -511,7 +533,8 @@ router.put('/consultations/:id/status', async (req, res) => {
   if (status === 'completed' && before.status !== 'completed' && Date.parse(before.scheduled_at) > Date.now()) {
     throw v.badRequest('This visit has not started yet');
   }
-  await updateRow('consultations', req.params.id, { status, meeting_link: meetingLink }, { touch: true, label: 'Consultation' });
+  const closedBy = status === 'cancelled' && before.status !== 'cancelled' ? 'clinic' : undefined;
+  await updateRow('consultations', req.params.id, { status, meeting_link: meetingLink, closed_by: closedBy }, { touch: true, label: 'Consultation' });
   if (before.status !== status) {
     // The doctor hears about a visit that is now on, or no longer on (they were told when it was asked for);
     // the patient about the clinic's answer.
@@ -549,6 +572,14 @@ router.get('/analytics', async (req, res) => {
 
 // ============= FIRST AID =============
 const URGENCIES = ['low', 'moderate', 'high', 'critical'];
+/* Veda's own guides are in the app, not in this table. A second guide of the same name would stand beside the first
+   in the list, and nobody could tell them apart. */
+const plainTitle = (title) => String(title || '').normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim();
+const OWN_TITLES = new Set(firstAidGuides.flatMap((g) => [g.title, g.translations?.bn?.title]).filter(Boolean).map(plainTitle));
+function newGuideTitle(title, field = 'Title') {
+  if (title && OWN_TITLES.has(plainTitle(title))) throw v.conflict(`Veda already has a guide called "${String(title).trim()}". Give yours another ${field.toLowerCase()}.`);
+  return title;
+}
 const urgencyInput = (value) => (typeof value === 'string' && value.trim() ? value.trim().toLowerCase() : undefined);
 
 router.get('/first-aid', async (req, res) => {
@@ -564,7 +595,8 @@ router.get('/first-aid', async (req, res) => {
 
 router.post('/first-aid', async (req, res) => {
   const b = req.body || {};
-  const title = v.requiredString(b.title, 'Title', { max: 120 });
+  const title = newGuideTitle(v.requiredString(b.title, 'Title', { max: 120 }));
+  newGuideTitle(v.optionalString(b.title_bn, 'Title (BN)', { max: 120 }), 'Bangla title');
   const id = v.slugify(title);
   if (!id) throw v.badRequest('Title must contain letters or numbers');
   if (await db.prepare('SELECT 1 FROM first_aid_guides WHERE id = ?').get(id)) {
@@ -592,8 +624,8 @@ router.post('/first-aid', async (req, res) => {
 router.put('/first-aid/:id', async (req, res) => {
   const b = req.body || {};
   await updateRow('first_aid_guides', req.params.id, {
-    title: b.title === undefined ? undefined : v.requiredString(b.title, 'Title', { max: 120 }),
-    title_bn: v.optionalString(b.title_bn, 'Title (BN)', { max: 120 }),
+    title: b.title === undefined ? undefined : newGuideTitle(v.requiredString(b.title, 'Title', { max: 120 })),
+    title_bn: newGuideTitle(v.optionalString(b.title_bn, 'Title (BN)', { max: 120 }), 'Bangla title'),
     title_hi: v.optionalString(b.title_hi, 'Title (HI)', { max: 120 }),
     icon: v.optionalString(b.icon, 'Icon', { max: 16 }),
     urgency: v.optionalOneOf(urgencyInput(b.urgency), URGENCIES, 'Urgency'),

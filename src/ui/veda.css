@@ -138,9 +138,12 @@ body:has(.stage) { overflow: hidden; }
 }
 .navbtn svg { width: 22px; height: 22px; stroke-width: 1.9; }
 .navbtn span { line-height: 1.2; }
-/* "প্রাথমিক চিকিৎসা" needs two lines. Every Bangla label keeps room for two, so the five icons stay level. */
+/* "প্রাথমিক চিকিৎসা" needs two lines on the narrowest phones. Every Bangla label keeps room for two, so the five icons stay level. */
 .patient-phone .navbtn:lang(bn) { gap: 4px; font-size: 10px; }
 .patient-phone .navbtn span:lang(bn) { min-height: 2.3em; line-height: 1.15; }
+/* From 360 px it stays on one line, also in the phone's own Bangla font (a little wider than the web font, which may
+   not have arrived yet): it then runs up to 4 px past its fifth of the bar, with 10 px or more clear to the next label. */
+@media (min-width: 360px) { .patient-phone .navbtn span:lang(bn) { white-space: nowrap; } }
 .phone .navbtn:hover { background: #f5f8f5; }
 .phone .navbtn.active { color: var(--green); font-weight: 700; background: none; }
 .navbtn.active svg { stroke-width: 2.2; }
@@ -517,6 +520,12 @@ body:has(.stage) { overflow: hidden; }
 .phone .toast { position: absolute; left: 20px; right: 20px; bottom: calc(85px + env(safe-area-inset-bottom, 0px)); z-index: 20; padding: 13px 15px; display: flex; align-items: center; justify-content: space-between; gap: 12px; border-radius: 10px; background: var(--deep); color: #fff; font-size: 13px; box-shadow: 0 4px 16px #203a2a22; animation: veda-appear .16s ease-out; }
 .phone .toast button { flex: none; color: #cfe5d9; font-weight: 650; }
 .netbar { flex: none; padding: 7px 18px; display: flex; align-items: center; gap: 8px; background: var(--soft); color: var(--deep); font-size: 12px; font-weight: 550; line-height: 1.4; }
+/* A sign-in that ended by itself: said until the person signs in again or puts the line away. */
+.netbar.signedout { padding-right: 6px; background: #fff6e8; color: #6b4208; }
+.netbar.signedout > svg { flex: none; }
+.netbar.signedout span { flex: 1; min-width: 0; }
+.netbar.signedout .inline-link { flex: none; padding: 8px 4px; color: #6b4208; font-weight: 700; text-decoration: underline; }
+.barclose { flex: none; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 8px; color: inherit; }
 .install-card { position: absolute; left: 12px; right: 12px; bottom: calc(74px + env(safe-area-inset-bottom, 0px)); z-index: 10; padding: 14px 16px; border-radius: 14px; background: #fff; box-shadow: 0 6px 28px #163d2626; animation: veda-appear .2s ease-out; }
 .install-card .person { margin-bottom: 12px; }
 .install-card img { width: 40px; height: 40px; border-radius: 10px; }

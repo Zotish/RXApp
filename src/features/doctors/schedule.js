@@ -55,6 +55,8 @@ export const dhakaDay = (date = new Date()) => new Date(date.getTime() + DHAKA_O
 export const dhakaTime = (date) => new Date(date.getTime() + DHAKA_OFFSET_MS).toISOString().slice(11, 16);
 /** The moment a date and time in Bangladesh stand for. */
 export const slotInstant = (isoDate, time) => new Date(`${isoDate}T${time}:00+06:00`);
+/** Whether this device's own clock is not Bangladesh's at that moment: someone abroad, whose 10:00 is another moment. */
+export const awayFromDhaka = (when = new Date()) => when.getTimezoneOffset() !== -DHAKA_OFFSET_MS / 60000;
 
 /** The next days the doctor sits, starting tomorrow so every time offered is still ahead. */
 export function bookingDays(today = dhakaDay(), doctor = null) {

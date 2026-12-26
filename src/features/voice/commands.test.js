@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { screenFor } from '../../ui/screens.js';
 import { AGE_GROUPS } from '../conditions/conditionSearch.js';
+import { clinicCondition } from '../content/clinicShape.js';
 import { ageIn, conditionIn, conditionNamed, destinationFor, guideNamed, isEmergency, screenForCommand } from './commands.js';
 
 test('commands open the right screen in both languages', () => {
@@ -89,4 +90,14 @@ test('a whole sentence, or Bangla in English letters, still finds the condition'
   assert.equal(destinationFor('amar jor hoyeche'), '/symptom-checker?q=Fever');
   assert.equal(destinationFor('pet betha'), '/symptom-checker?q=Abdominal%20Pain');
   assert.equal(destinationFor('my dad is fine'), null);
+});
+
+test('a condition the clinic added is named in a typed command like one of Veda\'s own', () => {
+  const added = [clinicCondition({ id: 'chikungunya', name: 'Chikungunya', name_bn: 'চিকুনগুনিয়া', match_symptoms: ['joint pain with fever'] })];
+  assert.equal(destinationFor('chikungunya'), null, 'Veda itself has no such condition');
+  assert.equal(destinationFor('chikungunya', { added }), '/symptom-checker?q=Chikungunya');
+  assert.equal(destinationFor('চিকুনগুনিয়া', { added }), `/symptom-checker?q=${encodeURIComponent('চিকুনগুনিয়া')}`);
+  assert.equal(destinationFor('Fever', { added }), '/symptom-checker?q=Fever');
+  assert.equal(destinationFor('first aid', { added }), '/first-aid');
+  assert.equal(destinationFor('zzzz', { added }), null);
 });

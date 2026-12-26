@@ -7,6 +7,7 @@ import { useAuth } from '../../context/AuthContext';
 import { canCancel, isUpcoming } from '../../features/doctors/booking.js';
 import { useBookingAlerts } from '../../features/doctors/useBookingAlerts.js';
 import { useAppointments } from '../../features/doctors/useDoctors';
+import useVisitTime from '../../features/doctors/useVisitTime.js';
 import { useLang } from '../../i18n/LanguageContext';
 import { publicAPI } from '../../services/api';
 import { Button, Detail, Empty, FormError, Loading, Row, Section, Title, Toggle } from '../../ui/kit';
@@ -16,6 +17,19 @@ import useGoBack from '../../ui/useGoBack.js';
 
 const STATUS = {
   pending: 'Pending', confirmed: 'Confirmed', in_progress: 'In progress', completed: 'Completed', cancelled: 'Cancelled', declined: 'Declined',
+};
+/** A booking that was called off says by whom: a doctor's "no" and a booking nobody answered are not the patient's own cancelling. */
+const statusOf = (a) => (a.status === 'cancelled' && a.closedBy === 'doctor_declined' ? 'Declined'
+  : a.status === 'cancelled' && a.closedBy === 'unanswered' ? 'Not answered'
+    : STATUS[a.status] || a.status);
+/* Why it is over, for the patient and for the doctor it was booked with. */
+const CLOSED = {
+  patient: { patient: 'You cancelled this booking.', doctor: 'The patient cancelled this booking.' },
+  doctor_declined: { patient: 'The doctor could not take this booking.', doctor: 'You declined this booking.' },
+  doctor: { patient: 'The doctor cancelled this visit.', doctor: 'You cancelled this visit.' },
+  clinic: { patient: 'The clinic cancelled this booking.', doctor: 'The clinic cancelled this booking.' },
+  unanswered: { patient: 'The doctor did not answer in time, so this booking was closed.', doctor: 'This booking was not answered in time, so it was closed.' },
+  doctor_left: { patient: 'This doctor is no longer on Veda, so this visit was cancelled.', doctor: '' },
 };
 
 const FULL_DAY = { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' };
@@ -35,7 +49,8 @@ function AlertSwitch() {
 }
 
 export function Appointments() {
-  const { t, day, time } = useLang();
+  const { t, day } = useLang();
+  const visit = useVisitTime();
   const { user } = useAuth();
   const { appointments, status, reload } = useAppointments();
   const isDoctor = user?.role === 'doctor';
@@ -48,7 +63,7 @@ export function Appointments() {
           <Row
             key={a.id} bold lead={a.asDoctor ? 'user' : 'calendar'} to={`/appointments/${encodeURIComponent(a.id)}`}
             label={a.asDoctor ? a.patient || t('Patient') : a.doctor || t('Doctor')}
-            sub={`${day(a.date, { day: 'numeric', month: 'short' })} · ${time(a.time)} · ${t(STATUS[a.status] || a.status)}`}
+            sub={`${day(a.date, { day: 'numeric', month: 'short' })} · ${visit.short(a.time, a.when)} · ${t(statusOf(a))}`}
           />
         ))}
         {!appointments.length && status === 'loading' && <Loading>{t('Loading…')}</Loading>}
@@ -71,7 +86,8 @@ const DOCTOR_STEPS = {
 
 export function AppointmentDetail() {
   const { id } = useParams();
-  const { t, serverText, day, time } = useLang();
+  const { t, serverText, day } = useLang();
+  const visit = useVisitTime();
   const { change } = useCare();
   const { appointments, status, reload } = useAppointments();
   const showToast = useToast();
@@ -132,6 +148,11 @@ export function AppointmentDetail() {
   const toAnswer = theirs && a.status === 'pending' && isUpcoming(a);
   const toClose = theirs && ['confirmed', 'in_progress'].includes(a.status);
   const started = startsAt <= now;
+  // Called off, and not by the patient: the page says by whom, and the patient is shown the way to another time.
+  const closedLine = a.status === 'cancelled' ? CLOSED[a.closedBy]?.[a.asDoctor ? 'doctor' : 'patient'] || '' : '';
+  const again = a.status !== 'cancelled' || a.asDoctor || a.sample || !a.closedBy || a.closedBy === 'patient' ? null
+    : a.closedBy === 'doctor_left' || !a.doctorId ? { to: '/teleconsultation', label: 'Find a doctor' }
+      : { to: `/teleconsultation/${encodeURIComponent(a.doctorId)}`, label: 'Book another time' };
 
   return (
     <>
@@ -141,11 +162,14 @@ export function AppointmentDetail() {
         ? <Detail label={t('Patient')}>{a.patient || '—'}</Detail>
         : <Detail label={t('Doctor')}>{a.doctor || '—'}</Detail>}
       <Detail label={t('Date')}>{day(a.date, FULL_DAY)}</Detail>
-      <Detail label={t('Time')}>{time(a.time)}</Detail>
-      <Detail label={t('Status')}>{t(STATUS[a.status] || a.status)}</Detail>
+      <Detail label={t('Time')}>{visit.short(a.time, a.when)}</Detail>
+      {visit.away(a.when) && <Detail label={t('On this phone')}>{visit.onThisPhone(a.date, a.when)}</Detail>}
+      <Detail label={t('Status')}>{t(statusOf(a))}</Detail>
       <Detail label={t('Type')}>{t('Video consultation')}</Detail>
+      {closedLine && <p className="smallnote">{t(closedLine)}</p>}
       {a.notes && <Section title={a.asDoctor ? t('Patient’s note') : t('Your note')}><p>{a.notes}</p></Section>}
       <div className="sp24" />
+      {again && <Button to={again.to}>{t(again.label)}</Button>}
       {a.link ? (
         <>
           <Button icon="video" href={a.link} target="_blank" rel="noopener noreferrer">{t('Join video visit')}</Button>

@@ -1,12 +1,14 @@
 /* =============================================
    VEDA - Public API Routes (content, symptom log, consultations)
    ============================================= */
+import crypto from 'crypto';
 import { Router } from 'express';
 import { v4 as uuidv4 } from 'uuid';
 import db, { parseJson } from '../db.js';
 import { authenticate, isDoctor, optionalAuthenticate } from '../middleware/auth.js';
 import { noStore, rateLimit } from '../middleware/security.js';
 import { addDevice, alertAdmins, alertDoctor, alertKey, alertPatient } from '../utils/alerts.js';
+import { LATE_MS, closeLapsed } from '../utils/bookings.js';
 import * as v from '../utils/validate.js';
 // Shared with the web app: antibiotics are listed without doses (prescription only), and when a doctor can be booked.
 import { redactAntibioticDoses } from '../../src/features/conditions/prescriptionOnly.js';
@@ -106,6 +108,8 @@ router.get('/subscription-plans', async (req, res) => {
   res.json({ plans });
 });
 
+const CLIENT_ID_RE = /^[A-Za-z0-9_-]{6,64}$/;
+
 // POST /api/public/symptom-check — log a check (anonymous or signed in).
 // `saved: true` puts a check the person has already seen into their history; it was counted when they saw it.
 router.post('/symptom-check', optionalAuthenticate, writeLimiter, async (req, res) => {
@@ -116,10 +120,15 @@ router.post('/symptom-check', optionalAuthenticate, writeLimiter, async (req, re
   const saved = body.saved === true;
   const sessionId = saved ? 'saved' : typeof body.session_id === 'string' ? body.session_id.slice(0, 64) : uuidv4();
 
-  const id = uuidv4();
+  // A phone on a weak connection may not hear that its check was saved, and sends it again. The check's own name on
+  // that phone (client_id) makes the same line both times, so the history holds it once.
+  const sameCheck = saved && req.user && typeof body.client_id === 'string' && CLIENT_ID_RE.test(body.client_id);
+  const id = sameCheck
+    ? crypto.createHash('sha256').update(`${req.user.id}:${body.client_id}`).digest('hex').slice(0, 36)
+    : uuidv4();
   await db.prepare(`
     INSERT INTO symptom_history (id, user_id, session_id, symptoms, matched_conditions, follow_up_answers)
-    VALUES (?, ?, ?, ?, ?, ?)
+    VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING
   `).run(id, req.user?.id || null, sessionId, JSON.stringify(symptoms), JSON.stringify(matched), followUp);
 
   if (!saved) {
@@ -257,8 +266,9 @@ router.post('/consultations', authenticate, bookingLimiter, async (req, res) => 
 // GET /api/public/consultations/my — the person's own bookings and, for a doctor, the ones patients made with them
 router.get('/consultations/my', authenticate, noStore, async (req, res) => {
   const me = req.user.id;
+  await closeLapsed();
   const rows = await db.prepare(`
-    SELECT c.id, c.user_id, c.doctor_id, c.status, c.scheduled_at, c.duration_minutes, c.notes, c.prescription,
+    SELECT c.id, c.user_id, c.doctor_id, c.status, c.closed_by, c.scheduled_at, c.duration_minutes, c.notes, c.prescription,
       CASE WHEN c.status IN ('confirmed', 'in_progress') THEN c.meeting_link END AS meeting_link,
       c.created_at, c.updated_at, d.name AS doctor_name, d.specialization, p.name AS patient_name
     FROM consultations c
@@ -280,7 +290,7 @@ router.put('/consultations/:id/cancel', authenticate, async (req, res) => {
   if (!['pending', 'confirmed'].includes(row.status)) {
     throw v.badRequest('Only upcoming consultations can be cancelled');
   }
-  await db.prepare(`UPDATE consultations SET status = 'cancelled', updated_at = datetime('now') WHERE id = ?`).run(req.params.id);
+  await db.prepare(`UPDATE consultations SET status = 'cancelled', closed_by = 'patient', updated_at = datetime('now') WHERE id = ?`).run(req.params.id);
   await alertDoctor(row.doctor_id);
   res.json({ message: 'Consultation cancelled' });
 });
@@ -291,7 +301,6 @@ const ANSWERS = {
   cancel: { from: ['pending', 'confirmed'], to: 'cancelled' },
   complete: { from: ['confirmed', 'in_progress'], to: 'completed' },
 };
-const LATE_MS = 2 * 60 * 60 * 1000; // a visit this long past its start is no longer accepted (the app stops offering it then too)
 router.put('/consultations/:id/answer', authenticate, async (req, res) => {
   const step = Object.hasOwn(ANSWERS, req.body?.answer ?? '') ? ANSWERS[req.body.answer] : null;
   if (!step) throw v.badRequest('Answer must be one of: confirm, cancel, complete');
@@ -307,9 +316,11 @@ router.put('/consultations/:id/answer', authenticate, async (req, res) => {
   // A visit is over only once it has begun: closing tomorrow's visit today would offer its time to someone else.
   if (step.to === 'completed' && Date.parse(row.scheduled_at) > Date.now()) throw v.badRequest('This visit has not started yet');
   // The status is checked again in the same statement, so the doctor and the admin answering at once cannot both go through.
+  // A "no" to a booking that was still waiting is a decline; calling off one already accepted is the doctor cancelling.
+  const closedBy = step.to === 'cancelled' ? (row.status === 'pending' ? 'doctor_declined' : 'doctor') : null;
   const { changes } = await db.prepare(`
-    UPDATE consultations SET status = ?, updated_at = datetime('now') WHERE id = ? AND status = ?
-  `).run(step.to, req.params.id, row.status);
+    UPDATE consultations SET status = ?, closed_by = ?, updated_at = datetime('now') WHERE id = ? AND status = ?
+  `).run(step.to, closedBy, req.params.id, row.status);
   if (!changes) throw v.conflict('This booking has just been changed. Please look again.');
   if (step.to !== 'completed') await alertPatient(row.user_id);
   res.json({ message: 'Consultation updated', status: step.to });

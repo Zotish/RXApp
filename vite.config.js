@@ -148,11 +148,14 @@ export default defineConfig({
             },
           },
           {
+            // What the clinic adds or takes out in the admin panel. The server is asked first, so a line that was
+            // withdrawn is gone the next time Veda opens; the copy kept here is for a phone without a connection.
             urlPattern: /\/api\/(public\/symptoms|public\/conditions|public\/first-aid|public\/hospitals)/,
-            handler: 'StaleWhileRevalidate',
+            handler: 'NetworkFirst',
             options: {
               cacheName: 'veda-api-cache',
-              expiration: { maxEntries: 50, maxAgeSeconds: 60 * 60 * 24 },
+              networkTimeoutSeconds: 4,
+              expiration: { maxEntries: 50, maxAgeSeconds: 60 * 60 * 24 * 30 },
             },
           },
         ],

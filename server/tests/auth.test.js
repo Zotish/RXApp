@@ -1,5 +1,6 @@
 import { test, before, after, describe } from 'node:test';
 import assert from 'node:assert/strict';
+import jwt from 'jsonwebtoken';
 import { startServer } from './helpers.js';
 
 let t;
@@ -125,6 +126,28 @@ describe('login & sessions', () => {
     assert.equal(me.status, 200);
     assert.equal(me.body.user.id, u.user.id);
     assert.equal(me.headers.get('cache-control'), 'no-store', 'a proxy must not keep a profile');
+  });
+
+  test('a sign-in that is in use is renewed before it runs out; a fresh one is left alone', async () => {
+    const { user, token, password } = await t.registerUser();
+    assert.equal((await t.request('GET', '/auth/me', { token })).body.token, undefined);
+    const twoDaysAgo = Math.floor(Date.now() / 1000) - 2 * 24 * 3600;
+    const old = jwt.sign({ id: user.id, role: 'user', tv: 0, iat: twoDaysAgo, exp: twoDaysAgo + 7 * 24 * 3600 }, process.env.JWT_SECRET, { algorithm: 'HS256' });
+    const renewed = await t.request('GET', '/auth/me', { token: old });
+    assert.equal(renewed.status, 200);
+    assert.ok(renewed.body.token && renewed.body.token !== old);
+    const life = jwt.decode(renewed.body.token);
+    assert.ok(life.exp - life.iat > 6 * 24 * 3600 && life.iat > twoDaysAgo + 24 * 3600, 'a whole new term from now');
+    assert.equal((await t.request('GET', '/auth/me', { token: renewed.body.token })).body.user.id, user.id);
+    // A short sign-in is renewed after half its life.
+    const now = Math.floor(Date.now() / 1000);
+    const short = (age) => jwt.sign({ id: user.id, role: 'user', tv: 0, iat: now - age, exp: now - age + 60 }, process.env.JWT_SECRET, { algorithm: 'HS256' });
+    assert.equal((await t.request('GET', '/auth/me', { token: short(10) })).body.token, undefined);
+    assert.ok((await t.request('GET', '/auth/me', { token: short(40) })).body.token);
+    // Renewing never brings back a sign-in that a password change ended.
+    assert.equal((await t.request('PUT', '/auth/password', { token, body: { currentPassword: password, newPassword: 'Another#Pass456' } })).status, 200);
+    assert.equal((await t.request('GET', '/auth/me', { token: old })).status, 401);
+    assert.equal((await t.request('GET', '/auth/me', { token: renewed.body.token })).status, 401);
   });
 
   test('rate limits repeated login attempts for one account', async () => {

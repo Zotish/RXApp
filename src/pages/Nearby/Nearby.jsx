@@ -15,12 +15,12 @@ import KindMark from '../../features/nearby/KindMark';
 import { KIND_NAMES, markOf } from '../../features/nearby/kinds.js';
 import { KINDS } from '../../features/nearby/placeRules.js';
 import {
-  chooseArea, chooseKind, findPlace, retryHospitals, retryLocation, showMatching, startHospitals, useHospitals,
+  chooseArea, chooseKind, chooseQuery, findPlace, retryHospitals, retryLocation, searchEverywhere, showMatching, startHospitals, useHospitals,
 } from '../../features/nearby/useHospitals.js';
 import { useLang } from '../../i18n/LanguageContext';
 import EmergencySheet from '../../ui/EmergencySheet';
 import Icon from '../../ui/Icon';
-import { Button, Detail, Empty, FilterButton, Loading, Row, Title } from '../../ui/kit';
+import { Button, Detail, Empty, FilterButton, Loading, Row, SearchBar, Title } from '../../ui/kit';
 import Sheet from '../../ui/Sheet';
 import { useToast } from '../../ui/ToastContext';
 
@@ -129,8 +129,14 @@ export function Nearby() {
   const [filtering, setFiltering] = useState(false);
   const [calling, setCalling] = useState(false);
   const [onSpot, setOnSpot] = useState(null); // the places behind one pin of the map, while their list is open
-  const { area, kind, division, radiusKm, ready, listed, total, location, here, accuracy, status, usingDefault, showDistance } = useHospitals();
+  const { area, kind, division, radiusKm, ready, listed, total, location, here, accuracy, status, usingDefault, showDistance, query, searching, everywhere } = useHospitals();
   const onMap = params.get('view') !== 'list';
+  // A name typed into the list's search. The list follows a moment after the typing stops, not at every letter.
+  const [typed, setTyped] = useState(query);
+  useEffect(() => {
+    const timer = setTimeout(() => chooseQuery(typed), 250);
+    return () => clearTimeout(timer);
+  }, [typed]);
   // A new list is drawn a moment after the rest of the page, in pieces, so a slow phone keeps answering meanwhile.
   const fresh = useMemo(() => ({ places: listed, showDistance }), [listed, showDistance]);
   const drawn = useDeferredValue(fresh);
@@ -200,6 +206,7 @@ export function Nearby() {
     <div className="countrow">
       <span className="label" role="status">
         <span>{listed.length === 1 ? t('1 place') : t('{n} places', { n: listed.length })}</span>
+        {searching && onMap && ` · “${query.trim()}”`}
         {status === 'loading' && ` · ${t('Updating…')}`}
         {status === 'failed' && ` · ${t('Live update failed')}`}
       </span>
@@ -208,12 +215,20 @@ export function Nearby() {
   );
   const results = (
     <>
-      {listed.length > 0 && drawn.places.length > 0 && <PlaceRows key={`${area}:${kind}`} places={drawn.places} showDistance={drawn.showDistance} onOpen={open} />}
-      {!total && status === 'loading' && <Loading>{t('Finding hospitals…')}</Loading>}
-      {!total && status === 'failed' && (
+      {listed.length > 0 && drawn.places.length > 0 && <PlaceRows key={`${area}:${kind}:${searching ? query.trim() : ''}`} places={drawn.places} showDistance={drawn.showDistance} onOpen={open} />}
+      {/* A typed name that nothing on the phone has: the rest of the country can be looked through as well. */}
+      {!total && searching && everywhere === 'loading' && <Loading>{t('Searching…')}</Loading>}
+      {!total && searching && everywhere !== 'loading' && (
+        <div>
+          <Empty>{everywhere === 'done' ? t('No place with this name in Bangladesh') : t('No place with this name near you')}</Empty>
+          {everywhere === 'no' && <Button variant="secondary" icon="search" onClick={searchEverywhere}>{t('Search all of Bangladesh')}</Button>}
+        </div>
+      )}
+      {!total && !searching && status === 'loading' && <Loading>{t('Finding hospitals…')}</Loading>}
+      {!total && !searching && status === 'failed' && (
         <div><Empty>{t('Could not load hospitals')}</Empty><Button variant="secondary" icon="refresh" onClick={retryHospitals}>{t('Try again')}</Button></div>
       )}
-      {!total && ['done', 'idle'].includes(status) && (
+      {!total && !searching && ['done', 'idle'].includes(status) && (
         <Empty>{radiusKm ? t('No hospitals within {n} km', { n: num(radiusKm) }) : t('No hospitals found in this division')}</Empty>
       )}
       {!listed.length && total > 0 && (
@@ -246,7 +261,7 @@ export function Nearby() {
           {results}{savedLink}{credit}
         </MapWithList>
       )}
-      {!onMap && <>{ready && <>{locationOff}{count}{results}</>}{savedLink}{ready && credit}</>}
+      {!onMap && <>{ready && <><SearchBar label={t('Search by name')} value={typed} onChange={setTyped} />{locationOff}{count}{results}</>}{savedLink}{ready && credit}</>}
 
       {choosing && <AreaSheet area={area} onPick={pick} onClose={() => setChoosing(false)} />}
       {filtering && <KindSheet kind={kind} onPick={pickKind} onClose={() => setFiltering(false)} />}
@@ -366,6 +381,7 @@ export function SavedCare() {
         <Button variant="" icon="pin" to="/nearby">{t('Find care')}</Button>
         <Button variant="" icon="doctor" to="/teleconsultation">{t('Find doctors')}</Button>
       </div>
+      <p className="mutedline">{t('Saved on this device only.')}</p>
     </>
   );
 }

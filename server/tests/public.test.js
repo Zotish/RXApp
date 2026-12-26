@@ -96,6 +96,28 @@ describe('symptom checks', () => {
     assert.equal((await t.request('GET', '/public/history', { token: u.token })).body.history.length, 1);
   });
 
+  test('a check sent twice by a phone that did not hear the answer is kept once', async () => {
+    const { token } = await t.registerUser();
+    const other = await t.registerUser();
+    const send = (who, clientId) => t.request('POST', '/public/symptom-check', {
+      token: who,
+      body: { symptoms: ['Fever'], matched_conditions: ['Fever'], follow_up_answers: { age_group: 'adult', condition_id: 'fever' }, saved: true, client_id: clientId },
+    });
+    const count = async (who) => (await t.request('GET', '/public/history', { token: who })).body.history.length;
+    const first = await send(token, 'check-abc123xyz');
+    const again = await send(token, 'check-abc123xyz');
+    assert.deepEqual([first.status, again.status], [201, 201]);
+    assert.equal(first.body.id, again.body.id);
+    await send(token, 'check-another99');
+    await send(other.token, 'check-abc123xyz'); // another person's phone may use the same name
+    assert.deepEqual([await count(token), await count(other.token)], [2, 1]);
+    // Without a name, or with something that is not one, each sending is a line of its own as before.
+    await send(token);
+    await send(token, 'x y');
+    await send(token, 'x y');
+    assert.equal(await count(token), 5);
+  });
+
   test('rejects malformed or oversized payloads', async () => {
     assert.equal((await t.request('POST', '/public/symptom-check', { body: {} })).status, 400);
     assert.equal((await t.request('POST', '/public/symptom-check', { body: { symptoms: 'fever' } })).status, 400);

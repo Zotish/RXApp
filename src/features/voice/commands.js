@@ -1,6 +1,7 @@
 /* Typed or spoken commands → where to go. Plain data so it can be tested.
    Checked in order, so more specific phrases come first. */
 import { firstAidGuides } from '../../data/firstAidGuides.js';
+import { conditionDatabase } from '../../data/medicalData.js';
 import { aliasesOf, conditionName, findExactCondition, norm, searchable, searchConditions } from '../conditions/conditionSearch.js';
 
 const ROUTES = [
@@ -34,10 +35,10 @@ export function screenForCommand(text) {
   return ROUTES.find(([pattern]) => pattern.test(said))?.[1] || null;
 }
 
-/** The one condition these words mean, or null when several fit ("pain"). */
-export function conditionNamed(words) {
-  const matches = searchConditions(words, { limit: 2 });
-  return findExactCondition(words) || (matches.length === 1 ? matches[0] : null);
+/** The one condition these words mean, or null when several fit ("pain"). `database`: where to look, Veda's own by default. */
+export function conditionNamed(words, database) {
+  const matches = searchConditions(words, { limit: 2, database });
+  return findExactCondition(words, database) || (matches.length === 1 ? matches[0] : null);
 }
 
 /** The condition named first in a sentence: "I have fever and cough" → Fever. */
@@ -113,17 +114,22 @@ export function guideNamed(text) {
     || (GUIDE_WORDS[g.id] || []).some((w) => (/[a-z]/.test(w) ? inWords.includes(` ${w} `) : said.includes(norm(w))))) || null;
 }
 
-/** Where a command leads: a screen, a first-aid guide, or a search for a condition. */
-export function destinationFor(text) {
+/**
+ * Where a command leads: a screen, a first-aid guide, or a search for a condition.
+ * `added`: the conditions the clinic put in, which are named like Veda's own.
+ */
+export function destinationFor(text, { added = [] } = {}) {
   const said = norm(text);
   if (!said) return null;
   const screen = screenForCommand(said);
   if (screen) return screen;
   const guide = guideNamed(said);
   if (guide) return `/first-aid/${guide.id}`;
+  const database = added.length ? [...conditionDatabase, ...added] : undefined;
+  const found = () => searchConditions(said, { limit: 1, database }).length > 0;
   // One condition, by its name or inside a sentence ("I have a fever"); otherwise whatever the search finds.
-  const condition = conditionNamed(said) || (searchConditions(said, { limit: 1 }).length ? null : conditionIn(said));
-  if (!condition && !searchConditions(said, { limit: 1 }).length) return null;
+  const condition = conditionNamed(said, database) || (found() ? null : conditionIn(said));
+  if (!condition && !found()) return null;
   const words = condition ? conditionName(condition, /[\u0980-\u09ff]/.test(said) ? 'bn' : 'en') : said;
   return `/symptom-checker?q=${encodeURIComponent(words)}`;
 }

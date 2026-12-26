@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { SAMPLE_DATA, useCare } from '../../care/CareContext';
-import { isoDay, rememberAppointments } from '../../care/careStore.js';
+import { rememberAppointments } from '../../care/careStore.js';
 import { useAuth } from '../../context/AuthContext';
 import { publicAPI } from '../../services/api';
 import useRefresh from '../../ui/useRefresh.js';
 import { parseServerDate } from '../../utils/format';
 import { isUpcoming, joinLink, sortAppointments } from './booking.js';
+import { dhakaDay, dhakaTime, slotInstant } from './schedule.js';
 
 /** Shown only with sample data on, and only while the clinic has added no doctors. Bookings stay on this device. */
 const SAMPLE_DOCTORS = [
@@ -35,18 +36,19 @@ export function useDoctors() {
   return { ...state, retry };
 }
 
-const clock = (d) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-/** `when` for comparing, `date` and `time` for showing. */
-const at = (when) => ({ when, date: when ? isoDay(when) : '', time: when ? clock(when) : '' });
+/** `when` for comparing; `date` and `time` for showing, in Bangladesh time like the times a visit is booked at, so
+    every screen names one visit by one time whatever the phone's own clock is set to. */
+const at = (when) => ({ when, date: when ? dhakaDay(when) : '', time: when ? dhakaTime(when) : '' });
 
-/** `asDoctor`: a patient booked it with the signed-in doctor. */
+/** `asDoctor`: a patient booked it with the signed-in doctor. `closedBy`: who called it off (booking.js CLOSED_BY). */
 const fromServer = (c) => ({
-  id: c.id, doctor: c.doctor_name || '', asDoctor: Boolean(c.as_doctor), patient: c.patient_name || '',
-  status: c.status, notes: c.notes || '', link: joinLink(c.meeting_link), sample: false,
+  id: c.id, doctor: c.doctor_name || '', doctorId: c.doctor_id || '', asDoctor: Boolean(c.as_doctor), patient: c.patient_name || '',
+  status: c.status, closedBy: c.closed_by || '', notes: c.notes || '', link: joinLink(c.meeting_link), sample: false,
   ...at(parseServerDate(c.scheduled_at)),
 });
 const fromBooking = (b) => ({
-  id: b.id, doctor: b.doctor_name, status: b.status, notes: b.notes, link: '', sample: true, ...at(new Date(`${b.date}T${b.time}:00`)),
+  id: b.id, doctor: b.doctor_name, doctorId: b.doctor_id || '', status: b.status, closedBy: '', notes: b.notes, link: '', sample: true,
+  when: slotInstant(b.date, b.time), date: b.date, time: b.time,
 });
 
 const REFRESH_MS = 30_000; // so a confirmation shows up while someone waits for it

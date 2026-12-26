@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useVoice } from '../../context/VoiceContext';
+import { useClinicContent } from '../../features/content/useClinicContent.js';
 import { destinationFor, isEmergency } from '../../features/voice/commands.js';
 import { useLang } from '../../i18n/LanguageContext';
 import EmergencySheet from '../../ui/EmergencySheet';
@@ -19,6 +20,7 @@ export default function VoiceControl() {
   const [command, setCommand] = useState('');
   const [supported] = useState(speechSupported);
   const [calling, setCalling] = useState(false);
+  const { conditions: added } = useClinicContent(); // what the clinic added is named in a command like Veda's own
 
   const onMic = () => {
     if (!voiceEnabled) toggleVoice();
@@ -37,7 +39,7 @@ export default function VoiceControl() {
     e.preventDefault();
     if (!command.trim()) { showToast(t('Type a command')); return; }
     if (isEmergency(command)) { setCalling(true); return; } // "ambulance", "999": the call sheet, at once
-    const to = destinationFor(command);
+    const to = destinationFor(command, { added });
     if (to) navigate(to);
     else showToast(t('Command not recognized'));
   };

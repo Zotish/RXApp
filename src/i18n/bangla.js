@@ -748,6 +748,37 @@ export default {
   'This booking has just been changed. Please look again.': 'এই বুকিং এইমাত্র বদলেছে। আবার দেখুন।',
   'This browser is not supported': 'এই ব্রাউজারে এটি চলে না',
 
+  /* ---------- a sign-in that ended by itself ---------- */
+  'You were signed out. Sign in to get your reminders and notes back.': 'আপনি সাইন আউট হয়ে গেছেন। রিমাইন্ডার ও নোট ফিরে পেতে সাইন ইন করুন।',
+
+  /* ---------- a visit's time on a phone set to another country's clock ---------- */
+  '{time} (Bangladesh)': '{time} (বাংলাদেশ)',
+  'On this phone': 'এই ফোনের ঘড়িতে',
+  'These times are Bangladesh time.': 'এই সময়গুলো বাংলাদেশের সময়।',
+
+  /* ---------- how a booking ended ---------- */
+  'Not answered': 'উত্তর মেলেনি',
+  'You cancelled this booking.': 'আপনি এই বুকিং বাতিল করেছেন।',
+  'The patient cancelled this booking.': 'রোগী এই বুকিং বাতিল করেছেন।',
+  'The doctor could not take this booking.': 'ডাক্তার এই বুকিং নিতে পারেননি।',
+  'You declined this booking.': 'আপনি এই বুকিং প্রত্যাখ্যান করেছেন।',
+  'The doctor cancelled this visit.': 'ডাক্তার এই সাক্ষাৎ বাতিল করেছেন।',
+  'You cancelled this visit.': 'আপনি এই সাক্ষাৎ বাতিল করেছেন।',
+  'The clinic cancelled this booking.': 'ক্লিনিক এই বুকিং বাতিল করেছে।',
+  'The doctor did not answer in time, so this booking was closed.': 'ডাক্তার সময়মতো উত্তর দেননি, তাই এই বুকিং বন্ধ হয়ে গেছে।',
+  'This booking was not answered in time, so it was closed.': 'সময়মতো উত্তর না দেওয়ায় এই বুকিং বন্ধ হয়ে গেছে।',
+  'This doctor is no longer on Veda, so this visit was cancelled.': 'এই ডাক্তার আর Veda-তে নেই, তাই এই সাক্ষাৎ বাতিল হয়েছে।',
+  'Book another time': 'অন্য সময় বুক করুন',
+  'Bookings to answer': 'উত্তরের অপেক্ষায় বুকিং',
+
+  /* ---------- saved checks and the search by name ---------- */
+  'This deletes the saved checks shown here. It cannot be undone.': 'এখানে দেখানো সংরক্ষিত তথ্য মুছে যাবে। ফেরত আনা যাবে না।',
+  'Search by name': 'নাম দিয়ে খুঁজুন',
+  'Searching…': 'খোঁজা হচ্ছে…',
+  'No place with this name in Bangladesh': 'বাংলাদেশে এই নামে কোনো জায়গা পাওয়া যায়নি',
+  'No place with this name near you': 'আপনার কাছাকাছি এই নামে কোনো জায়গা পাওয়া যায়নি',
+  'Search all of Bangladesh': 'সারা বাংলাদেশে খুঁজুন',
+
   /* ---------- sample data ---------- */
   'Sample entry': 'নমুনা',
   'Sample family member': 'পরিবারের নমুনা সদস্য',

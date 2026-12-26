@@ -167,6 +167,7 @@ const SCHEMA = `
     notes TEXT,
     prescription TEXT,
     meeting_link TEXT,
+    closed_by TEXT,
     created_at TEXT DEFAULT (datetime('now')),
     updated_at TEXT DEFAULT (datetime('now'))
   );
@@ -282,6 +283,10 @@ const ADDED_COLUMNS = {
     ['approval', 'TEXT'],
     ['approval_note', 'TEXT'],
     ['applied_at', 'TEXT'],
+  ],
+  // Who or what called a booking off (src/features/doctors/booking.js CLOSED_BY). Empty for one that is open or took place.
+  consultations: [
+    ['closed_by', 'TEXT'],
   ],
 };
 async function addMissingColumns() {

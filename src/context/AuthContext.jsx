@@ -7,6 +7,9 @@ import { authAPI, tokenStore } from '../services/api';
 
 const AGE_GROUP_KEY = 'veda_age_group';
 const USER_CACHE_KEY = 'veda_user_cache';
+// Set while a sign-in that ended by itself (it ran out, or the password was changed elsewhere) has not been told.
+const LAPSED_KEY = 'veda_signed_out';
+const RECHECK_MS = 6 * 60 * 60 * 1000; // an app left open is asked again now and then, which also renews the sign-in
 
 const AuthContext = createContext(null);
 
@@ -36,6 +39,11 @@ function cacheUser(user) {
 export function AuthProvider({ children }) {
   const [user, setUserState] = useState(() => (tokenStore.get() ? readCachedUser() : null));
   const [loading, setLoading] = useState(() => Boolean(tokenStore.get()));
+  const [lapsed, setLapsedState] = useState(() => storage.get(LAPSED_KEY) === '1');
+  const setLapsed = useCallback((on) => {
+    if (on) storage.set(LAPSED_KEY, '1'); else storage.remove(LAPSED_KEY);
+    setLapsedState(on);
+  }, []);
 
   const setUser = useCallback((next) => {
     setUserState((prev) => {
@@ -51,39 +59,54 @@ export function AuthProvider({ children }) {
     setUser(null);
   }, [setUser]);
 
+  /** Asks the account who is signed in. The answer carries a new token once the sign-in is a day old, so one in use does not run out. */
+  const refresh = useCallback(() => authAPI.getProfile().then((data) => {
+    if (data.token && tokenStore.get()) tokenStore.set(data.token);
+    setUser(data.user);
+  }), [setUser]);
+
   useEffect(() => {
-    if (!tokenStore.get()) return;
+    if (!tokenStore.get()) return undefined;
     let cancelled = false;
-    authAPI.getProfile()
-      .then((data) => { if (!cancelled) setUser(data.user); })
+    let asked = Date.now();
+    refresh()
       .catch((err) => {
         // Only a rejected token ends the session; network errors keep the cached profile.
         if (!cancelled && err?.status === 401) clearSession();
       })
       .finally(() => { if (!cancelled) setLoading(false); });
-    return () => { cancelled = true; };
-  }, [setUser, clearSession]);
+    // Veda can stay open for days on a phone without ever being started again.
+    const onReturn = () => {
+      if (document.visibilityState !== 'visible' || !tokenStore.get() || Date.now() - asked < RECHECK_MS) return;
+      asked = Date.now();
+      refresh().catch(() => { /* a rejected token is handled below; no connection changes nothing */ });
+    };
+    document.addEventListener('visibilitychange', onReturn);
+    return () => { cancelled = true; document.removeEventListener('visibilitychange', onReturn); };
+  }, [refresh, clearSession]);
 
-  // Any API call that gets a 401 signs the user out app-wide.
+  // Any API call that gets a 401 signs the user out app-wide. The person did not ask for it, so they are told (SignedOutBar).
   useEffect(() => {
-    const onExpired = () => setUser(null);
+    const onExpired = () => { setUser(null); setLapsed(true); };
     window.addEventListener('veda-auth-expired', onExpired);
     return () => window.removeEventListener('veda-auth-expired', onExpired);
-  }, [setUser]);
+  }, [setUser, setLapsed]);
 
   const login = useCallback(async (email, password) => {
     const data = await authAPI.login(email, password);
     tokenStore.set(data.token);
+    setLapsed(false);
     setUser(data.user);
     return data;
-  }, [setUser]);
+  }, [setUser, setLapsed]);
 
   const register = useCallback(async (userData) => {
     const data = await authAPI.register(userData);
     tokenStore.set(data.token);
+    setLapsed(false);
     setUser(data.user);
     return data;
-  }, [setUser]);
+  }, [setUser, setLapsed]);
 
   const logout = useCallback(() => clearSession(), [clearSession]);
 
@@ -116,9 +139,11 @@ export function AuthProvider({ children }) {
     [user],
   );
 
+  const dismissLapsed = useCallback(() => setLapsed(false), [setLapsed]);
+
   const value = useMemo(() => ({
-    user, loading, login, register, logout, updateUser, changePassword, deleteAccount, setAgeGroup, getAgeGroup,
-  }), [user, loading, login, register, logout, updateUser, changePassword, deleteAccount, setAgeGroup, getAgeGroup]);
+    user, loading, lapsed: lapsed && !user, dismissLapsed, login, register, logout, updateUser, changePassword, deleteAccount, setAgeGroup, getAgeGroup,
+  }), [user, loading, lapsed, dismissLapsed, login, register, logout, updateUser, changePassword, deleteAccount, setAgeGroup, getAgeGroup]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

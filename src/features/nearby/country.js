@@ -145,9 +145,21 @@ export function divisionAt(point) {
   return divisionNear(placesWithin(ids.flatMap((id) => lists.get(id) || []), point, BORDER_KM), point);
 }
 
+/* A place's name and area as they are compared, worked out once for each place: a search typed letter by letter
+   goes through tens of thousands of places every time. */
+const searched = new WeakMap();
+function searchedBy(place) {
+  let fields = searched.get(place);
+  if (!fields) {
+    fields = [place.name, place.name_bn, place.area, place.area_bn].map(plainName);
+    searched.set(place, fields);
+  }
+  return fields;
+}
+
 /** Places whose name or area has these words: "mirpur", "sylhet", "eye hospital". */
 export function placesMatching(list, words) {
   const said = plainName(words);
   if (said.length < 3) return [];
-  return list.filter((h) => [h.name, h.name_bn, h.area, h.area_bn].some((field) => plainName(field).includes(said)));
+  return list.filter((h) => searchedBy(h).some((field) => field.includes(said)));
 }

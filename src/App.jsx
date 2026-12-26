@@ -15,6 +15,7 @@ import { LanguageProvider, useLang } from './i18n/LanguageContext';
 import Home from './pages/Home/Home';
 import { Loading } from './ui/kit';
 import Shell from './ui/Shell';
+import SignedOutBar from './ui/SignedOutBar';
 import { ToastProvider } from './ui/ToastContext';
 
 import './shared.css';
@@ -101,7 +102,7 @@ function PhoneApp() {
   const { language } = useLang();
   const { pathname } = useLocation();
   return (
-    <Shell top={<NetworkBar />} aboveTabs={<VoiceAssistant />} overlay={<InstallPrompt />}>
+    <Shell top={<><NetworkBar /><SignedOutBar /></>} aboveTabs={<VoiceAssistant />} overlay={<InstallPrompt />}>
       <ErrorBoundary language={language} resetKey={pathname}>
         <Suspense fallback={<PageLoading />}>
           <Routes>

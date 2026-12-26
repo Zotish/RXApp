@@ -34,6 +34,8 @@ let state = {
   status: 'idle', // idle | loading | done | failed
   myDivisionId: null,
   kind: 'all', // 'all', or the one kind of place the person wants to see (placeRules.js KINDS)
+  query: '', // a name the person typed: the list then holds the places called so, however far away
+  everywhere: 'no', // 'no' | 'loading' | 'done': whether the typed search has fetched the whole country's places
 };
 let holds = null; // what `places` contains: 'nearby', 'mine', a division id or 'search'
 let liveNear = null; // the last answer of the live map search for "nearby", and where it was asked from
@@ -183,6 +185,14 @@ export function startHospitals() {
 }
 /** 'all', or one kind of place: the list and the map then show only that kind. */
 export function chooseKind(kind) { set({ kind }); }
+/** A name to look for ("square", "ad-din", "mirpur"). Empty: the list of the chosen area again. */
+export function chooseQuery(query) { if (query !== state.query) set({ query }); }
+/** The typed search found too little in the divisions that are here: the other divisions are fetched as well. */
+export function searchEverywhere() {
+  if (state.everywhere !== 'no') return;
+  set({ everywhere: 'loading' });
+  loadAll().then(() => set({ everywhere: 'done' }), () => set({ everywhere: 'no' }));
+}
 /**
  * For a place opened by its address (a saved link, a reload): fetches the file it is in. `near` is where it is said
  * to be and `division` the division its link names, when either is known. The files are fetched one after the other,
@@ -256,17 +266,26 @@ export function useHospitals() {
 
   // Everything inside the chosen circle or division, nearest first. Nothing is cut off: in the middle of Dhaka the
   // nearest forty places all lie within about a kilometre, and the large hospitals a little further would be left out.
-  const { places, kind } = s;
+  const { places, kind, query, everywhere } = s;
+  // A typed name is looked for among every place that is on the phone, not only inside the chosen circle: someone
+  // who types "Square Hospital" wants that hospital, 8 km away or not. `places` and `everywhere` are named because
+  // more places are on the phone each time one of them changes.
+  const named = useMemo(() => {
+    const words = query.trim();
+    if (words.length < 3) return null;
+    const seen = new Set();
+    return [...savedMatching(words), ...placesMatching(loadedPlaces(), words)].filter((h) => !seen.has(h.id) && seen.add(h.id));
+  }, [query, places, everywhere]); // eslint-disable-line react-hooks/exhaustive-deps
   const inReach = useMemo(() => (ready && from
-    ? places
+    ? (named || places)
       // A place known by its area only is measured to a point somewhere in that area: it is never taken to be
       // nearer than a couple of kilometres, and it comes after the places whose distance is known.
       .map((h) => ({ ...h, km: Math.max(distanceKm(from, [h.lat, h.lon]), h.rough ? ROUGH_KM : 0) }))
-      .filter((h) => radiusKm === null || h.km <= radiusKm)
+      .filter((h) => named || radiusKm === null || h.km <= radiusKm)
       .sort((a, b) => (a.rough === b.rough ? a.km - b.km : a.rough ? 1 : -1))
-    : []), [ready, from, places, radiusKm]);
+    : []), [ready, from, places, named, radiusKm]);
   // One kind only, when the person asked for that. `total` still says how many places of any kind there are.
   const listed = useMemo(() => (kind === 'all' ? inReach : inReach.filter((h) => (h.type || 'hospital') === kind)), [inReach, kind]);
 
-  return { ...s, radiusKm, division, knowsWhere, ready, listed, total: inReach.length, showDistance: !away };
+  return { ...s, radiusKm, division, knowsWhere, ready, listed, total: inReach.length, showDistance: !away, searching: Boolean(named) };
 }

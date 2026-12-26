@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { LayoutDashboard, Stethoscope, UserCog, ShieldPlus, Users, Calendar, Plus, X, Edit, Eye, EyeOff, FileText, KeyRound, Video, Copy, Check } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { firstAidGuides } from '../../data/firstAidGuides.js';
 import { conditionDatabase } from '../../data/medicalData';
 import { ownDoctors } from '../../features/conditions/doctorFor.js';
 import { joinLink } from '../../features/doctors/booking.js';
@@ -26,6 +27,15 @@ const SECTIONS = [
 
 const DAY_NAMES = { sat: 'Sat', sun: 'Sun', mon: 'Mon', tue: 'Tue', wed: 'Wed', thu: 'Thu', fri: 'Fri' };
 const CLOSED = ['completed', 'cancelled']; // a booking in one of these states cannot be changed any more
+/* Who or what called a booking off (features/doctors/booking.js CLOSED_BY), as the admin reads it under "cancelled". */
+const CALLED_OFF = {
+  patient: 'by the patient', doctor_declined: 'declined by the doctor', doctor: 'by the doctor', clinic: 'by the clinic',
+  unanswered: 'not answered in time', doctor_left: 'the doctor is no longer on Veda',
+};
+const OWN_GUIDES = firstAidGuides.map((g) => g.title).join(', ');
+/** Why a hidden doctor cannot be shown again as they are: nobody could sign in to answer a booking. Empty when they can. */
+const noAccount = (doctor) => (!doctor.user_id || !doctor.account_role ? 'Their account was deleted. Add them again as a new doctor.'
+  : doctor.account_role === 'user' ? 'Their account is an ordinary user’s again. Make them a doctor under Users to list them.' : '');
 const lines = (text) => String(text || '').split('\n').map((line) => line.trim()).filter(Boolean);
 /* Veda's own conditions, for the table of which doctor each one points to. */
 const OWN_CONDITIONS = conditionDatabase.filter((c) => c.familyPrimary).map((c) => ({ name: c.name, ...ownDoctors(c.family) }));
@@ -158,6 +168,8 @@ export default function AdminPanel() {
   }, [user, authLoading, navigate, loadSection, newBookings]); // a new booking also refreshes the open list
 
   const openSection = (id) => { setSection(id); setData([]); setPageNote(''); };
+  // On a phone the menu is one line that scrolls sideways: the section that is open is kept in sight.
+  useEffect(() => { document.getElementById(`admin-nav-${section}`)?.scrollIntoView({ inline: 'center', block: 'nearest' }); }, [section]);
   const openAdd = () => { setForm({}); setModal('form'); setError(''); };
   const closeModal = () => setModal(null);
   const fail = (err) => setPageError(err.message);
@@ -408,8 +420,8 @@ export default function AdminPanel() {
             <div className="admin-table-wrapper"><table className="admin-table"><thead><tr><th>Name</th><th>Specialization</th><th>Experience</th><th>Fee</th><th>Sees patients</th><th>In the app</th><th>Actions</th></tr></thead>
             <tbody>{data.filter(d=>!isRequest(d)).map(d=>(
               <tr key={d.id}><td><strong>{d.name}</strong><p className="admin-note">{d.email}</p></td><td>{d.specialization||'—'}<p className="admin-note">{kindOfDoctor(d) ? `${doctorTypeName(kindOfDoctor(d), 'en')}${isDoctorType(d.doctor_type) ? '' : ' (read from the specialization)'}` : 'Kind not chosen'}</p></td><td>{d.experience_years > 0 ? `${d.experience_years} y` : '—'}</td><td>{d.consultation_fee > 0 ? `৳${d.consultation_fee}` : '—'}</td><td>{sits(d)}</td>
-              <td><span className={`admin-badge ${d.is_active?'badge-active':'badge-inactive'}`}>{d.is_active?'Shown':'Hidden'}</span></td>
-              <td><div className="admin-actions"><button className="admin-btn-sm" onClick={()=>openEdit(d)} aria-label={`Edit ${d.name}`}><Edit size={12}/></button><ShownSwitch shown={Boolean(d.is_active)} onChange={()=>toggleShown(d, 'doctor')}/></div></td></tr>
+              <td><span className={`admin-badge ${d.is_active?'badge-active':'badge-inactive'}`}>{d.is_active?'Shown':'Hidden'}</span>{!d.is_active && noAccount(d) && <p className="admin-note">{noAccount(d)}</p>}</td>
+              <td><div className="admin-actions"><button className="admin-btn-sm" onClick={()=>openEdit(d)} aria-label={`Edit ${d.name}`}><Edit size={12}/></button>{(d.is_active || !noAccount(d)) && <ShownSwitch shown={Boolean(d.is_active)} onChange={()=>toggleShown(d, 'doctor')}/>}</div></td></tr>
             ))}</tbody></table></div>
           </>
         )}
@@ -439,7 +451,7 @@ export default function AdminPanel() {
             <div className="admin-table-wrapper"><table className="admin-table"><thead><tr><th>Patient</th><th>Doctor</th><th>Date</th><th>Status</th><th>Actions</th></tr></thead>
             <tbody>{data.map(c=>(
               <tr key={c.id}><td>{c.user_name||c.user_email}{c.notes && <p className="admin-note">{c.notes}</p>}</td><td>{c.doctor_name}</td><td>{formatDateTime(c.scheduled_at)}</td>
-              <td><span className={`status-pill status-${c.status}`}>{c.status.replace('_',' ')}</span></td>
+              <td><span className={`status-pill status-${c.status}`}>{c.status.replace('_',' ')}</span>{c.status === 'cancelled' && CALLED_OFF[c.closed_by] && <p className="admin-note">{CALLED_OFF[c.closed_by]}</p>}</td>
               <td><select className="admin-inline-select" value={c.status} disabled={CLOSED.includes(c.status)} aria-label="Change status" onChange={e=>changeStatus(c, e.target.value)}>
                 <option value="pending">Pending</option><option value="confirmed">Confirmed</option><option value="in_progress">In progress</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option>
               </select>
@@ -453,7 +465,10 @@ export default function AdminPanel() {
           <>
             <div className="admin-page-header"><h1 className="admin-page-title">First Aid Guides</h1>
               <button className="admin-btn-add" onClick={openAdd}><Plus size={16}/>Add Guide</button></div>
-            <p className="admin-hint">Veda&rsquo;s ten built-in guides come with the app and are not listed here. A guide you add appears in the app&rsquo;s First aid list after them.</p>
+            <p className="admin-hint">
+              Veda&rsquo;s ten built-in guides come with the app and are not listed here: {OWN_GUIDES}.
+              A guide you add appears in the app&rsquo;s First aid list after them, so it needs a title of its own.
+            </p>
             {data.length === 0 ? <div className="empty-state"><p>Nothing added yet.</p></div> :
             <div className="admin-table-wrapper"><table className="admin-table"><thead><tr><th>Title</th><th>Title (BN)</th><th>Urgency</th><th>Steps</th><th>In the app</th><th>Actions</th></tr></thead>
             <tbody>{data.map(g=>(

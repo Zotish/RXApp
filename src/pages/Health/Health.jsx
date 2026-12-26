@@ -208,6 +208,7 @@ export function History() {
 
   return (
     <>
+      <PersonContext />
       <Title>{t('Health history')}</Title>
       <div className="list">
         {history.map((h) => (
@@ -224,7 +225,7 @@ export function History() {
       {history.length > 0 && <Button variant="plainlink" onClick={() => setAsking(true)}>{t('Clear history')}</Button>}
       {asking && (
         <Sheet title={t('Clear history?')} onClose={() => setAsking(false)}>
-          <p className="smallnote lead">{t('This deletes every saved check. It cannot be undone.')}</p>
+          <p className="smallnote lead">{t('This deletes the saved checks shown here. It cannot be undone.')}</p>
           <FormError>{error}</FormError>
           <Button onClick={clear}>{t('Clear')}</Button>
         </Sheet>
@@ -236,15 +237,20 @@ export function History() {
 export function Report() {
   const { t, language } = useLang();
   const { user } = useAuth();
+  const { care } = useCare();
   const { history, loading } = useHistory();
   const showToast = useToast();
   const [busy, setBusy] = useState(false);
+  // The report is of the profile in use: a family member's carries their name, not the account's.
+  const person = store.personOf(care);
+  const own = person.id === 'self';
+  const name = own ? user?.name : t(person.name);
 
   const exportReport = async () => {
     setBusy(true);
     try {
       const { downloadHealthReport } = await import('../../features/conditions/healthReport');
-      await downloadHealthReport(user, history);
+      await downloadHealthReport(user, history, { name, familyProfile: !own });
       showToast(t('Report exported'));
     } catch (err) {
       console.error(err);
@@ -254,10 +260,11 @@ export function Report() {
 
   return (
     <>
+      <PersonContext />
       <Title>{t('Health report')}</Title>
       <div className="sp12" />
       <div className="report-preview">
-        <p>{t('Saved checks')} · {user?.name || t('Guest')}</p>
+        <p>{t('Saved checks')} · {name || t('Guest')}</p>
         <div className="sp12" />
         {history.map((h) => <Detail key={h.id} label={h.title}>{h.age ? ageLabel(h.age, language) : '—'}</Detail>)}
         {!history.length && <p>{loading ? t('Loading…') : t('No saved checks.')}</p>}
@@ -289,6 +296,7 @@ export function Reminders() {
       <div className="list">
         <Row lead="volume" label={t('Voice alerts')} sub={care.voiceAlerts.enabled ? t('Enabled') : t('Off')} to="/settings/voice-alerts" />
       </div>
+      <p className="mutedline">{t('Saved on this device only.')}</p>
     </>
   );
 }

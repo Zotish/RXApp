@@ -5,9 +5,11 @@ import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import { v4 as uuidv4 } from 'uuid';
 import db, { findUserIdByEmail } from '../db.js';
-import { generateToken, authenticate } from '../middleware/auth.js';
+import { generateToken, authenticate, isDueForRenewal } from '../middleware/auth.js';
 import { noStore, rateLimit } from '../middleware/security.js';
+import { alertPatient } from '../utils/alerts.js';
 import * as v from '../utils/validate.js';
+import { OPEN_STATUSES } from '../../src/features/doctors/schedule.js';
 
 const router = Router();
 router.use(noStore); // every answer here holds a session or a profile
@@ -16,6 +18,7 @@ const BCRYPT_ROUNDS = 10;
 // Used so a login for an unknown email costs the same as a wrong password.
 const DUMMY_HASH = bcrypt.hashSync('veda-timing-equaliser', BCRYPT_ROUNDS);
 
+const OPEN = OPEN_STATUSES.map((status) => `'${status}'`).join(', ');
 const PROFILE_COLUMNS = 'id, email, name, phone, avatar, role, language, subscription_plan, subscription_expiry, age_group, created_at';
 const selectProfile = db.prepare(`SELECT ${PROFILE_COLUMNS} FROM users WHERE id = ?`);
 
@@ -87,7 +90,9 @@ router.post('/login', authLimiter, async (req, res) => {
 router.get('/me', authenticate, async (req, res) => {
   const user = await selectProfile.get(req.user.id);
   if (!user) throw v.notFound('User not found');
-  res.json({ user });
+  // The app asks this each time it opens, so a sign-in that is in use is renewed here before it can run out.
+  const token = isDueForRenewal(req.token) ? generateToken({ ...user, token_version: req.token.version }) : undefined;
+  res.json({ user, ...(token && { token }) });
 });
 
 // PUT /api/auth/profile  (partial update: only supplied fields change)
@@ -165,7 +170,14 @@ router.delete('/account', authenticate, async (req, res) => {
     if (n <= 1) throw v.badRequest('The last admin account cannot be deleted');
   }
 
+  // A doctor who leaves takes their open visits along: each patient is told, instead of waiting for a call nobody joins.
+  const waiting = await db.prepare(`
+    SELECT DISTINCT c.user_id FROM consultations c JOIN doctors d ON d.id = c.doctor_id
+    WHERE d.user_id = ? AND c.status IN (${OPEN})
+  `).all(req.user.id);
   await db.batch([
+    [`UPDATE consultations SET status = 'cancelled', closed_by = 'doctor_left', updated_at = datetime('now')
+      WHERE doctor_id IN (SELECT id FROM doctors WHERE user_id = ?) AND status IN (${OPEN})`, req.user.id],
     ['DELETE FROM symptom_history WHERE user_id = ?', req.user.id],
     ['DELETE FROM consultations WHERE user_id = ?', req.user.id],
     ['UPDATE analytics SET user_id = NULL WHERE user_id = ?', req.user.id],
@@ -173,6 +185,7 @@ router.delete('/account', authenticate, async (req, res) => {
     ['DELETE FROM alert_devices WHERE user_id = ?', req.user.id],
     ['DELETE FROM users WHERE id = ?', req.user.id],
   ]);
+  await Promise.all(waiting.map((row) => alertPatient(row.user_id)));
   res.json({ message: 'Account deleted' });
 });
 
