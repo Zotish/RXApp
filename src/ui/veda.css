@@ -462,6 +462,8 @@ body:has(.stage) { overflow: hidden; }
 .phone .voice-mic { width: 68px; height: 68px; margin-top: 0; border-radius: 50%; }
 .phone .voice-mic.is-on { background: var(--sage); animation: veda-breathe 1.6s ease-in-out infinite; }
 .voice-demo-title { margin: 12px 0 5px; font-size: 20px; font-weight: 700; letter-spacing: -.4px; }
+.voice-language { justify-content: center; }
+.voice-top .voice-said { color: var(--ink); font-size: 14px; }
 .voice-command { margin: 14px 0 8px; display: flex; align-items: center; gap: 8px; }
 .phone .voice-command input { flex: 1; min-width: 0; min-height: 44px; padding: 10px 12px; border: 0; border-radius: 8px; background: var(--soft); font-size: 14px; }
 .voice-command input::placeholder { color: #757575; opacity: 1; }
@@ -469,6 +471,7 @@ body:has(.stage) { overflow: hidden; }
 .voice-bar { flex: none; margin: 0 12px 6px; padding: 10px 6px 4px 14px; border-radius: 12px; background: var(--soft); }
 .voice-bar .inlinebar { color: var(--green); font-size: 13px; font-weight: 600; }
 .voice-bar p { margin: 0 8px 4px 0; max-height: 4.2em; overflow: auto; font-size: 13px; line-height: 1.4; }
+.voice-bar .heard { color: var(--muted); }
 .voice-bar .filter-tabs { margin: 0; }
 .voice-bar .iconbtn { height: 32px; }
 @keyframes veda-breathe { 50% { opacity: .5; } }

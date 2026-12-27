@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { conditionDatabase } from '../../data/medicalData.js';
-import { BODY_AREAS, areaFromVoice, bodyArea } from './bodyAreas.js';
+import { areaSaid } from '../voice/understand.js';
+import { BODY_AREAS, bodyArea } from './bodyAreas.js';
 
 const names = new Set(conditionDatabase.filter((c) => !c.family || c.familyPrimary).map((c) => c.name));
 
@@ -19,7 +20,10 @@ test('every condition can be found from some area', () => {
 });
 
 test('spoken areas map to the ones on screen', () => {
-  for (const spoken of ['head', 'neck', 'chest', 'stomach', 'back', 'arm', 'leg']) assert.ok(areaFromVoice(spoken), spoken);
-  assert.equal(areaFromVoice('leg').id, 'limbs');
+  for (const spoken of ['head', 'neck', 'chest', 'stomach', 'back', 'skin', 'arm', 'leg', 'মাথা', 'গলা', 'বুক', 'পেট', 'পিঠ', 'ত্বক', 'হাত', 'পা']) assert.ok(bodyArea(areaSaid(spoken)), spoken);
+  assert.equal(areaSaid('leg'), 'limbs');
+  assert.equal(areaSaid('হাঁটু'), 'limbs');
+  assert.equal(areaSaid('চোখ'), 'head');
+  assert.equal(areaSaid('পানি'), null, '"পা" is a whole word');
   assert.equal(bodyArea('nope'), null);
 });

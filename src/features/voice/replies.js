@@ -1,0 +1,93 @@
+/* What the voice assistant says, in Bangla and in English. Each line is also shown on the screen, for a phone that
+   is silent or has no voice for the language.
+   Short on purpose: the microphone is off while the app talks, so a long sentence is time the person cannot speak. */
+const REPLIES = {
+  /* ---------- what each screen asks ---------- */
+  menu: ['বলুন, কী সমস্যা? যেমন: জ্বর, ডাক্তার, হাসপাতাল।', 'What do you need? For example: fever, doctor, hospital.'],
+  symptoms: ['রোগের নাম বলুন। যেমন: জ্বর, কাশি।', 'Say the condition. For example: fever, cough.'],
+  age: ['{name}। রোগীর বয়স কত?', '{name}. How old is the patient?'],
+  guidance: ['{name}, {age}। পরামর্শ স্ক্রিনে দেখুন।', '{name}, {age}. The guidance is on the screen.'],
+  firstAid: ['কী হয়েছে বলুন। যেমন: পুড়ে গেছে, সাপে কেটেছে।', 'What happened? For example: a burn, a snake bite.'],
+  guide: ['{name}। ধাপ শুনতে বলুন "পরের ধাপ"।', '{name}. Say "next" to hear the steps.'],
+  hospitals: ['কাছের হাসপাতাল দেখানো হচ্ছে। অন্য এলাকা চাইলে নাম বলুন।', 'Showing hospitals near you. Say an area for another place.'],
+  doctors: ['কোন ধরনের ডাক্তার? যেমন: শিশু, মেডিসিন।', 'What kind of doctor? For example: child, medicine.'],
+  body: ['শরীরের কোন অংশে সমস্যা? যেমন: মাথা, পেট।', 'Which part of the body? For example: head, stomach.'],
+
+  /* ---------- a condition and the age ---------- */
+  noAge: ['বয়স বুঝিনি। যেমন বলুন: ৫ বছর, বা বড় মানুষ।', "I didn't get the age. Say, for example: 5 years, or adult."],
+  temperature: ['এটা জ্বরের মাপ। রোগীর বয়স বলুন, যেমন: ৫ বছর।', "That is a temperature. Say the patient's age, for example: 5 years."],
+  ageUnclear: ['বয়স ঠিক শুনিনি। রোগী শিশু, না বড় মানুষ?', 'I am not sure of the age. Is the patient a child or an adult?'],
+  whichChild: ['শিশুর বয়স কত বছর?', 'How old is the child, in years?'],
+  whichBaby: ['শিশুর বয়স কত? মাস বা বছর বলুন।', 'How old is the baby? Say months or years.'],
+  newborn: ['৭ মাসের কম বয়সী শিশুর জন্য এখানে কোনো তথ্য নেই। শিশুকে ডাক্তার দেখান।', 'There is no guidance here for babies under 7 months. Please take the baby to a doctor.'],
+  noGuidanceForAge: ['এই বয়সের জন্য তথ্য নেই। যেসব বয়সের তথ্য আছে: {ages}।', 'There is no guidance for that age. Available: {ages}.'],
+  reminder: ['রিমাইন্ডার ফর্ম খোলা হয়েছে। সময় বেছে নিয়ে সেভ করুন।', 'The reminder form is open. Choose the times and save it.'],
+  search: ['"{words}" নিয়ে যা পেয়েছি স্ক্রিনে দেখুন।', 'Here is what I found for "{words}".'],
+
+  /* ---------- first aid and the emergency call ---------- */
+  // A web page cannot place the call itself: the button opens, the person taps it.
+  call: ['স্ক্রিনে "৯৯৯-এ কল করুন" বাটনে চাপুন।', 'Tap "Call 999" on the screen.'],
+  firstAidUnknown: ['বুঝিনি। যেমন বলুন: পুড়ে গেছে, রক্ত পড়ছে, অজ্ঞান।', "I didn't get that. Say, for example: burn, bleeding, fainted."],
+
+  /* ---------- hospitals ---------- */
+  hospitalsNear: ['আপনার কাছের হাসপাতাল দেখানো হচ্ছে।', 'Showing hospitals near you.'],
+  hospitalsDivision: ['{name} বিভাগের হাসপাতাল দেখানো হচ্ছে।', 'Showing hospitals in {name} division.'],
+  hospitalsNamed: ['"{words}" নামে যা আছে, তালিকায় দেখুন।', 'Places named "{words}" are in the list.'],
+  hospitalMap: ['ম্যাপ দেখানো হচ্ছে।', 'Showing the map.'],
+  hospitalList: ['তালিকা দেখানো হচ্ছে।', 'Showing the list.'],
+  hospitalOpened: ['{name} খোলা হয়েছে। কল করতে ফোন নম্বরে চাপুন।', '{name} is open. Tap the phone number to call.'],
+  hospitalNone: ['তালিকায় এখন কোনো হাসপাতাল নেই।', 'There is no hospital in the list yet.'],
+  hospitalCall: ['কল করতে স্ক্রিনের ফোন নম্বরে চাপুন।', 'Tap the phone number on the screen to call.'],
+  hospitalsUnknown: ['এলাকার নাম বলুন, অথবা: ম্যাপ, তালিকা, কল।', 'Say an area, or: map, list, call.'],
+
+  /* ---------- doctors ---------- */
+  doctorKind: ['{name} দেখানো হচ্ছে। বুক করতে বলুন "বুক করো"।', 'Showing: {name}. Say "book" to book a visit.'],
+  doctorKindNone: ['{name} এখন নেই। সব ডাক্তার দেখানো হচ্ছে।', 'No {name} yet. All doctors are shown.'],
+  doctorAll: ['সব ডাক্তার দেখানো হচ্ছে।', 'All doctors are shown.'],
+  doctorNamed: ['{name}। বুক করতে বলুন "বুক করো"।', '{name}. Say "book" to book a visit.'],
+  doctorSeveral: ['এই নামে কয়েকজন আছেন। স্ক্রিনে দেখুন।', 'Several doctors have this name. See the screen.'],
+  doctorUnknown: ['এই নামে কাউকে পাইনি। ধরন বলুন, যেমন: শিশু, মেডিসিন।', 'I found no one by that name. Say a kind, for example: child, medicine.'],
+  book: ['{name}। তারিখ ও সময় বেছে নিন।', '{name}. Choose a date and time.'],
+  bookNone: ['তালিকায় কোনো ডাক্তার নেই।', 'There is no doctor in the list.'],
+
+  /* ---------- body map ---------- */
+  bodyArea: ['{name}। রোগের তালিকা দেখতে বলুন "দেখাও"।', '{name}. Say "show" to see its conditions.'],
+  bodyUnknown: ['বুঝিনি। বলুন: মাথা, গলা, বুক, পেট, পিঠ, ত্বক, হাত বা পা।', "I didn't get that. Say: head, neck, chest, stomach, back, skin, arm or leg."],
+
+  /* ---------- language, account, screens ---------- */
+  languageAsk: ['কোন ভাষা? বাংলা না ইংরেজি?', 'Which language? Bangla or English?'],
+  languageSet: ['এখন থেকে বাংলায়।', 'English from now on.'],
+  logoutAsk: ['লগ আউট করবেন? হ্যাঁ বা না বলুন।', 'Log out? Say yes or no.'],
+  logoutDone: ['লগ আউট হয়েছে।', 'You are logged out.'],
+  logoutNo: ['ঠিক আছে, লগ আউট করিনি।', 'All right, you are still signed in.'],
+  notSignedIn: ['আপনি লগইন করা নেই।', 'You are not signed in.'],
+  opened: ['খোলা হয়েছে।', 'Opened.'],
+
+  /* ---------- the conversation itself ---------- */
+  nothing: ['বুঝিনি। আবার বলুন, অথবা বলুন "সাহায্য"।', "I didn't get that. Say it again, or say \"help\"."],
+  help: ['রোগের নাম বলুন, যেমন জ্বর। অথবা বলুন: ডাক্তার, হাসপাতাল, প্রাথমিক চিকিৎসা। জরুরি হলে: অ্যাম্বুলেন্স। থামাতে: বন্ধ করো।',
+    'Say a condition, like fever. Or say: doctor, hospital, first aid. In an emergency: ambulance. To stop: stop.'],
+  greeting: ['বলুন, কী সমস্যা?', 'Hello. What do you need?'],
+  thanks: ['আপনাকে ধন্যবাদ।', 'You are welcome.'],
+  ok: ['বলুন, আমি শুনছি।', 'Go on, I am listening.'],
+  unwell: ['কী সমস্যা হচ্ছে? যেমন: জ্বর, কাশি, পেটে ব্যথা।', 'What is wrong? For example: fever, cough, stomach pain.'],
+  nothingToRepeat: ['আবার বলার মতো কিছু নেই।', 'There is nothing to repeat.'],
+  stop: ['ভয়েস বন্ধ হলো।', 'Voice is off.'],
+
+  /* ---------- when voice cannot work ---------- */
+  offline: ['ইন্টারনেট নেই, তাই ভয়েস শুনতে পারছে না। কমান্ড লিখে দিন।', 'There is no internet, so voice cannot listen. Type a command instead.'],
+  micBlocked: ['মাইক্রোফোনের অনুমতি নেই। ব্রাউজারের সেটিংসে এই সাইটের জন্য মাইক্রোফোন চালু করুন।',
+    "The microphone is not allowed. Turn it on for this site in the browser's settings."],
+  noMic: ['মাইক্রোফোন পাওয়া যায়নি।', 'No microphone was found.'],
+  broken: ['ভয়েস এখন কাজ করছে না। কমান্ড লিখে দিন।', 'Voice is not working now. Type a command instead.'],
+  quiet: ['অনেকক্ষণ কিছু শুনিনি, তাই ভয়েস বন্ধ হলো।', 'Nothing was heard for a while, so voice turned off.'],
+};
+
+/** The names of every line, for the tests. */
+export const REPLY_KEYS = Object.keys(REPLIES);
+
+/** One line in the voice's language: reply('age', 'bn', { name: 'জ্বর' }). */
+export function reply(key, language, values = {}) {
+  const line = REPLIES[key]?.[language === 'bn' ? 0 : 1] || '';
+  return line.replace(/\{(\w+)\}/g, (whole, name) => values[name] ?? whole);
+}

@@ -9,6 +9,7 @@ import { splitStep } from '../../data/guideSteps.js';
 import { getLocalized } from '../../data/medicalData';
 import { useClinicContent } from '../../features/content/useClinicContent.js';
 import { useLang } from '../../i18n/LanguageContext';
+import { translate } from '../../i18n/translate.js';
 import EmergencySheet from '../../ui/EmergencySheet';
 import { Button, CheckRow, Empty, IconButton, Row, SearchBar, Title } from '../../ui/kit';
 import { useToast } from '../../ui/ToastContext';
@@ -19,11 +20,8 @@ const useGuides = () => {
   const { guides: added } = useClinicContent();
   return useMemo(() => [...firstAidGuides, ...added], [added]);
 };
-const isEmergencyWord = (said) => ['999', '৯৯৯', 'জরুরী', 'জরুরি'].some((w) => said.includes(w));
-
 export function FirstAid() {
   const { t, language } = useLang();
-  const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const [showAll, setShowAll] = useState(false);
   const [calling, setCalling] = useState(false);
@@ -33,18 +31,6 @@ export function FirstAid() {
   const typed = query.trim().toLowerCase();
   const matches = guides.filter((g) => !typed || `${g.title} ${g.translations.bn.title}`.toLowerCase().includes(typed));
   const visible = showAll || typed ? matches : matches.slice(0, FIRST_SHOWN);
-
-  // Voice: "burns", "choking", "call 999".
-  useEffect(() => {
-    const onSelect = (e) => { if (firstAidGuides.some((g) => g.id === e.detail?.type)) navigate(`/first-aid/${e.detail.type}`); };
-    const onCommand = (e) => { if (isEmergencyWord(e.detail?.lower || '')) setCalling(true); };
-    window.addEventListener('voice-first-aid-select', onSelect);
-    window.addEventListener('voice-page-command', onCommand);
-    return () => {
-      window.removeEventListener('voice-first-aid-select', onSelect);
-      window.removeEventListener('voice-page-command', onCommand);
-    };
-  }, [navigate]);
 
   return (
     <>
@@ -68,9 +54,9 @@ export function FirstAid() {
 }
 
 function GuideSteps({ guide }) {
-  const { t, bn, num, language } = useLang();
+  const { t, language } = useLang();
   const { care, change } = useCare();
-  const { speak } = useVoice();
+  const { speak, voiceLanguage } = useVoice();
   const showToast = useToast();
   const navigate = useNavigate();
   const [step, setStep] = useState(0);
@@ -86,23 +72,17 @@ function GuideSteps({ guide }) {
     showToast(saved ? t('Guide removed') : t('Guide saved'));
   };
 
-  // Voice: "next", "previous" reads the step aloud; "999" opens the call sheet.
+  // Voice: "next" and "previous" read the step aloud, in the language the voice speaks.
   useEffect(() => {
     const onStep = (e) => {
-      const action = e.detail?.action;
-      if (action === 'emergency') { setCalling(true); return; }
-      const next = action === 'next' ? Math.min(step + 1, steps.length - 1) : Math.max(step - 1, 0);
+      const next = e.detail?.action === 'next' ? Math.min(step + 1, steps.length - 1) : Math.max(step - 1, 0);
+      const spoken = getLocalized(guide, 'steps', voiceLanguage)[next] || steps[next];
       setStep(next);
-      speak(bn ? `ধাপ ${num(next + 1)}: ${steps[next]}` : `Step ${next + 1}: ${steps[next]}`);
+      speak(translate('Step {n}: {text}', voiceLanguage, { n: next + 1, text: spoken }));
     };
-    const onCommand = (e) => { if (isEmergencyWord(e.detail?.lower || '')) setCalling(true); };
     window.addEventListener('voice-first-aid-step', onStep);
-    window.addEventListener('voice-page-command', onCommand);
-    return () => {
-      window.removeEventListener('voice-first-aid-step', onStep);
-      window.removeEventListener('voice-page-command', onCommand);
-    };
-  }, [step, steps, bn, num, speak]);
+    return () => window.removeEventListener('voice-first-aid-step', onStep);
+  }, [guide, step, steps, voiceLanguage, speak]);
 
   return (
     <>

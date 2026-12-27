@@ -16,7 +16,7 @@ export const PLAIN_ENGLISH = {
   sore_throat: ['throat pain', 'throat ache'],
   scabies: ['itching', 'itchy', 'itch'],
   abscess_boil: ['boils'],
-  insomnia: ['sleepless', 'sleeplessness', 'no sleep', 'not sleeping', 'lack of sleep'],
+  insomnia: ['sleepless', 'sleeplessness', 'no sleep', 'not sleeping', 'lack of sleep', "can't sleep", 'cant sleep', 'cannot sleep'],
   anxiety_depression: ['anxious', 'depressed'],
   low_back_pain: ['backache', 'back ache', 'lower back pain', 'waist pain'],
   knee_joint_pain: ['knee ache'],

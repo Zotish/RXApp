@@ -1,7 +1,8 @@
 /* Search by body area: pick an area on the left figure's list, then see its conditions. */
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useVoice } from '../../context/VoiceContext';
-import { BODY_AREAS, areaFromVoice, bodyArea } from '../../features/conditions/bodyAreas.js';
+import { BODY_AREAS, bodyArea } from '../../features/conditions/bodyAreas.js';
 import { useLang } from '../../i18n/LanguageContext';
 import { Button, Choice, Title } from '../../ui/kit';
 
@@ -25,6 +26,7 @@ function Figure({ area }) {
 export default function BodyMap() {
   const { t } = useLang();
   const { voiceEnabled, speak } = useVoice();
+  const navigate = useNavigate();
   const [area, setArea] = useState('head');
 
   const choose = (id) => {
@@ -32,12 +34,17 @@ export default function BodyMap() {
     if (voiceEnabled) speak(t('{area} selected', { area: t(bodyArea(id).label) }));
   };
 
-  // Voice: "head", "stomach", "back".
+  // Voice: "মাথা", "stomach" choose an area; "দেখাও" goes on to its conditions.
   useEffect(() => {
-    const onArea = (e) => { const match = areaFromVoice(e.detail?.area); if (match) setArea(match.id); };
+    const onArea = (e) => { if (bodyArea(e.detail?.area)) setArea(e.detail.area); };
+    const onContinue = () => navigate(`/symptom-checker?area=${area}`);
     window.addEventListener('voice-body-area', onArea);
-    return () => window.removeEventListener('voice-body-area', onArea);
-  }, []);
+    window.addEventListener('voice-body-continue', onContinue);
+    return () => {
+      window.removeEventListener('voice-body-area', onArea);
+      window.removeEventListener('voice-body-continue', onContinue);
+    };
+  }, [area, navigate]);
 
   return (
     <>

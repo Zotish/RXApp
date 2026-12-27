@@ -15,10 +15,9 @@ import KindMark from '../../features/nearby/KindMark';
 import { KIND_NAMES, markOf } from '../../features/nearby/kinds.js';
 import { KINDS } from '../../features/nearby/placeRules.js';
 import {
-  chooseArea, chooseKind, chooseQuery, findPlace, retryHospitals, retryLocation, searchEverywhere, showMatching, startHospitals, useHospitals,
+  chooseArea, chooseKind, chooseQuery, findPlace, retryHospitals, retryLocation, searchEverywhere, startHospitals, useHospitals,
 } from '../../features/nearby/useHospitals.js';
 import { useLang } from '../../i18n/LanguageContext';
-import EmergencySheet from '../../ui/EmergencySheet';
 import Icon from '../../ui/Icon';
 import { Button, Detail, Empty, FilterButton, Loading, Row, SearchBar, Title } from '../../ui/kit';
 import Sheet from '../../ui/Sheet';
@@ -122,17 +121,19 @@ function KindSheet({ kind, onPick, onClose }) {
 
 export function Nearby() {
   const { t, bn, num } = useLang();
-  const { divisionName } = usePlaceText();
+  const { divisionName, nameOf } = usePlaceText();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [choosing, setChoosing] = useState(false);
   const [filtering, setFiltering] = useState(false);
-  const [calling, setCalling] = useState(false);
   const [onSpot, setOnSpot] = useState(null); // the places behind one pin of the map, while their list is open
   const { area, kind, division, radiusKm, ready, listed, total, location, here, accuracy, status, usingDefault, showDistance, query, searching, everywhere } = useHospitals();
   const onMap = params.get('view') !== 'list';
   // A name typed into the list's search. The list follows a moment after the typing stops, not at every letter.
   const [typed, setTyped] = useState(query);
+  // A name the voice assistant searched for is shown in the search box like a typed one.
+  const [searched, setSearched] = useState(query);
+  if (query !== searched) { setSearched(query); setTyped(query); }
   useEffect(() => {
     const timer = setTimeout(() => chooseQuery(typed), 250);
     return () => clearTimeout(timer);
@@ -149,32 +150,17 @@ export function Nearby() {
   const pick = (next) => { setChoosing(false); chooseArea(next); };
   const pickKind = (next) => { setFiltering(false); chooseKind(next); };
 
-  // Voice: "hospitals in Mirpur", "my location", "call", "map", "list", "999".
+  // Voice: "call" opens the first place of the list, and tells the assistant its name. The rest it does through the
+  // search itself (useHospitals.js), so that it also works before this screen is open.
   useEffect(() => {
-    const onPlace = (e) => {
-      const said = (e.detail?.location || '').toLowerCase();
-      const spoken = DIVISIONS.find((d) => [d.bn, ...d.names].some((name) => said.includes(name.toLowerCase())));
-      if (spoken) chooseArea(spoken.id);
-      else if (said) showMatching(said);
+    const onOpen = (e) => {
+      if (!listed[0]) return;
+      e.detail.name = nameOf(listed[0]);
+      open(listed[0]);
     };
-    const onAll = () => { chooseArea('near-5'); retryLocation(); };
-    const onCommand = (e) => {
-      const said = e.detail?.lower || '';
-      const has = (...words) => words.some((w) => said.includes(w));
-      if (has('999', '৯৯৯', 'অ্যাম্বুলেন্স', 'ambulance', 'জরুরি', 'emergency')) setCalling(true);
-      else if (has('কল', 'call', 'ফোন', 'ডিরেকশন', 'direction') && listed[0]) open(listed[0]);
-      else if (has('ম্যাপ', 'মানচিত্র', 'map')) show('map');
-      else if (has('তালিকা', 'লিস্ট', 'list')) show('list');
-    };
-    window.addEventListener('voice-hospital-location', onPlace);
-    window.addEventListener('voice-show-all-hospitals', onAll);
-    window.addEventListener('voice-page-command', onCommand);
-    return () => {
-      window.removeEventListener('voice-hospital-location', onPlace);
-      window.removeEventListener('voice-show-all-hospitals', onAll);
-      window.removeEventListener('voice-page-command', onCommand);
-    };
-  }, [listed, open, show]);
+    window.addEventListener('voice-hospital-open', onOpen);
+    return () => window.removeEventListener('voice-hospital-open', onOpen);
+  }, [listed, open, nameOf]);
 
   const picked = DIVISIONS.some((d) => d.id === area);
   const areaLabel = radiusKm
@@ -266,7 +252,6 @@ export function Nearby() {
       {choosing && <AreaSheet area={area} onPick={pick} onClose={() => setChoosing(false)} />}
       {filtering && <KindSheet kind={kind} onPick={pickKind} onClose={() => setFiltering(false)} />}
       {onSpot && <SpotSheet places={onSpot} showDistance={showDistance} onOpen={open} onClose={() => setOnSpot(null)} />}
-      {calling && <EmergencySheet onClose={() => setCalling(false)} />}
     </div>
   );
 }

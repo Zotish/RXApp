@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import { Navigate } from 'react-router-dom';
 import { SAMPLE_DATA, useDemoScreens, useFollowUps } from '../../care/CareContext';
 import { MIN_NAME_LENGTH } from '../../features/account/passwordRules.js';
+import useChooseLanguage from '../../features/account/useChooseLanguage.js';
 import { useAuth } from '../../context/AuthContext';
 import { useWaitingVisits } from '../../features/doctors/useDoctors';
 import usePendingBookings from '../../features/doctors/usePendingBookings.js';
@@ -128,15 +129,9 @@ function EditForm({ user }) {
 export const EditProfile = () => <SignedIn path="/profile/edit">{(user) => <EditForm key={user.id} user={user} />}</SignedIn>;
 
 export function LanguagePage() {
-  const { t, language, setLanguage } = useLang();
-  const { user, updateUser } = useAuth();
+  const { t, language } = useLang();
   const goBack = useGoBack('/profile');
-  const choose = (next) => {
-    setLanguage(next);
-    if (!user) return;
-    updateUser({ language: next });
-    authAPI.updateProfile({ language: next }).catch(() => { /* kept on this device; saved next time */ });
-  };
+  const choose = useChooseLanguage();
   return (
     <>
       <Title>{t('Language')}</Title>

@@ -171,7 +171,8 @@ Home and **Check symptoms** search the same way (`src/features/conditions/condit
 
 - A condition's names come first, then the other words people use for it: the clinic's own list
   (`matchSymptoms`), Bangla typed in English letters (`banglish.js`) and plain English for a hard name
-  (`plainEnglish.js`: "no sleep" for Insomnia, "itching" for Scabies). Those two lists hold what the clinic's own
+  (`plainEnglish.js`: "no sleep" for Insomnia, "itching" for Scabies) and Bangla as it is spoken
+  (`spokenBangla.js`: "মাথা ঘুরছে" for Vertigo, "ফিভার" for Fever). Those lists hold what the clinic's own
   Bangla words mean and nothing more; **a doctor should read them once**, and decides where a new symptom belongs.
 - A word is found from its start, never from its middle: "bp" is not in "(LBP)", a burn is not heartburn.
 - A spelling slip is forgiven only in a word of six letters or more ("hedache", "tonsilitis"). One letter makes
@@ -179,6 +180,37 @@ Home and **Check symptoms** search the same way (`src/features/conditions/condit
   the parts of the body are listed in each form people write, and "pain" may be spelled any of its ways.
 - A condition's page is addressed by a plain word, `/symptom-checker?id=fever`. Older links and saved checks, which
   carry the id of one age's entry, still open.
+
+## Voice control
+
+Veda is for Bangladesh, so voice is built for Bangla first: Bangla as it is spoken, the English words people mix in
+("ডক্টর", "ক্লিনিক"), and Bangla typed in English letters ("daktar", "haspatal").
+
+- **One set of rules.** A spoken sentence, a typed command and a tap on the voice bar all go through
+  `understand(text, where)` (`src/features/voice/understand.js`), which is plain data and has no React, so every
+  phrase is tested in Node (`understand.test.js`, `commands.test.js`, `words.test.js`). `VoiceContext.jsx` carries the
+  answer out. The word lists are in `commands.js`; **the clinic's doctor should read two of them once**: the words
+  that open the "Call 999" button (`EMERGENCY`) and the words for each first-aid guide (`GUIDE_WORDS`).
+- **Voice has its own language**, Bangla until the person chooses English on the Voice screen, whatever language the
+  screens are in: many people read English screens and speak Bangla. Saying "ভাষা পরিবর্তন করো" changes both.
+- **Spelling that means nothing is ignored** (`words.js` `fold`): a chandrabindu left out, ড় heard as র, a long vowel
+  for a short one. This is for commands only: two conditions differ by a chandrabindu alone (মুখে ঘা, মুখে ঘাঁ).
+- **Ages.** The recogniser writes small numbers as words, so "দুই বছর", "দেড় বছর" and "একবছর" are read as numbers,
+  whole words only (সাতাশ is never সাত). A temperature is not an age ("জ্বর 103"). When the recogniser's own
+  guesses are a child's age and an adult's ("সাত বছর | 60 বছর", "fifteen | fifty"), the app asks which and takes
+  neither.
+- **A second guess of the recogniser** is used only for a command, an answer to the app's own question, a first-aid
+  guide or the call for help. Never to pick a condition, which leads to medicines.
+- **What the app says is short**, because the microphone is off while it talks, and every line is also shown on the
+  screen (`replies.js`): a phone may be silent, or have no Bangla voice.
+- **It stops by itself**: without a connection (the recogniser needs one), without the microphone, and after three
+  minutes with nothing understood (ten on a first-aid guide). The reason is shown.
+- **Not by voice:** a password, an email address and a phone number are typed. In the test an address was heard
+  with a wrong letter and a number lost four digits, and one that is wrong but looks right is worse than none.
+- The call itself is never placed by the app: the button opens and the person taps it.
+
+Voice is checked with real speech played into Chrome's own recogniser, and on a real phone by a person: one-word
+commands and regional accents can only be judged there.
 
 ## Hospitals (Nearby)
 

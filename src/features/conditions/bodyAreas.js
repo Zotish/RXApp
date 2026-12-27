@@ -18,5 +18,3 @@ export const BODY_AREAS = [
 
 export const bodyArea = (id) => BODY_AREAS.find((a) => a.id === id) || null;
 
-/** The voice assistant asks about arms and legs separately; both are "limbs" here. */
-export const areaFromVoice = (name) => bodyArea({ arm: 'limbs', leg: 'limbs' }[name] || name);

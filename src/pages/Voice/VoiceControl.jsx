@@ -1,26 +1,26 @@
-/* Voice control: talk to the assistant, type a command, or tap one. */
+/* Voice control: talk to the assistant, type a command, or tap one. A typed command is understood by the same rules
+   as a spoken one (understand.js). */
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { useVoice } from '../../context/VoiceContext';
-import { useClinicContent } from '../../features/content/useClinicContent.js';
-import { destinationFor, isEmergency } from '../../features/voice/commands.js';
+import { destinationFor } from '../../features/voice/understand.js';
 import { useLang } from '../../i18n/LanguageContext';
-import EmergencySheet from '../../ui/EmergencySheet';
 import Icon from '../../ui/Icon';
 import { Button, Row } from '../../ui/kit';
 import { useToast } from '../../ui/ToastContext';
 
 const speechSupported = () => 'SpeechRecognition' in window || 'webkitSpeechRecognition' in window;
+/* Each in its own letters: a person who cannot read the other one still finds theirs. */
+const LANGUAGES = [['bn', 'বাংলা'], ['en', 'English']];
 
 export default function VoiceControl() {
   const { t } = useLang();
-  const { voiceEnabled, speaking, listening, transcript, lastPrompt, commandResult, toggleVoice, startListening, stopSpeaking } = useVoice();
-  const navigate = useNavigate();
+  const {
+    voiceEnabled, speaking, listening, heard, said, notice, voiceLanguage,
+    toggleVoice, setVoiceLanguage, startListening, stopSpeaking, executeCommand,
+  } = useVoice();
   const showToast = useToast();
   const [command, setCommand] = useState('');
   const [supported] = useState(speechSupported);
-  const [calling, setCalling] = useState(false);
-  const { conditions: added } = useClinicContent(); // what the clinic added is named in a command like Veda's own
 
   const onMic = () => {
     if (!voiceEnabled) toggleVoice();
@@ -31,17 +31,15 @@ export default function VoiceControl() {
 
   const status = !supported
     ? t('Voice is not available in this browser. Type a command instead.')
-    : speaking ? t('Speaking…')
+    : speaking ? t('Speaking… tap the microphone to talk')
       : listening ? t('Listening…')
         : t('Tap the microphone and speak');
 
   const go = (e) => {
     e.preventDefault();
     if (!command.trim()) { showToast(t('Type a command')); return; }
-    if (isEmergency(command)) { setCalling(true); return; } // "ambulance", "999": the call sheet, at once
-    const to = destinationFor(command, { added });
-    if (to) navigate(to);
-    else showToast(t('Command not recognized'));
+    if (executeCommand(command, { typed: true }) === 'nothing') showToast(t('Command not recognized'));
+    else setCommand('');
   };
 
   return (
@@ -55,10 +53,15 @@ export default function VoiceControl() {
         </button>
         <h1 className="voice-demo-title">{t('Voice control')}</h1>
         <p className="smallnote" role="status">{status}</p>
-        {voiceEnabled && (transcript || lastPrompt) && (
-          <p className="smallnote">{transcript ? `${t('You said:')} “${transcript}”` : lastPrompt}</p>
-        )}
-        {commandResult && <p className="smallnote">{commandResult}</p>}
+        {/* The language voice hears and speaks. It is Bangla until English is chosen here, whatever language the screens are in. */}
+        <div className="segment voice-language" role="group" aria-label={t('Voice language')}>
+          {LANGUAGES.map(([id, name]) => (
+            <button key={id} type="button" lang={id} className={voiceLanguage === id ? 'active' : undefined} aria-pressed={voiceLanguage === id} onClick={() => setVoiceLanguage(id)}>{name}</button>
+          ))}
+        </div>
+        {heard && <p className="smallnote">{t('You said:')} “{heard}”</p>}
+        {said && <p className="smallnote voice-said" aria-live="polite">{said}</p>}
+        {notice && notice !== said && !voiceEnabled && <p className="smallnote" role="alert">{notice}</p>}
       </div>
       <form className="voice-command" onSubmit={go}>
         <input autoComplete="off" enterKeyHint="go" aria-label={t('Voice command')} placeholder={t('Type a command')} value={command} onChange={(e) => setCommand(e.target.value)} />
@@ -74,7 +77,6 @@ export default function VoiceControl() {
         <Row label={t('Family')} to="/family" />
         <Row label={t('Fever')} to={destinationFor('fever')} />
       </div>
-      {calling && <EmergencySheet onClose={() => setCalling(false)} />}
     </>
   );
 }

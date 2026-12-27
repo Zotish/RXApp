@@ -19,7 +19,6 @@ const MOVED_KM = 0.15; // the list is placed again once the person is this far f
 const SAME_LIVE_KM = 1; // within this distance the last answer of the live map search is used again
 const NEARBY_TIMEOUT_MS = 12000;
 const DIVISION_TIMEOUT_MS = 25000;
-const MAX_MATCHES = 80; // for a spoken search such as "hospitals in Mirpur"
 const HOME_KM = 40; // how far around the person their division is read off the places there
 const ROUGH_KM = 2; // a place known by its area only counts as at least this far away: a smaller circle leaves it out
 
@@ -37,12 +36,11 @@ let state = {
   query: '', // a name the person typed: the list then holds the places called so, however far away
   everywhere: 'no', // 'no' | 'loading' | 'done': whether the typed search has fetched the whole country's places
 };
-let holds = null; // what `places` contains: 'nearby', 'mine', a division id or 'search'
+let holds = null; // what `places` contains: 'nearby', 'mine' or a division id
 let liveNear = null; // the last answer of the live map search for "nearby", and where it was asked from
 let watching = null; // the phone's position is followed only while Nearby is open
 let firstFix = null;
 let controller = null;
-let searching = null; // the words of a spoken search that may still find more once every division is here
 const listeners = new Set();
 
 const set = (patch) => {
@@ -59,7 +57,6 @@ const set = (patch) => {
  */
 function load(kind, ask, listFor, fetchLive, timeoutMs, afterList = false) {
   holds = kind;
-  searching = null;
   controller?.abort();
   const mine = new AbortController();
   controller = mine;
@@ -137,7 +134,7 @@ function onPosition({ coords }) {
   const accuracy = Math.round(coords.accuracy);
   if (!state.here || distanceKm(state.here, here) > 0.003 || Math.abs(state.accuracy - accuracy) > 10) set({ here, accuracy });
   const placed = state.location && !state.usingDefault && !state.locating;
-  if (!placed || (holds !== 'search' && distanceKm(state.location, here) > MOVED_KM)) arrive(here, false);
+  if (!placed || distanceKm(state.location, here) > MOVED_KM) arrive(here, false);
 }
 
 function onNoPosition(error) {
@@ -216,28 +213,33 @@ export function chooseArea(area) {
 export function retryLocation() { follow(true); }
 export function retryHospitals() { loadArea(); }
 
-const LEADS = ['hospital', 'clinic', 'diagnostic', 'health-centre', 'community-clinic'];
-const townFirst = (a, b) => LEADS.indexOf(a.type) - LEADS.indexOf(b.type) || Boolean(a.unsure) - Boolean(b.unsure);
-
-/** Voice: "hospitals in Mirpur". Returns false when no place Veda knows has those words. */
-export function showMatching(words) {
-  const show = () => {
-    // A town's hospitals lead, ones the map has placed first: the circle is drawn around the first place found.
-    const found = [...savedMatching(words), ...placesMatching(loadedPlaces(), words).sort(townFirst)].slice(0, MAX_MATCHES);
-    if (!found.length) return false;
-    controller?.abort();
-    controller = null;
-    holds = 'search';
-    set({ area: DEFAULT_AREA, places: found, location: [found[0].lat, found[0].lon], usingDefault: false, locating: false, status: 'idle' });
-    return true;
-  };
-  const shown = show();
-  // The place asked for may be in a division that is not here yet: the search is done again once all of them are.
-  if (loadedCount() < DIVISIONS.length) {
-    searching = words;
-    loadAll().then(() => { if (searching === words) show(); }, () => {});
+/* Endings Bangla adds to a place's name: "মিরপুরের", "মিরপুরে", "ঢাকায়". Longest first. */
+const NAME_ENDINGS = ['ের', 'তে', 'য়', 'ে', 'র'].map((ending) => ending.normalize('NFC'));
+const asSaid = (words) => {
+  const said = words.normalize('NFC').trim();
+  return [said, ...NAME_ENDINGS.filter((ending) => said.endsWith(ending) && said.length - ending.length >= 3).map((ending) => said.slice(0, -ending.length))];
+};
+/** Voice: the name a place on the phone is known by, for a name as it was said ("মিরপুরের" → "মিরপুর"), or null. */
+export function namedPlace(words) {
+  return asSaid(words).find((name) => name.length >= 3 && (savedMatching(name).length > 0 || placesMatching(loadedPlaces(), name).length > 0)) || null;
+}
+/**
+ * Voice: "মিরপুরের হাসপাতাল", "রংপুর মেডিকেল". The list then holds the places called so, like a name typed into its
+ * search. When no place on the phone has the name, the rest of the country is fetched and looked through as well.
+ * Returns the words the list is searched by.
+ */
+export function showNamed(words) {
+  const said = asSaid(words)[0];
+  const now = namedPlace(words);
+  set({ query: now || said });
+  if (!now && state.everywhere === 'no') {
+    set({ everywhere: 'loading' });
+    loadAll().then(() => {
+      const later = namedPlace(words);
+      set(later && state.query === said ? { everywhere: 'done', query: later } : { everywhere: 'done' });
+    }, () => set({ everywhere: 'no' }));
   }
-  return shown;
+  return now || said;
 }
 
 const subscribe = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };

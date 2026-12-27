@@ -1,5 +1,5 @@
 /* Sign in and create account. /login, or /login?mode=register */
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useVoice } from '../../context/VoiceContext';
@@ -14,9 +14,9 @@ import { useToast } from '../../ui/ToastContext';
 const SUPPORT_CONTACT = (import.meta.env.VITE_SUPPORT_CONTACT || '').trim();
 
 export default function AuthPage() {
-  const { t, serverText, bn, language } = useLang();
+  const { t, serverText, language } = useLang();
   const { user, lapsed, login, register } = useAuth();
-  const { voiceEnabled, speak, listenForResponse, setPageBusy } = useVoice();
+  const { voiceEnabled, voiceLanguage, speak, listenForResponse, stopAsking } = useVoice();
   const showToast = useToast();
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -27,59 +27,32 @@ export default function AuthPage() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [forgot, setForgot] = useState(false);
-  const [voiceField, setVoiceField] = useState(null); // the field the voice assistant is asking for
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
 
   // Signed in (just now, or already): continue to where they were going.
   useEffect(() => { if (user) navigate(redirectTo, { replace: true }); }, [user, navigate, redirectTo]);
 
-  /* ---------- voice: fills in name, email and phone; never the password ---------- */
-  const finishVoice = useCallback((message) => {
-    setVoiceField(null);
-    setPageBusy(false);
-    speak(message);
-  }, [setPageBusy, speak]);
-
-  const onVoice = useCallback((text) => {
-    const said = text?.trim();
-    if (!said) return;
-    const typePassword = bn ? 'নিরাপত্তার জন্য পাসওয়ার্ডটি টাইপ করুন।' : 'For security, please type your password.';
-    if (voiceField === 'name') {
-      setForm((f) => ({ ...f, name: said }));
-      setVoiceField('email');
-    } else if (voiceField === 'email') {
-      const email = said.toLowerCase().replace(/\s+(at|অ্যাট)\s+/g, '@').replace(/\s+(dot|ডট)\s+/g, '.').replace(/\s+/g, '');
-      setForm((f) => ({ ...f, email }));
-      if (!email.includes('@')) {
-        setError(t('The email was not heard correctly. Please edit it.'));
-        setVoiceField(null);
-        setPageBusy(false);
-      } else if (registering) setVoiceField('phone');
-      else finishVoice(typePassword);
-    } else if (voiceField === 'phone') {
-      setForm((f) => ({ ...f, phone: said.replace(/[^\d+]/g, '') }));
-      finishVoice(typePassword);
-    }
-  }, [voiceField, registering, bn, t, setPageBusy, finishVoice]);
-
+  /* ---------- voice: takes the name on the sign-up form; the rest is typed ----------
+     An email address or a phone number is easy to mishear, and one that is wrong but looks right is worse than none:
+     in the voice test "rahima" was written "rohima", and a number lost four of its digits. A password is never said aloud. */
+  const says = voiceLanguage === 'bn'; // the lines are in the language the voice speaks, which need not be the screens'
+  const which = registering ? 'register' : 'login';
+  const [askedOn, setAskedOn] = useState(''); // the form voice has already spoken on, so each is spoken on once
   useEffect(() => {
+    if (!voiceEnabled || askedOn === which) return undefined;
+    const typeTheRest = says ? 'ইমেইল ও পাসওয়ার্ড লিখে দিন।' : 'Please type your email and password.';
     const timer = setTimeout(() => {
-      setPageBusy(voiceEnabled);
-      setVoiceField(voiceEnabled ? (registering ? 'name' : 'email') : null);
-    }, 0);
+      setAskedOn(which);
+      if (!registering) { speak(typeTheRest); return; }
+      listenForResponse(says ? 'আপনার পুরো নাম বলুন।' : 'Please say your full name.', (name) => {
+        setForm((f) => ({ ...f, name: name.trim() }));
+        speak(says ? `এবার ${typeTheRest}` : `Now type your email and password.`);
+      });
+    }, 250);
     return () => clearTimeout(timer);
-  }, [voiceEnabled, registering, setPageBusy]);
+  }, [voiceEnabled, askedOn, which, registering, says, speak, listenForResponse]);
 
-  useEffect(() => {
-    if (!voiceField) return undefined;
-    const prompts = bn
-      ? { name: 'আপনার পুরো নাম বলুন।', email: 'আপনার ইমেইল বলুন। যেমন, নাম অ্যাট জিমেইল ডট কম।', phone: 'আপনার ফোন নম্বর বলুন।' }
-      : { name: 'Please say your full name.', email: 'Please say your email address, including at and dot.', phone: 'Please say your phone number.' };
-    const timer = setTimeout(() => listenForResponse(prompts[voiceField], onVoice), 250);
-    return () => clearTimeout(timer);
-  }, [voiceField, bn, listenForResponse, onVoice]);
-
-  useEffect(() => () => setPageBusy(false), [setPageBusy]);
+  useEffect(() => stopAsking, [stopAsking]);
 
   /* ---------- submit ---------- */
   const submit = async (e) => {

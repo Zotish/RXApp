@@ -5,6 +5,7 @@
 import { conditionDatabase, getLocalized } from '../../data/medicalData.js';
 import { BANGLISH } from './banglish.js';
 import { PLAIN_ENGLISH } from './plainEnglish.js';
+import { SPOKEN_BANGLA } from './spokenBangla.js';
 
 export const AGE_GROUPS = [
   { id: 'infant', en: '7 months – 2 years', bn: '৭ মাস – ২ বছর' },
@@ -25,8 +26,10 @@ export const norm = (s) => String(s || '').normalize('NFC').toLowerCase().trim()
 /** Only the "primary" entry of each condition family is searchable; ages resolve later. */
 export const searchable = (database = conditionDatabase) => database.filter((c) => !c.family || c.familyPrimary);
 
-/** Other words people use for a condition: the clinic's own list, Bangla typed in English letters, and plain English. */
-export const aliasesOf = (c) => [...(c.matchSymptoms || []), ...(BANGLISH[c.family || c.id] || []), ...(PLAIN_ENGLISH[c.family || c.id] || [])].map(norm);
+/** Other words people use for a condition: the clinic's own list, Bangla typed in English letters, plain English, and Bangla as it is spoken. */
+export const aliasesOf = (c) => [
+  ...(c.matchSymptoms || []), ...(BANGLISH[c.family || c.id] || []), ...(PLAIN_ENGLISH[c.family || c.id] || []), ...(SPOKEN_BANGLA[c.family || c.id] || []),
+].map(norm);
 
 /* "Pain" is spelled many ways in English letters (betha, beta, byatha…) and two ways in Bangla. They are one word,
    so the search reads them as one spelling. */
@@ -120,6 +123,16 @@ export function searchConditions(query, { limit = 8, database = conditionDatabas
   const named = byName.flat();
   const found = named.length ? named : byAlias.find((tier) => tier.length > 0) || nearMisses(q, database);
   return found.slice(0, limit);
+}
+
+/** A name and what its brackets add are two names: "Oedema (Swelling)" → "oedema", "swelling". */
+const namesIn = (name) => [name.replace(/\([^)]*\)/g, ' '), ...[...name.matchAll(/\(([^)]*)\)/g)].map((m) => m[1])].map(plain).filter(Boolean);
+/** Conditions whose own name is these words or begins with them as whole words: "dengue" names "Dengue Fever". Other
+    words for a condition do not count, and neither does a word inside a name: "পানি" is not "হাত-পা-মুখে পানি আসা". */
+export function nameMatches(query, database = conditionDatabase) {
+  const words = plain(searchKey(query));
+  if (!words) return [];
+  return searchable(database).filter((c) => { const { en, bn } = searchedBy(c); return [...namesIn(en), ...namesIn(bn)].some((name) => name === words || name.startsWith(`${words} `)); });
 }
 
 /** Exact name / alias match, used for voice input and ?q= links. */

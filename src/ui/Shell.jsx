@@ -50,7 +50,7 @@ function usePageTitle(ref) {
 export default function Shell({ top, aboveTabs, overlay, children }) {
   const { t } = useLang();
   const { user, logout } = useAuth();
-  const { voiceEnabled, setVoiceEnabled, resetDialog } = useVoice();
+  const { voiceEnabled, setVoiceEnabled } = useVoice();
   const showToast = useToast();
   const navigate = useNavigate();
   const { pathname, search } = useLocation();
@@ -76,7 +76,6 @@ export default function Shell({ top, aboveTabs, overlay, children }) {
     const open = () => navigate('/profile');
     const signOut = () => {
       setVoiceEnabled(false);
-      resetDialog();
       logout();
       navigate('/profile');
       showToast(t('Signed out'));
@@ -87,7 +86,7 @@ export default function Shell({ top, aboveTabs, overlay, children }) {
       window.removeEventListener('veda-open-menu', open);
       window.removeEventListener('veda-logout', signOut);
     };
-  }, [navigate, setVoiceEnabled, resetDialog, logout, showToast, t]);
+  }, [navigate, setVoiceEnabled, logout, showToast, t]);
 
   return (
     <div className="stage" id="app-root">

@@ -11,6 +11,7 @@ import { VoiceProvider } from './context/VoiceContext';
 import CheckSync from './features/conditions/CheckSync';
 import ClinicContentSync from './features/content/ClinicContentSync';
 import BookingAlertsSync from './features/doctors/BookingAlertsSync';
+import { firstLanguage } from './i18n/firstLanguage.js';
 import { LanguageProvider, useLang } from './i18n/LanguageContext';
 import Home from './pages/Home/Home';
 import { Loading } from './ui/kit';
@@ -186,7 +187,7 @@ function PhoneApp() {
 }
 
 function readLanguage() {
-  try { return localStorage.getItem('veda_language') === 'bn' ? 'bn' : 'en'; } catch { return 'en'; }
+  try { return firstLanguage(localStorage.getItem('veda_language'), navigator.language); } catch { return 'en'; }
 }
 
 export default function App() {

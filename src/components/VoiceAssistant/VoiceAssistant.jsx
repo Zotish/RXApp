@@ -1,75 +1,37 @@
-/* While voice is on, a small bar above the tabs shows what is being heard or
-   said, with things to tap or say on this screen. The Voice control screen
-   shows the same itself, so the bar is hidden there. */
+/* While voice is on, a small bar above the tabs shows what was heard and what the app answered, with things to tap
+   or say on this screen. The Voice control screen shows the same itself, so the bar is hidden there.
+   This is also where what voice opens from any screen lives: the "Call 999" sheet, and the note that says why voice
+   turned itself off. */
 import { useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useVoice } from '../../context/VoiceContext';
-import { agesAvailableFor } from '../../data/medicalData';
-import { ageLabel, conditionById, conditionName } from '../../features/conditions/conditionSearch.js';
-import { conditionNamed } from '../../features/voice/commands.js';
-import { useLang } from '../../i18n/LanguageContext';
+import { suggestionsFor } from '../../features/voice/suggestions.js';
+import { translate } from '../../i18n/translate.js';
+import EmergencySheet from '../../ui/EmergencySheet';
 import Icon from '../../ui/Icon';
 import { IconButton } from '../../ui/kit';
-
-/** Opening one of these screens starts its conversation, unless one of `skip` is already going. */
-const DIALOGS = {
-  '/symptom-checker': { start: 'symptom-checker', skip: ['asking_symptom', 'asking_age', 'showing_results'] },
-  '/first-aid': { start: 'first-aid', skip: ['asking_first_aid', 'showing_first_aid'] },
-  '/body-map': { start: 'body-map', skip: ['asking_body_area'] },
-  '/nearby': { start: 'hospital', skip: ['asking_hospital', 'showing_hospitals'] },
-  '/teleconsultation': { start: 'teleconsultation', skip: ['asking_consult'] },
-};
-
-const SUGGESTIONS = {
-  '/first-aid': ['Choking', 'Heavy bleeding', 'Fainting', 'Call 999'],
-  '/body-map': ['Head', 'Chest', 'Stomach', 'Back & spine'],
-  '/nearby': ['Dhaka', 'My location', 'Call'],
-  '/teleconsultation': ['Medicine', 'Cardiology', 'Book now'],
-};
-const EVERYWHERE = ['Check symptoms', 'First aid', 'Hospital', 'Doctor'];
-const ON_A_GUIDE = ['Next', 'Previous', 'Call 999'];
-const ON_GUIDANCE = ['Set reminder', 'Doctor', 'Hospital'];
-
-/** What to tap or say here, in the app's language. */
-function suggestionsFor({ pathname, search }, t, language) {
-  if (pathname === '/symptom-checker') {
-    const params = new URLSearchParams(search);
-    const condition = conditionById(params.get('id'));
-    if (!condition) return ['fever', 'cough', 'headache'].map((name) => conditionName(conditionNamed(name), language));
-    if (!params.get('age')) return agesAvailableFor(condition).map((age) => ageLabel(age, language));
-    return ON_GUIDANCE.map((s) => t(s));
-  }
-  return (SUGGESTIONS[pathname] || (pathname.startsWith('/first-aid/') ? ON_A_GUIDE : EVERYWHERE)).map((s) => t(s));
-}
+import { useToast } from '../../ui/ToastContext';
 
 export default function VoiceAssistant() {
   const {
-    voiceEnabled, speaking, listening, transcript, commandResult, lastPrompt, dialogState,
-    setLanguage, startDialog, executeCommand, startListening, stopListening, stopSpeaking, setVoiceEnabled, resetDialog,
+    voiceEnabled, speaking, listening, heard, said, notice, voiceLanguage, calling,
+    setCalling, executeCommand, startListening, stopSpeaking, setVoiceEnabled,
   } = useVoice();
-  const { t, language } = useLang();
+  const showToast = useToast();
   const location = useLocation();
-  const { pathname } = location;
-  const lastPath = useRef(pathname);
+  const onVoiceScreen = location.pathname === '/voice';
+  // The bar is the voice's own, so it is in the language the voice speaks, whatever language the screens are in.
+  const t = (text) => translate(text, voiceLanguage);
 
-  useEffect(() => { setLanguage(language); }, [language, setLanguage]);
-
+  // Voice turned itself off (no internet, no microphone, a long silence): the bar is gone with it, so the reason is a toast.
+  const told = useRef('');
   useEffect(() => {
-    if (!voiceEnabled || lastPath.current === pathname) return;
-    lastPath.current = pathname;
-    const dialog = DIALOGS[pathname];
-    if (dialog && !dialog.skip.includes(dialogState)) startDialog(dialog.start);
-  }, [pathname, voiceEnabled, startDialog, dialogState]);
+    if (notice && notice !== told.current && !onVoiceScreen) showToast(notice);
+    told.current = notice;
+  }, [notice, onVoiceScreen, showToast]);
 
-  if (!voiceEnabled || pathname === '/voice') return null;
-
-  const turnOff = () => {
-    setVoiceEnabled(false);
-    stopSpeaking();
-    stopListening();
-    resetDialog();
-  };
-  const suggestions = suggestionsFor(location, t, language);
+  const sheet = calling ? <EmergencySheet onClose={() => setCalling(false)} /> : null;
+  if (!voiceEnabled || onVoiceScreen) return sheet;
 
   return (
     <section className="voice-bar" aria-label={t('Voice control')}>
@@ -78,13 +40,14 @@ export default function VoiceAssistant() {
           <Icon name={speaking ? 'volume' : 'mic'} size={18} />
           <span role="status">{speaking ? t('Speaking…') : listening ? t('Listening…') : t('Tap to speak')}</span>
         </button>
-        <IconButton name="close" label={t('Turn off voice')} onClick={turnOff} />
+        <IconButton name="close" label={t('Turn off voice')} onClick={() => setVoiceEnabled(false)} />
       </div>
-      {(transcript || lastPrompt) && <p>{transcript ? `${t('You said:')} “${transcript}”` : lastPrompt}</p>}
-      {commandResult && <p>{commandResult}</p>}
+      {heard && <p className="heard">“{heard}”</p>}
+      {said && <p aria-live="polite">{said}</p>}
       <div className="filter-tabs" role="group" aria-label={t('Tap or say:')}>
-        {suggestions.map((s) => <button key={s} type="button" onClick={() => executeCommand(s)}>{s}</button>)}
+        {suggestionsFor(location, voiceLanguage).map((s) => <button key={s} type="button" onClick={() => executeCommand(s)}>{s}</button>)}
       </div>
+      {sheet}
     </section>
   );
 }

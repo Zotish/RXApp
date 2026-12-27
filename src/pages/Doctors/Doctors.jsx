@@ -29,13 +29,9 @@ const useSpeciality = () => {
   return (doctor) => specialityOf(doctor, language, doctor.specialization && t(doctor.specialization));
 };
 
-/** Bangla words people say for a specialty → the start of its English name. */
-const SPOKEN = { 'হৃদরোগ': 'cardio', 'হার্ট': 'cardio', 'শিশু': 'pediat', 'চর্মরোগ': 'dermat', 'মেডিসিন': 'medicin' };
-
 export function Doctors() {
   const { t, language } = useLang();
   const navigate = useNavigate();
-  const showToast = useToast();
   const { user } = useAuth();
   const { doctors, status, retry } = useDoctors();
   const lineOf = useSpeciality();
@@ -49,6 +45,7 @@ export function Doctors() {
   const [query, setQuery] = useState('');
   const [specialty, setSpecialty] = useState('');
   const [choosing, setChoosing] = useState(false);
+  const [named, setNamed] = useState(null); // the doctors whose name was said to the voice assistant, by id
 
   // Coming from a condition's page: the kinds of doctor suggested there ("?type=ent,medicine").
   const wanted = useMemo(() => kindsFrom(params.get('type')), [params]);
@@ -64,35 +61,33 @@ export function Doctors() {
   const specialties = [...new Set(doctors.map(lineOf).filter(Boolean))].sort();
   const chosen = specialties.includes(specialty) ? specialty : ''; // a choice made in the other language no longer names one
   const typed = query.trim().toLowerCase();
-  const visible = pool.filter((d) => (!chosen || lineOf(d) === chosen)
+  const visible = pool.filter((d) => (!chosen || lineOf(d) === chosen) && (!named || named.includes(d.id))
     && (!typed || `${d.name} ${lineOf(d)} ${d.specialization || ''} ${d.qualification || ''}`.toLowerCase().includes(typed)));
-  const choose = (next) => { setSpecialty(next); dropKind(); setChoosing(false); };
+  const choose = (next) => { setSpecialty(next); setNamed(null); dropKind(); setChoosing(false); };
+  const type = (next) => { setQuery(next); setNamed(null); };
 
-  // Voice: "medicine", "book now".
+  // Voice: a kind of doctor comes in the address ("?type=child"), so only what was typed or chosen here is dropped;
+  // a doctor's name comes as the doctors it fits; "book" opens the first doctor shown and tells the assistant who.
   useEffect(() => {
-    const onFilter = (e) => {
-      const said = String(e.detail?.preference || '').toLowerCase();
-      setQuery('');
-      if (!said || ['সব', 'all', 'show all'].includes(said)) { setSpecialty(''); return; }
-      const stem = Object.entries(SPOKEN).find(([word]) => said.includes(word))?.[1] || said.slice(0, 6);
-      const match = doctors.find((d) => { const text = `${lineOf(d)} ${d.specialization || ''}`.toLowerCase(); return text.includes(stem) || text.includes(said); });
-      setSpecialty(match ? lineOf(match) : '');
-      if (!match) showToast(t('No match, so all doctors are shown'));
+    const onFilter = (e) => { setQuery(''); setSpecialty(''); setNamed(e.detail?.ids || null); };
+    const onBook = (e) => {
+      if (!visible[0]) return;
+      e.detail.name = visible[0].name;
+      navigate(doctorPath(visible[0].id, '/schedule'));
     };
-    const onBook = () => { if (visible[0]) navigate(doctorPath(visible[0].id, '/schedule')); };
     window.addEventListener('voice-doctor-filter', onFilter);
     window.addEventListener('voice-book-appointment', onBook);
     return () => {
       window.removeEventListener('voice-doctor-filter', onFilter);
       window.removeEventListener('voice-book-appointment', onBook);
     };
-  }, [visible, doctors, lineOf, navigate, showToast, t]);
+  }, [visible, navigate]);
 
   return (
     <>
       <h1 className="sr-only">{t('Doctors')}</h1>
       <div className="searchrow">
-        <SearchBar label={t('Search doctors')} value={query} onChange={setQuery} />
+        <SearchBar label={t('Search doctors')} value={query} onChange={type} />
         <FilterButton name={t('Specialty')} label={chosen || (byKind ? doctorTypeShort(wanted[0], language) : t('All'))} onClick={() => setChoosing(true)} />
       </div>
       {noneOfKind && <p className="smallnote">{t('No {kind} in Veda yet, so all doctors are shown.', { kind: kindName })}</p>}

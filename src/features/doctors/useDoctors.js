@@ -16,6 +16,8 @@ const SAMPLE_DOCTORS = [
 ];
 
 let known = null; // the last list, so moving between a doctor's screens does not flash a loader
+/** The doctors as last loaded, or null before the first answer. For the voice assistant, which is not a screen. */
+export const knownDoctors = () => known;
 
 /** { doctors, status: 'loading' | 'ready' | 'error', retry } */
 export function useDoctors() {
