@@ -133,10 +133,33 @@ export function numbersToDigits(folded) {
       i += 1;
     } else if (isWord || /^\d+$/.test(token)) {
       let value = NUMBER_WORDS.get(token) ?? Number(token);
-      if (ENGLISH_TENS[token] && NUMBER_WORDS.get(next) < 10) { value += NUMBER_WORDS.get(next); i += 1; } // "twenty five"
-      if (tokens[i + 1] === 'half') { value += 0.5; i += 1; }
-      out.push(value);
+      let changed = isWord;
+      if (ENGLISH_TENS[token] && NUMBER_WORDS.get(next) < 10) { value += NUMBER_WORDS.get(next); i += 1; changed = true; } // "twenty five"
+      if (tokens[i + 1] === 'half') { value += 0.5; i += 1; changed = true; }
+      out.push(changed ? value : token); // digits stay as they were written: the "05" of "8:05" is five minutes, not "5"
     } else out.push(token);
   }
   return out.join(' ');
+}
+
+/* ---------- the sound of a word, whatever letters it is written in ---------- */
+const SOUND = {
+  ক: 'k', খ: 'k', গ: 'g', ঘ: 'g', চ: 'c', ছ: 'c', জ: 'j', ঝ: 'j', য: 'j', ট: 't', ঠ: 't', ত: 't', থ: 't', ৎ: 't', ড: 'd', ঢ: 'd', দ: 'd', ধ: 'd',
+  ন: 'n', ণ: 'n', ঙ: 'n', ঞ: 'n', 'ং': 'n', প: 'p', ফ: 'f', ব: 'b', ভ: 'b', ম: 'm', র: 'r', ল: 'l', শ: 's', ষ: 's', স: 's', হ: 'h',
+};
+/**
+ * One word as its consonants, the same for Bangla and for English letters: "রহমান" and "Rahman" → "rhmn",
+ * "ফ্যামিলি" and "family" → "fml". Vowels are written too many ways to compare. This is how a name kept in English
+ * letters is found when it is said in Bangla, and how a button of an English screen is found when its English
+ * name is read aloud and the recogniser writes it in Bangla letters ("সেভ", "ডকুমেন্টস").
+ */
+export function consonants(word) {
+  const text = fold(word).replace(/য\u09bc|\u09cdয/g, ''); // য় is a glide between vowels and য-ফলা colours a vowel ("ফ্যামিলি"): neither is a consonant
+  const latin = text
+    .replace(/^(?=hour|honest|heir)h/, '') // the few English words that begin with a silent h
+    .replace(/tion/g, 'sn').replace(/dge?$/, 'j').replace(/ge$/, 'j').replace(/ng/g, 'n')
+    .replace(/chh|ch/g, 'C').replace(/c(?=[eiy])/g, 's').replace(/c/g, 'k').replace(/C/g, 'c') // "ch" is চ; a "c" alone sounds like k, or like s before e, i and y
+    .replace(/kh/g, 'k').replace(/gh/g, 'g').replace(/jh/g, 'j').replace(/th/g, 't').replace(/dh/g, 'd').replace(/ph/g, 'f').replace(/bh/g, 'b').replace(/sh/g, 's')
+    .replace(/v/g, 'b').replace(/z/g, 'j').replace(/q/g, 'k').replace(/x/g, 'ks');
+  return [...latin].map((letter) => SOUND[letter] ?? (/[bcdfghjklmnprst]/.test(letter) ? letter : '')).join('').replace(/(.)\1+/g, '$1');
 }

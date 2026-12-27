@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { conditionKey } from '../conditions/conditionSearch.js';
+import { bothNames } from './controls.js';
 import { REPLY_KEYS, reply } from './replies.js';
 import { SUGGESTION_PLACES, suggestionsFor } from './suggestions.js';
 import { areaSaid, destinationFor, pickHeard, placeOf, understand } from './understand.js';
@@ -205,4 +206,77 @@ test('every line the app says exists in both languages, and the questions are sh
   assert.equal(reply('age', 'bn', { name: 'জ্বর' }), 'জ্বর। রোগীর বয়স কত?');
   // The microphone is off while the app talks: about ten letters a second, so these stay under five seconds.
   for (const key of ['menu', 'symptoms', 'firstAid', 'doctors', 'body', 'nothing', 'noAge']) assert.ok(reply(key, 'bn').length <= 50, `${key}: ${reply(key, 'bn').length} letters`);
+});
+
+/* ---------- anything on a screen, together with what Veda knows ---------- */
+const named = (name, kind = 'button', row = false) => ({ names: bothNames(name), kind, row });
+const on = (path, controls = [], fields = [], sheet = false) => ({ path, search: '', screen: { controls, fields, lines: controls.filter((c) => c.row), sheet } });
+const TABS = ['Home', 'First aid', 'Nearby', 'Doctors', 'Profile'].map((name) => named(name, 'link'));
+
+test('what is on the screen is tapped by its name, before the name of another screen', () => {
+  const reminders = on('/reminders', [named('Add reminder'), ...TABS]);
+  assert.equal(understand('রিমাইন্ডার যোগ করুন', reminders).kind, 'tap', 'the button in front of the person, not the screen they are already on');
+  assert.equal(understand('অ্যাড রিমাইন্ডার', reminders).index, 0);
+  assert.equal(short(understand('হাসপাতাল', reminders)), '→/nearby', 'nothing here is called that: the screen is opened');
+  assert.equal(short(understand('মাই হেলথ', reminders)), '→/my-health', 'an English screen name read aloud in Bangla');
+  assert.equal(understand('প্রোফাইল', reminders).kind, 'tap');
+});
+
+test('what Veda knows still comes first: a complaint, an injury, a call for help', () => {
+  const home = on('/', [named('Fever', 'link', true), named('Save'), named('Nearby hospitals', 'link'), ...TABS]);
+  assert.equal(short(understand('আমার জ্বর হয়েছে', home)), 'fever');
+  assert.equal(short(understand('সাপে কামড় দিয়েছে', home)), 'guide:snake_bite');
+  assert.equal(short(understand('অ্যাম্বুলেন্স ডাকো', home)), 'call');
+  assert.equal(short(understand('বুক জ্বালা করছে', home)), 'gastritis', '"বুক" is the chest here, not "book"');
+  const ageStep = { ...on('/symptom-checker', [named('3–8 years', 'check', true), named('Continue')]), search: '?id=fever' };
+  assert.equal(short(understand('৫ বছর', ageStep)), 'age:child_s', 'the age opens the guidance at once, without a tap on its line and another on Continue');
+});
+
+test('a box is written in: named with its value, named alone, or by "write …"', () => {
+  const form = on('/reminders/new', [named('Save'), ...TABS], [{ names: bothNames('Reminder'), type: 'text' }, { names: bothNames('Time'), type: 'time' }, { names: bothNames('Note'), type: 'textarea' }]);
+  assert.deepEqual(understand('রিমাইন্ডার নাপা', form), { kind: 'fill', index: 0, value: 'নাপা' });
+  assert.deepEqual(understand('সময় সকাল ৮টা', form), { kind: 'fill', index: 1, value: 'সকাল ৮টা' });
+  assert.deepEqual(understand('নোট জ্বর হয়েছিল তিন দিন', form), { kind: 'fill', index: 2, value: 'জ্বর হয়েছিল তিন দিন' }, 'a note about a fever is a note');
+  assert.deepEqual(understand('নোট', form), { kind: 'focus', index: 2 });
+  assert.deepEqual(understand('লেখো সাথে বমিও হচ্ছে', form), { kind: 'write', value: 'সাথে বমিও হচ্ছে' });
+  assert.deepEqual(understand('জ্বর আর কাশি তিন দিন ধরে', { ...form, asked: 'write' }), { kind: 'write', value: 'জ্বর আর কাশি তিন দিন ধরে' }, 'the answer to "what goes into this box?"');
+  assert.equal(understand('না', { ...form, asked: 'write' }).kind, 'write-no');
+  assert.equal(understand('সেভ করো', form).kind, 'tap');
+  const journal = on('/my-health/journal/new', [named('Save note')], [{ names: bothNames('Note'), type: 'textarea' }]);
+  assert.equal(understand('নোট', journal).kind, 'focus', 'the whole name of a box, not part of the name of a button');
+  assert.equal(understand('নোট সংরক্ষণ', journal).kind, 'tap');
+});
+
+test('a switch, a line of a list, and what a hand does to any screen', () => {
+  const settings = on('/settings/voice-alerts', [named('Quiet hours', 'switch'), named('Clear history'), named('Fever', 'link', true), named('Cough', 'link', true)]);
+  assert.deepEqual(understand('নীরব সময় বন্ধ করো', settings), { kind: 'switch', index: 0, on: false }, 'not "turn the voice off"');
+  assert.equal(understand('বন্ধ করো', settings).kind, 'stop');
+  assert.deepEqual(understand('দ্বিতীয়টা খোলো', settings), { kind: 'tap', index: 3, exact: true });
+  assert.equal(understand('পাঁচ নম্বর', settings).kind, 'no-line');
+  const anywhere = on('/family');
+  assert.equal(understand('ফিরে যাও', anywhere).kind, 'back');
+  assert.equal(understand('go back', anywhere).kind, 'back');
+  assert.deepEqual(understand('নিচে যাও', anywhere), { kind: 'scroll', to: 'down' });
+  assert.deepEqual(understand('একদম উপরে', anywhere), { kind: 'scroll', to: 'top' });
+  assert.deepEqual(understand('পড়ে শোনাও', anywhere), { kind: 'read', more: false });
+  assert.deepEqual(understand('আরও পড়ো', anywhere), { kind: 'read', more: true });
+  assert.equal(understand('পেটের নিচে ব্যথা করছে খুব বেশি', anywhere).kind, 'nothing', 'a sentence is not a wish to scroll');
+  assert.equal(understand('go back', { path: '/first-aid/burns', search: '', screen: anywhere.screen }).kind, 'back', '"back" leaves a guide');
+  assert.equal(short(understand('আগের ধাপ', { path: '/first-aid/burns', search: '' })), 'step:prev');
+});
+
+test('an open sheet comes first, and "বন্ধ করো" closes it', () => {
+  const sheet = on('/teleconsultation', [named('Close'), named('All', 'button', true), named('Cardiology', 'button', true)], [], true);
+  assert.equal(understand('হৃদরোগ', sheet).kind, 'tap', 'the line of the sheet, not a new search behind it');
+  assert.equal(understand('বন্ধ করো', sheet).kind, 'close');
+  assert.equal(understand('ভয়েস বন্ধ করো', sheet).kind, 'stop');
+  assert.equal(understand('থামো', sheet).kind, 'stop');
+  assert.equal(short(understand('অ্যাম্বুলেন্স ডাকো', sheet)), 'call');
+});
+
+test('a tap that is asked about waits for a clear yes', () => {
+  const asked = { ...on('/settings', [named('Clear history')]), asked: 'tap' };
+  assert.equal(understand('হ্যাঁ', asked).kind, 'tap-yes');
+  for (const said of ['না', 'জি না', 'না থাক']) assert.equal(understand(said, asked).kind, 'tap-no', said);
+  assert.equal(pickHeard(['ক্লিয়ার হিস্টরি দেখি তো', 'ক্লিয়ার হিস্ট্রি'], on('/settings', [named('Clear history')])).action.kind, 'tap', 'a later guess that is a whole name');
 });

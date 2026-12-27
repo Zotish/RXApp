@@ -2,15 +2,23 @@
    so the two never follow different rules. VoiceContext carries the answer out. No React, so it can be tested with
    every phrase anyone has been heard to say.
 
-   understand(text, where) → { kind, … }. `where`: { path, search, asked, added, guides }
+   Two ways of understanding work together. The first knows what Veda is for: a complaint, an injury, a call for
+   help, a hospital, a doctor, an age. The second knows nothing of that and works on every screen alike: whatever is
+   on the screen can be named and is tapped, a box can be named and is written in, and a screen can be scrolled,
+   read aloud and left (controls.js). So the person is never held to the words the app suggests.
+
+   understand(text, where) → { kind, … }. `where`: { path, search, asked, added, guides, screen }
      path, search   the screen the person is on
-     asked          a question the app is waiting on: 'logout', 'language', or 'age' (a child or an adult?)
-     added, guides  the conditions and first-aid guides the clinic put in */
+     asked          a question the app is waiting on: 'logout', 'language', 'age' (a child or an adult?),
+                    'tap' (really tap this?) or 'write' (what goes into this box?)
+     added, guides  the conditions and first-aid guides the clinic put in
+     screen         what is on the screen now: { controls, fields, lines, sheet } (screen.js) */
 import { conditionDatabase } from '../../data/medicalData.js';
 import { DIVISIONS } from '../../data/divisions.js';
 import { conditionName, findExactCondition, norm, searchConditions } from '../conditions/conditionSearch.js';
 import { doctorKindSaid, hasName } from '../doctors/spoken.js';
 import { ageIn, conditionSaid, guideNamed, isEmergency, isTemperature, screenIn } from './commands.js';
+import { controlSaid, fieldSaid, inEnglish, ordinalSaid, switchSaid, writeSaid } from './controls.js';
 import { fold, hears, yesNo } from './words.js';
 
 /** Which conversation a screen is: the app asks something different on each. */
@@ -53,7 +61,7 @@ function languageSaid(said, asked) {
 /* ---------- words for one screen ---------- */
 const REMINDER = hears(['reminder', 'reminders', 'alarm', 'remind', 'রিমাইন্ডার', 'রিমাইন্ড', 'অ্যালার্ম', 'মনে করিয়ে', 'ওষুধ', 'ঔষধ', 'oshudh']);
 const NEXT_STEP = hears(['next', 'read', 'start', 'পরের', 'পরবর্তী', 'তারপর', 'এরপর', 'পড়ো', 'পড়ুন', 'শোনাও', 'শুরু', 'porer', 'tarpor']);
-const PREVIOUS_STEP = hears(['previous', 'prev', 'back', 'আগের', 'পিছনে', 'পেছনে', 'ager']);
+const PREVIOUS_STEP = hears(['previous', 'prev', 'আগের', 'পিছনে', 'পেছনে', 'ager']); // not "back": that leaves the guide, like the arrow at the top
 
 const ON_MAP = hears(['map', 'ম্যাপ', 'মানচিত্র']);
 const AS_LIST = hears(['list', 'তালিকা', 'লিস্ট']);
@@ -100,6 +108,18 @@ const AREAS = [
 export const areaSaid = (text) => { const said = fold(text); return AREAS.find(([, has]) => has(said))?.[0] || null; };
 const GO_ON = hears(['continue', 'show', 'go', 'দেখাও', 'দেখান', 'এগিয়ে', 'চলো', 'চলুন', 'dekhao']);
 
+/* ---------- what a hand does to any screen ---------- */
+const VOICE = hears(['voice', 'ভয়েস']);
+const CLOSE = hears(['close', 'ক্লোজ', 'বন্ধ কর', 'সরাও', 'কেটে দাও']);
+const BACK = hears(['back', 'go back', 'ফিরে যাও', 'ফিরে যান', 'ফিরে চলো', 'পিছনে', 'পেছনে', 'আগের পেজ', 'আগের পাতা', 'আগের স্ক্রিন', 'ব্যাক', 'fire jao', 'pichone jao']);
+const TO_TOP = hears(['top', 'একদম উপরে', 'একদম ওপরে', 'সবার উপরে', 'শুরুতে']);
+const TO_BOTTOM = hears(['bottom', 'একদম নিচে', 'একদম নীচে', 'সবার নিচে', 'শেষে']);
+const DOWN = hears(['scroll down', 'scroll', 'go down', 'down', 'নিচে', 'নীচে', 'স্ক্রল', 'আরও দেখাও', 'আরো দেখাও', 'niche']);
+const UP = hears(['scroll up', 'go up', 'up', 'উপরে', 'ওপরে', 'upore']);
+const READ = hears(['read', 'read this', 'read it', 'read aloud', 'পড়ো', 'পড়ুন', 'পড়ে শোনাও', 'পড়ে দাও', 'শোনাও', 'কী লেখা', 'কি লেখা', 'কী আছে', 'কি আছে', 'poro', 'pore shonao']);
+const READ_ON = hears(['more', 'read more', 'read on', 'আরও পড়ো', 'আরো পড়ো', '^আরও', '^আরো', 'তারপর']);
+const NOTHING_ON_SCREEN = { controls: [], fields: [], lines: [], sheet: false };
+
 /* ---------- small talk ---------- */
 const GREETING = hears(['hello', 'hi', 'hey', 'salam', 'assalamu alaikum', 'হ্যালো', 'হাই$', 'হেলো', 'আসসালামু আলাইকুম', 'সালাম', 'নমস্কার', 'আদাব']);
 const THANKS = hears(['thanks', 'thank you', 'ধন্যবাদ', 'থ্যাংক ইউ', 'থ্যাংকস', 'dhonnobad']);
@@ -132,8 +152,14 @@ export function understand(text, where = {}) {
   if (!said) return NOTHING;
   const place = placeOf(where);
   const database = everyCondition(where.added);
+  const screen = where.screen || NOTHING_ON_SCREEN;
+  const short = said.split(' ').length <= 4;
 
-  if (STOP(said) && said.split(' ').length <= 4) return { kind: 'stop' };
+  // A switch that is named is set, also by "… বন্ধ করো", which alone turns the voice off.
+  const flip = switchSaid(text, screen.controls);
+  if (flip) return { kind: 'switch', ...flip };
+  // With a sheet open, "বন্ধ করো" closes the sheet: that is what the person is looking at.
+  if (STOP(said) && short) return screen.sheet && CLOSE(said) && !VOICE(said) ? { kind: 'close' } : { kind: 'stop' };
   if (isEmergency(text, { firstAid: place === 'first-aid' || place === 'guide' })) return { kind: 'emergency' };
 
   // A question the app is waiting on.
@@ -150,6 +176,23 @@ export function understand(text, where = {}) {
     if (age === 'adult') return { kind: 'age', age };
     if (age.startsWith('which')) return { kind: 'age-child' };
   }
+  if (where.asked === 'tap') { // "really tap this?", before something that deletes, sends or ends
+    const answer = yesNo(text);
+    if (answer) return { kind: answer === 'yes' ? 'tap-yes' : 'tap-no' };
+  }
+  // "What goes into this box?": whatever is said next is written, unless it is a plain "no".
+  if (where.asked === 'write') return yesNo(text) === 'no' && said.split(' ').length <= 2 ? { kind: 'write-no' } : { kind: 'write', value: text.trim() };
+
+  // A box named together with what to write in it: "নাম রহিম উদ্দিন". Nothing those words could otherwise mean is more exact.
+  const box = fieldSaid(text, screen.fields);
+  if (box?.value) return { kind: 'fill', index: box.index, value: box.value };
+  // "লেখো …" is written down, whatever the words after it could otherwise mean ("লেখো সাথে বমিও হচ্ছে" is a note, not a wish to look up vomiting).
+  const written = writeSaid(text);
+  if (written) return { kind: 'write', value: written };
+  // A sheet is open: what it offers is what the person is looking at, so its own lines come before anything else
+  // their words could mean ("হৃদরোগ" is the line of the sheet, not a new search for heart doctors behind it).
+  const onSheet = screen.sheet ? controlSaid(text, screen.controls) : null;
+  if (onSheet) return { kind: 'tap', ...onSheet };
 
   // An injury is first aid wherever it is said: on the doctors' screen "হাড় ভেঙে গেছে" is not a wish for a bone doctor.
   const guide = guideNamed(text, { added: where.guides });
@@ -201,12 +244,40 @@ export function understand(text, where = {}) {
   // Something named: a condition by its own name, a screen, a condition inside a sentence.
   const exact = findExactCondition(text, database);
   if (exact) return conditionAsked(exact, text);
-  const screen = screenIn(text);
   const named = conditionSaid(text, database);
+  // The name of a screen, also an English one read aloud and written in Bangla letters ("মাই হেলথ"). That second
+  // reading only when no condition was named: "বুক" is the chest in "বুক জ্বালা করছে", and "book" nowhere in it.
+  const another = screenIn(text) || (named ? null : screenIn(inEnglish(text)));
   // Both in one sentence: the one named last is what is wanted ("জ্বর হয়েছে, ডাক্তার দেখাবো"; "ডাক্তার বলেছে ডেঙ্গু").
-  if (named && (!screen || screen.weak || named.at > screen.at)) return conditionAsked(named.condition, text);
-  if (screen) return screenAsked(screen.path, text, where);
+  if (named && (!another || another.weak || named.at > another.at)) return conditionAsked(named.condition, text);
+
+  // Something on this screen, by its name. This comes before the name of another screen: "রিমাইন্ডার যোগ করুন" is the
+  // button in front of the person, not a wish to see the reminders.
+  const control = controlSaid(text, screen.controls);
+  if (control?.exact) return { kind: 'tap', ...control };
+  // A box named and nothing after it: the app asks what to write. Its whole name beats part of a button's ("নোট" is
+  // the box, not the "নোট সংরক্ষণ" button).
+  if (box) return { kind: 'focus', index: box.index };
+  if (control) return { kind: 'tap', ...control };
+  const nth = ordinalSaid(text);
+  if (nth !== null && screen.lines.length) {
+    const line = screen.lines.at(nth);
+    return line ? { kind: 'tap', index: screen.controls.indexOf(line), exact: true } : { kind: 'no-line' };
+  }
+  if (another) return screenAsked(another.path, text, where);
   if (HELP(said)) return { kind: 'help' };
+
+  // What a hand does to any screen: go back, scroll, read.
+  if (short) {
+    if (BACK(said)) return { kind: 'back' };
+    if (TO_TOP(said)) return { kind: 'scroll', to: 'top' };
+    if (TO_BOTTOM(said)) return { kind: 'scroll', to: 'bottom' };
+    if (DOWN(said)) return { kind: 'scroll', to: 'down' };
+    if (UP(said)) return { kind: 'scroll', to: 'up' };
+    if (READ_ON(said)) return { kind: 'read', more: true };
+    if (READ(said)) return { kind: 'read', more: false };
+    if (screen.sheet && CLOSE(said)) return { kind: 'close' };
+  }
 
   // Small talk, before the search: "না" must not become a search for everything that begins with it.
   if (GREETING(said)) return { kind: 'chat', about: 'greeting' };
@@ -229,8 +300,11 @@ export function understand(text, where = {}) {
    app asked, a first-aid guide or the call for help, where waiting for the person to say it again costs the most.
    Never a disease: that leads to medicines, and only what was most likely said may choose them. */
 const FROM_A_LATER_GUESS = new Set(['stop', 'repeat', 'menu', 'help', 'language', 'ask-language', 'logout', 'logout-yes', 'logout-no', 'screen', 'age', 'age-child', 'reminder', 'step',
-  'emergency', 'guide', 'hospital-view', 'hospital-open', 'hospital-near', 'hospital-division', 'book', 'doctor-kind', 'body-area', 'body-continue']);
-const NOT_UNDERSTOOD = new Set(['nothing', 'search', 'doctor-name', 'hospital-place', 'chat']);
+  'emergency', 'guide', 'hospital-view', 'hospital-open', 'hospital-near', 'hospital-division', 'book', 'doctor-kind', 'body-area', 'body-continue',
+  'switch', 'tap-yes', 'tap-no', 'back', 'scroll', 'close', 'read']);
+const NOT_UNDERSTOOD = new Set(['nothing', 'search', 'doctor-name', 'hospital-place', 'chat', 'no-line']);
+/** A later guess may tap something only when it is that thing's whole name. */
+const clearEnough = (action) => FROM_A_LATER_GUESS.has(action.kind) || (action.kind === 'tap' && action.exact);
 const isAnAge = (action) => action.kind === 'age' && !action.age.startsWith('which') && action.age !== 'newborn';
 
 /**
@@ -249,7 +323,7 @@ export function pickHeard(guesses, where) {
   if (!NOT_UNDERSTOOD.has(first.action.kind)) return first;
   for (const text of guesses.slice(1)) {
     const action = understand(text, where);
-    if (FROM_A_LATER_GUESS.has(action.kind)) return { text, action };
+    if (clearEnough(action)) return { text, action };
   }
   return first;
 }

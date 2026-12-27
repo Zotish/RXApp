@@ -188,9 +188,28 @@ Veda is for Bangladesh, so voice is built for Bangla first: Bangla as it is spok
 
 - **One set of rules.** A spoken sentence, a typed command and a tap on the voice bar all go through
   `understand(text, where)` (`src/features/voice/understand.js`), which is plain data and has no React, so every
-  phrase is tested in Node (`understand.test.js`, `commands.test.js`, `words.test.js`). `VoiceContext.jsx` carries the
-  answer out. The word lists are in `commands.js`; **the clinic's doctor should read two of them once**: the words
-  that open the "Call 999" button (`EMERGENCY`) and the words for each first-aid guide (`GUIDE_WORDS`).
+  phrase is tested in Node (`understand.test.js`, `commands.test.js`, `controls.test.js`, `words.test.js`).
+  `VoiceContext.jsx` carries the answer out. The word lists are in `commands.js`; **the clinic's doctor should read
+  two of them once**: the words that open the "Call 999" button (`EMERGENCY`) and the words for each first-aid
+  guide (`GUIDE_WORDS`).
+- **The person leads, on every screen.** The app still asks its short question on each screen, but nobody is held
+  to the words it suggests. Two ways of understanding work together:
+  1. *What Veda is for* (`commands.js`): a complaint, an injury, a call for help, a hospital, a doctor, an age.
+  2. *Whatever is on the screen* (`controls.js`, `screen.js`): any button, row or switch is tapped by its name
+     ("রিমাইন্ডার যোগ করুন", "সেভ করো", "দ্বিতীয়টা খোলো", "নীরব সময় বন্ধ করো"), a box is written in by its label
+     ("নাম রহিম উদ্দিন", "সময় সকাল ৮টা", "তারিখ আগামীকাল", or "নোট" and then the words), and any screen is
+     left, scrolled and read aloud ("ফিরে যাও", "নিচে যাও", "পড়ে শোনাও").
+
+  The second way reads the page the way a screen reader does, so **no screen is written for voice**: a new screen
+  works by voice the day it is built, as long as its buttons have names and its boxes have labels. The first way
+  comes first where it knows better (an age opens the guidance at once, an injury opens its guide from anywhere);
+  something on the screen comes before the name of another screen; an open sheet's own lines come before both.
+- **Before a tap that deletes, sends or ends something** ("ইতিহাস মুছুন", "বুকিং নিশ্চিত করুন", "Sign out") the app
+  asks, and taps only after a clear yes. What a browser opens only for a real finger is left to the finger and
+  said so: a phone call, a file chooser, a download, a share sheet, another site.
+- **English screens, Bangla voice.** A button's name is known in both languages (`bangla.js`, read both ways). An
+  English name read aloud comes back from the recogniser in Bangla letters ("ডকুমেন্টস", "কোয়ায়েট আওয়ার্স"): it is
+  told by its sound, consonants only (`words.js` `consonants`).
 - **Voice has its own language**, Bangla until the person chooses English on the Voice screen, whatever language the
   screens are in: many people read English screens and speak Bangla. Saying "ভাষা পরিবর্তন করো" changes both.
 - **Spelling that means nothing is ignored** (`words.js` `fold`): a chandrabindu left out, ড় heard as র, a long vowel
@@ -205,8 +224,12 @@ Veda is for Bangladesh, so voice is built for Bangla first: Bangla as it is spok
   screen (`replies.js`): a phone may be silent, or have no Bangla voice.
 - **It stops by itself**: without a connection (the recogniser needs one), without the microphone, and after three
   minutes with nothing understood (ten on a first-aid guide). The reason is shown.
-- **Not by voice:** a password, an email address and a phone number are typed. In the test an address was heard
-  with a wrong letter and a number lost four digits, and one that is wrong but looks right is worse than none.
+- **Not by voice:** a password, an email address and a phone number are typed, on every screen. In the test an
+  address was heard with a wrong letter and a number lost four digits, and one that is wrong but looks right is
+  worse than none.
+- **Speed.** Each thing said is compared with every name on the screen, so a name is worked out once and kept, and
+  of a long list the first 300 lines are looked at. On the list of places that is under half a second on a phone six
+  times slower than a laptop.
 - The call itself is never placed by the app: the button opens and the person taps it.
 
 Voice is checked with real speech played into Chrome's own recogniser, and on a real phone by a person: one-word

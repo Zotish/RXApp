@@ -18,9 +18,11 @@ import { doctorTypeShort, kindOfDoctor } from '../features/doctors/doctorTypes.j
 import { doctorsNamed } from '../features/doctors/spoken.js';
 import { knownDoctors } from '../features/doctors/useDoctors';
 import { chooseArea, chooseQuery, namedPlace, retryLocation, showNamed } from '../features/nearby/useHospitals.js';
+import { valueFor } from '../features/voice/controls.js';
 import { reply } from '../features/voice/replies.js';
+import { closeSheet, goBack, lookAtScreen, openSheetTitle, screenText, screenTitle, scrollScreen, tap, toastText, write } from '../features/voice/screen.js';
 import { pickHeard, placeOf, understand } from '../features/voice/understand.js';
-import { translate } from '../i18n/translate.js';
+import { formatDay, formatTime, translate } from '../i18n/translate.js';
 
 const VoiceContext = createContext(null);
 
@@ -36,9 +38,17 @@ const QUIET_ON_A_GUIDE_MS = 10 * 60_000;
 /* "I didn't get that" is said this many times in a row and then only shown: by then it is other people talking, or a television. */
 const SAID_WHEN_LOST = 2;
 
-/* The questions the assistant asks itself and waits on: the line for each, and what counts as its answer. */
-const QUESTIONS = { logout: 'logoutAsk', language: 'languageAsk', age: 'ageUnclear' };
-const ANSWERS = { logout: ['logout-yes', 'logout-no'], language: ['language'], age: ['age', 'age-child', 'age-unclear'] };
+/* The questions the assistant asks itself and waits on, and what counts as an answer to each. */
+const ANSWERS = {
+  logout: ['logout-yes', 'logout-no'], language: ['language'], age: ['age', 'age-child', 'age-unclear'],
+  tap: ['tap-yes', 'tap-no'], write: ['write', 'write-no'],
+};
+/* How long the app waits to see what a tap did (a message, another screen, a sheet) before it says so. */
+const AFTER_A_TAP_MS = 450;
+/* How much of a screen is read aloud at once: the microphone is off meanwhile. */
+const READ_AT_ONCE = 380;
+/* Why a box could not be written in (controls.js valueFor), as the line that says so. */
+const NOT_WRITTEN = { typed: 'fieldTyped', time: 'notATime', date: 'notADate', number: 'notANumber', choice: 'notAChoice' };
 /* The screens that ask their own question when they open, and the line for each (replies.js). */
 const PLACE_LINES = { symptoms: 'symptoms', 'first-aid': 'firstAid', hospitals: 'hospitals', doctors: 'doctors', body: 'body' };
 /* A screen is "the same" for the assistant while its condition and age are: only then is its question not asked again. */
@@ -56,6 +66,19 @@ const hasVoice = (language) => {
   } catch { return true; }
 };
 const recogniser = () => window.SpeechRecognition || window.webkitSpeechRecognition;
+/* The doctors' screen fetches its list when it opens. The assistant waits a moment for it before it speaks, so that
+   it does not ask "what kind of doctor?" or say "showing…" when there are none. `then` gets the list, or null when
+   it has not come in time. */
+const DOCTORS_WAIT_MS = 1500;
+function whenDoctorsKnown(then) {
+  const until = Date.now() + DOCTORS_WAIT_MS;
+  const look = () => {
+    const doctors = knownDoctors();
+    if (doctors || Date.now() >= until) then(doctors);
+    else setTimeout(look, 150);
+  };
+  look();
+}
 const tell = (name, detail = {}) => { window.dispatchEvent(new CustomEvent(name, { detail })); return detail; };
 
 export function VoiceProvider({ children }) {
@@ -75,8 +98,11 @@ export function VoiceProvider({ children }) {
   const recognitionRef = useRef(null);
   const turnRef = useRef(0); // which sentence the app is saying: one that was cut off must not end the next
   const saidRef = useRef('');
-  const askedRef = useRef(null); // 'logout' | 'language' | 'age': a question of the assistant's own that waits for its answer
+  const askedRef = useRef(null); // 'logout' | 'language' | 'age' | 'tap' | 'write': a question of the assistant's own that waits for its answer
+  const askedLineRef = useRef(''); // that question, to ask it again after a word that answers nothing
   const childAgeRef = useRef(''); // for the question "a child or an adult?": the children's age that was heard
+  const pendingRef = useRef(null); // for "really tap this?" and "what goes into this box?": the button or the box
+  const readingRef = useRef({ of: '', lines: [], at: 0 }); // a screen being read aloud, and how far
   const waitingRef = useRef(null); // a screen asked for one answer itself (a name on the sign-up form): the function that takes it
   const activeRef = useRef(0); // when something was last understood
   const lostRef = useRef(0); // how many times in a row nothing was understood
@@ -178,6 +204,7 @@ export function VoiceProvider({ children }) {
     stopListening();
     stopSpeaking();
     askedRef.current = null;
+    pendingRef.current = null;
     waitingRef.current = null;
     if (!why) return;
     const line = reply(why, languageRef.current);
@@ -209,8 +236,68 @@ export function VoiceProvider({ children }) {
   }, [listen]);
 
   /* ---------- what was meant, carried out ---------- */
-  const where = () => ({ path: location.pathname, search: location.search, asked: askedRef.current, added: clinic.conditions, guides: clinic.guides });
+  /** Where the person is and what is in front of them, read once for each thing they say. */
+  const where = () => ({
+    path: location.pathname, search: location.search, asked: askedRef.current, added: clinic.conditions, guides: clinic.guides, screen: lookAtScreen(),
+  });
   const here = `${location.pathname}${location.search}`;
+  const addressNow = () => `${window.location.pathname}${window.location.search}`;
+  /** Whether the screen that is open now says its own line when it opens (the effect below), so nothing is said on top of it. */
+  const speaksForItself = () => {
+    const place = placeOf({ path: window.location.pathname, search: window.location.search });
+    return window.location.pathname === '/login' || (place !== 'menu' && place !== 'hospital');
+  };
+  /** Asks something and waits for its answer. */
+  const ask = (about, line) => { askedRef.current = about; askedLineRef.current = line; return respond(line); };
+  const forget = () => { askedRef.current = null; pendingRef.current = null; };
+
+  /** A name said back as the answer: "পরিবার।". One that ends a sentence itself ("ইতিহাস মুছবেন?") is said as it is. */
+  const named = (name) => (/[?!।.]$/.test(name) ? name : reply('tapped', languageRef.current, { name }));
+
+  /** Taps something for the person, then says what came of it: the app's own message, the screen or sheet that opened, or its name. */
+  const press = (control) => {
+    const language = languageRef.current;
+    const from = addressNow();
+    const sheet = openSheetTitle();
+    const messageBefore = toastText(); // a message of an earlier tap may still be up: only a new one answers this tap
+    tap(control.el);
+    setTimeout(() => {
+      const message = toastText();
+      const state = control.kind === 'switch' ? 'aria-checked' : 'aria-pressed';
+      if (message && message !== messageBefore) respond(message);
+      else if (addressNow() !== from) {
+        // Home asks what the person needs; a screen with its own question asks it itself; any other is named.
+        if (window.location.pathname === '/') respond(reply('menu', language));
+        else if (!speaksForItself()) respond(named(screenTitle() || control.name));
+      }
+      else if (openSheetTitle() && openSheetTitle() !== sheet) respond(named(openSheetTitle()));
+      else if ((control.kind === 'switch' || control.kind === 'check') && control.el.isConnected) {
+        const on = control.el.getAttribute(state) === 'true';
+        respond(reply(control.kind === 'switch' ? (on ? 'switchedOn' : 'switchedOff') : (on ? 'checked' : 'unchecked'), language, { name: control.name }));
+      } else if (control.kind === 'link' && speaksForItself()) handlers.current.announce(true); // the screen that is already open: its question again
+      else respond(named(control.name));
+    }, AFTER_A_TAP_MS);
+  };
+
+  /** Writes what was said into a box, as the kind of value the box takes, and says it back. `more`: it is added to what the box already has. */
+  const fill = (field, said, { more = false } = {}) => {
+    const language = languageRef.current;
+    if (field.disabled) { respond(reply('cannotUse', language, { name: field.name })); return; }
+    const made = valueFor(field, said);
+    if (made.why) {
+      respond(reply(NOT_WRITTEN[made.why], language, { name: field.name, choices: field.options.slice(0, 6).map((option) => option.names[0]).join(', ') }));
+      return;
+    }
+    const before = more && ['text', 'textarea', 'search'].includes(field.type) ? field.el.value.trim() : '';
+    write(field.el, before ? `${before} ${made.value}` : made.value);
+    const shown = field.type === 'date' ? formatDay(made.value, language) : field.type === 'time' ? formatTime(made.value, language) : made.shown || made.value;
+    respond(reply('filled', language, { name: field.name, value: shown }));
+  };
+  /** The box a "write …" is meant for when none was named: the one that has the cursor, else the only one, else the first empty one. */
+  const boxToWriteIn = (fields) => {
+    const boxes = fields.filter((field) => ['text', 'textarea', 'search'].includes(field.type) && !field.disabled);
+    return boxes.find((field) => field.el === document.activeElement) || (boxes.length === 1 ? boxes[0] : boxes.find((field) => !field.el.value)) || null;
+  };
   const conditionOnScreen = () => (location.pathname === '/symptom-checker' ? conditionById(new URLSearchParams(location.search).get('id')) : null);
   /** Goes to a screen whose line the assistant says itself, so the screen's own question is not asked on top of it. */
   const go = (to, options) => { announcedRef.current = keyOf(to); if (to !== here) navigate(to, options); };
@@ -244,11 +331,11 @@ export function VoiceProvider({ children }) {
     return respond(named ? `${name}${language === 'bn' ? '।' : '.'} ${about}` : about);
   };
 
-  /** Carries out what understand.js made of the words. Returns its kind, so a typed command can say when nothing was understood. */
-  const act = (action, { typed = false } = {}) => {
+  /** Carries out what understand.js made of the words. `on`: where they were said (`where()`). Returns the kind, so a typed command can say when nothing was understood. */
+  const act = (action, { typed = false, on = where() } = {}) => {
     const language = languageRef.current;
     const say = (key, values) => respond(reply(key, language, values));
-    const place = placeOf(where());
+    const place = placeOf(on);
     const onNearby = location.pathname === '/nearby';
     const onDoctors = location.pathname === '/teleconsultation';
 
@@ -264,8 +351,8 @@ export function VoiceProvider({ children }) {
     const unclear = action.kind === 'nothing' || action.kind === 'chat';
     // A question that waits ("log out?") is asked again after a word that answers nothing, and dropped by a real command.
     if (askedRef.current && !ANSWERS[askedRef.current].includes(action.kind)) {
-      if (unclear) { say(QUESTIONS[askedRef.current]); return action.kind; }
-      askedRef.current = null;
+      if (unclear) { respond(askedLineRef.current); return action.kind; }
+      forget();
     }
     if (!unclear) { activeRef.current = Date.now(); lostRef.current = 0; }
 
@@ -280,7 +367,7 @@ export function VoiceProvider({ children }) {
       case 'ask-language':
         // Typed while voice is off: the Language screen answers it better than a question in writing.
         if (typed && !enabledRef.current) go('/profile/language');
-        else { askedRef.current = 'language'; say('languageAsk'); }
+        else ask('language', reply('languageAsk', language));
         break;
       case 'language':
         askedRef.current = null;
@@ -290,7 +377,7 @@ export function VoiceProvider({ children }) {
         break;
       case 'logout':
         if (!localStorage.getItem('veda_token')) say('notSignedIn');
-        else { askedRef.current = 'logout'; say('logoutAsk'); }
+        else ask('logout', reply('logoutAsk', language));
         break;
       case 'logout-yes': { askedRef.current = null; const line = reply('logoutDone', language); tell('veda-logout'); speak(line); break; }
       case 'logout-no': askedRef.current = null; say('logoutNo'); break;
@@ -308,7 +395,7 @@ export function VoiceProvider({ children }) {
         break;
       }
       // The recogniser's guesses were a child's age and an adult's: the doses differ too much to take either.
-      case 'age-unclear': askedRef.current = 'age'; childAgeRef.current = action.child; say('ageUnclear'); break;
+      case 'age-unclear': childAgeRef.current = action.child; ask('age', reply('ageUnclear', language)); break;
       case 'temperature': say('temperature'); break;
       case 'reminder': tell('voice-set-reminder'); say('reminder'); break;
       case 'search': go(`/symptom-checker?q=${encodeURIComponent(action.words)}`); say('search', { words: action.words }); break;
@@ -349,9 +436,14 @@ export function VoiceProvider({ children }) {
       case 'doctor-kind': {
         tell('voice-doctor-filter'); // the screen drops what was typed or chosen before
         go(action.id ? `/teleconsultation?type=${action.id}` : '/teleconsultation', { replace: onDoctors });
-        const doctors = knownDoctors();
-        if (!action.id) say('doctorAll');
-        else say(doctors && !doctors.some((d) => kindOfDoctor(d) === action.id) ? 'doctorKindNone' : 'doctorKind', { name: doctorTypeShort(action.id, language) });
+        const name = doctorTypeShort(action.id, language);
+        // Only what is true is said: that kind is shown, there is none of it, or Veda has no doctors at all yet.
+        whenDoctorsKnown((doctors) => {
+          if (doctors && !doctors.length) say('doctorsNone');
+          else if (!action.id) say('doctorAll');
+          else if (!doctors) say('doctorKindShown', { name });
+          else say(doctors.some((d) => kindOfDoctor(d) === action.id) ? 'doctorKind' : 'doctorKindNone', { name });
+        });
         break;
       }
       case 'doctor-name': {
@@ -367,6 +459,69 @@ export function VoiceProvider({ children }) {
       case 'body-area': tell('voice-body-area', { area: action.area }); say('bodyArea', { name: translate(bodyArea(action.area).label, language) }); break;
       case 'body-continue': tell('voice-body-continue'); break;
 
+      /* ---------- anything on the screen (controls.js) ---------- */
+      case 'tap': {
+        const control = on.screen.controls[action.index];
+        if (!control?.el.isConnected) nothing();
+        else if (control.disabled) say('cannotUse', { name: control.name });
+        else if (control.byHand) say('tapYourself', { name: control.name });
+        // Before something that deletes, sends or ends, the person is asked, as anyone tapping for them would ask.
+        else if (control.careful) { pendingRef.current = control; ask('tap', reply('tapAsk', language, { name: control.name })); } else press(control);
+        break;
+      }
+      case 'tap-yes': { const control = pendingRef.current; forget(); if (control?.el.isConnected) press(control); else nothing(); break; }
+      case 'tap-no': forget(); say('tapNo'); break;
+      case 'no-line': say('noSuchLine'); break;
+      case 'switch': {
+        const control = on.screen.controls[action.index];
+        const isOn = () => control.el.getAttribute('aria-checked') === 'true';
+        if (control.disabled) { say('cannotUse', { name: control.name }); break; }
+        if (isOn() !== action.on) tap(control.el);
+        setTimeout(() => {
+          if (!control.el.isConnected) return;
+          // Some switches ask the phone for a permission, and a phone gives that only to a finger.
+          if (isOn() !== action.on) say('tapYourself', { name: control.name }); else say(action.on ? 'switchedOn' : 'switchedOff', { name: control.name });
+        }, AFTER_A_TAP_MS);
+        break;
+      }
+      case 'fill': fill(on.screen.fields[action.index], action.value); break;
+      case 'focus': {
+        const field = on.screen.fields[action.index];
+        if (field.disabled) say('cannotUse', { name: field.name });
+        else if (valueFor(field, '').why === 'typed') say('fieldTyped', { name: field.name });
+        else { pendingRef.current = field; ask('write', reply('fieldAsk', language, { name: field.name })); }
+        break;
+      }
+      case 'write': {
+        const field = pendingRef.current?.el?.isConnected ? pendingRef.current : boxToWriteIn(on.screen.fields);
+        forget();
+        if (field) fill(field, action.value, { more: true }); else say('noField'); // dictation adds to what is there; a box named with its value is replaced
+        break;
+      }
+      case 'write-no': forget(); say('writeNo'); break;
+      case 'back': {
+        const from = addressNow();
+        goBack();
+        setTimeout(() => { if (addressNow() !== from && !speaksForItself() && screenTitle()) respond(named(screenTitle())); }, AFTER_A_TAP_MS);
+        break;
+      }
+      case 'scroll': scrollScreen(action.to); break;
+      case 'close': if (closeSheet()) say('closed'); else nothing(); break;
+      case 'read': {
+        // "Read on" goes on where the last reading stopped, as long as the same screen is open.
+        if (!action.more || readingRef.current.of !== addressNow()) readingRef.current = { of: addressNow(), lines: screenText(), at: 0 };
+        const reading = readingRef.current;
+        let text = '';
+        while (reading.at < reading.lines.length && (!text || text.length + reading.lines[reading.at].length <= READ_AT_ONCE)) {
+          const line = reading.lines[reading.at];
+          text += `${line}${/[।.!?:,]$/.test(line) ? '' : /[\u0980-\u09ff]/.test(line) ? '।' : '.'} `;
+          reading.at += 1;
+        }
+        if (!text) say(action.more && reading.lines.length ? 'readEnd' : 'nothingToRead');
+        else respond(reading.at < reading.lines.length ? `${text}${reply('readOn', language)}` : text.trim());
+        break;
+      }
+
       case 'chat': lost(action.about); break;
       default: nothing();
     }
@@ -378,7 +533,8 @@ export function VoiceProvider({ children }) {
     const words = String(text || '').trim();
     if (!words) return 'nothing';
     setHeard(words);
-    return act(understand(words, where()), options);
+    const on = where();
+    return act(understand(words, on), { ...options, on });
   };
 
   /* ---------- the recogniser's events ---------- */
@@ -387,18 +543,19 @@ export function VoiceProvider({ children }) {
     const guesses = Array.from({ length: list?.length || 0 }, (_, i) => (list[i]?.transcript || '').trim()).filter(Boolean);
     if (!guesses.length) return;
     failsRef.current = 0;
+    const on = where();
     const waiting = waitingRef.current;
     // A screen asked for this answer itself. A call for help, or "stop", is still never taken for a name.
-    if (waiting && !['stop', 'emergency'].includes(understand(guesses[0], where()).kind)) {
+    if (waiting && !['stop', 'emergency'].includes(understand(guesses[0], on).kind)) {
       waitingRef.current = null;
       activeRef.current = Date.now();
       setHeard(guesses[0]);
       waiting(guesses[0]);
       return;
     }
-    const { text, action } = pickHeard(guesses, where());
+    const { text, action } = pickHeard(guesses, on);
     setHeard(text);
-    act(action);
+    act(action, { on });
   };
 
   handlers.current.error = (event) => {
@@ -432,6 +589,11 @@ export function VoiceProvider({ children }) {
     } else if (place === 'guide') {
       const guide = [...firstAidGuides, ...clinic.guides].find((g) => g.id === location.pathname.split('/').pop());
       if (guide) speak(guideLine(guide, language));
+    } else if (place === 'doctors') {
+      whenDoctorsKnown((doctors) => {
+        if (!enabledRef.current || window.location.pathname !== '/teleconsultation') return; // the person has moved on meanwhile
+        speak(reply(doctors && !doctors.length ? 'doctorsNone' : 'doctors', language));
+      });
     } else if (PLACE_LINES[place]) speak(reply(PLACE_LINES[place], language));
     else if (first) speak(reply('menu', language));
   };
@@ -456,7 +618,7 @@ export function VoiceProvider({ children }) {
   }, [speak]);
 
   /** Drops a question that is waiting for its answer, when the screen that asked it closes. */
-  const stopAsking = useCallback(() => { askedRef.current = null; waitingRef.current = null; }, []);
+  const stopAsking = useCallback(() => { askedRef.current = null; pendingRef.current = null; waitingRef.current = null; }, []);
   const setVoiceEnabled = useCallback((on) => { if (!on) turnOff(); else if (!enabledRef.current) toggleVoice(); }, [toggleVoice, turnOff]);
   const announce = useCallback((text) => speak(text), [speak]);
 

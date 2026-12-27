@@ -1,7 +1,9 @@
 /* A doctor asked for by voice: the kind of doctor, or a doctor's name. Plain data, no React.
    Doctors' names are kept in English letters and a name spoken in Bangla is written in Bangla letters, so the two
-   are compared by their consonants alone: "রহমান" and "Rahman" are both r-h-m-n. */
-import { fold, hears } from '../voice/words.js';
+   are compared by their consonants alone (words.js): "রহমান" and "Rahman" are both r-h-m-n. */
+import { consonants, fold, hears } from '../voice/words.js';
+
+export { consonants };
 import { DOCTOR_TYPE_IDS } from './doctorTypes.js';
 
 /* What people say for each kind (doctorTypes.js), from the particular to the general like the kinds themselves. */
@@ -30,23 +32,9 @@ const KINDS = DOCTOR_TYPE_IDS.map((id) => [id, hears(KIND_WORDS[id] || [])]);
 /** The kind of doctor these words ask for (an id from doctorTypes.js), or null. */
 export const doctorKindSaid = (text) => { const said = fold(text); return KINDS.find(([, has]) => has(said))?.[0] || null; };
 
-const SOUND = {
-  ক: 'k', খ: 'k', গ: 'g', ঘ: 'g', চ: 'c', ছ: 'c', জ: 'j', ঝ: 'j', য: 'j', ট: 't', ঠ: 't', ত: 't', থ: 't', ৎ: 't', ড: 'd', ঢ: 'd', দ: 'd', ধ: 'd',
-  ন: 'n', ণ: 'n', ঙ: 'n', ঞ: 'n', 'ং': 'n', প: 'p', ফ: 'f', ব: 'b', ভ: 'b', ম: 'm', র: 'r', ল: 'l', শ: 's', ষ: 's', স: 's', হ: 'h',
-};
 const TITLES = new Set(['dr', 'doctor', 'prof', 'professor', 'md', 'sir', 'madam', 'ডাক্তার', 'ডক্টর', 'ডা', 'প্রফেসর', 'অধ্যাপক', 'সাহেব', 'স্যার', 'ম্যাডাম', 'আপা'].map(fold));
 /** Whether a name was said at all, and not only "ডাক্তার". */
 export const hasName = (text) => fold(text).split(' ').some((word) => word && !TITLES.has(word));
-
-/** One word of a name as its consonants: "রহমান" and "Rahman" → "rhmn". Vowels are written too many ways to compare. */
-export function consonants(word) {
-  const text = fold(word).replace(/য\u09bc/g, ''); // য় is a glide between vowels, not a consonant
-  const latin = text
-    .replace(/chh|ch/g, 'C').replace(/c/g, 'k').replace(/C/g, 'c') // "ch" is চ; a "c" alone sounds like k
-    .replace(/kh/g, 'k').replace(/gh/g, 'g').replace(/jh/g, 'j').replace(/th/g, 't').replace(/dh/g, 'd').replace(/ph/g, 'f').replace(/bh/g, 'b').replace(/sh/g, 's')
-    .replace(/v/g, 'b').replace(/z/g, 'j').replace(/q/g, 'k').replace(/x/g, 'ks');
-  return [...latin].map((letter) => SOUND[letter] ?? (/[bcdfghjklmnprst]/.test(letter) ? letter : '')).join('').replace(/(.)\1+/g, '$1');
-}
 
 /**
  * The doctors whose name was said: every word said (but "Dr.", "ডাক্তার") is a word of the name, or sounds like one.
