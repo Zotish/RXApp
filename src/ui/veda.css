@@ -474,6 +474,12 @@ body:has(.stage) { overflow: hidden; }
 .voice-bar .heard { color: var(--muted); }
 .voice-bar .filter-tabs { margin: 0; }
 .voice-bar .iconbtn { height: 32px; }
+.voice-bar-tools { display: flex; align-items: center; gap: 2px; }
+.voice-bar-tools .quietselect[aria-pressed='true'] { text-decoration: underline; }
+.voice-bar .voice-command { margin: 2px 8px 6px 0; }
+.phone .voice-bar .voice-command input { background: #fff; }
+/* The card that offers to install the app sits over the same place. While the voice bar is there it waits: the bar says what was heard, or why voice stopped. */
+.phone:has(.voice-bar) .install-card { display: none; }
 @keyframes veda-breathe { 50% { opacity: .5; } }
 
 .alert-preferences.is-disabled { opacity: .58; }

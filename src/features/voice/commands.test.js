@@ -110,7 +110,7 @@ test('screens are named in Bangla, in English words written in Bangla letters, a
     'ক্লিনিক': '/nearby', 'হসপিটাল কোথায়': '/nearby', 'ঢাকা মেডিকেল': '/nearby', haspatal: '/nearby',
     'ডক্টর দেখাবো': '/teleconsultation', daktar: '/teleconsultation', 'বুক করো': '/teleconsultation', 'book koro': '/teleconsultation',
     'রিপোর্ট দেখাও': '/report', 'সেটিং': '/settings', 'ডকুমেন্ট': '/documents', poribar: '/family', itihash: '/history', bhasha: '/profile/language',
-    'ajker kaj': '/my-health/today', 'prathomik chikitsha': '/first-aid', lokkhon: '/symptom-checker', 'amar shastho': '/my-health', oshudh: '/reminders',
+    'ajker kaj': '/my-health/today', 'prathomik chikitsha': '/first-aid', lokkhon: '/symptom-checker', 'amar shastho': '/my-health',
     'ব-দ্বীপ': '/body-map', 'হোমে যাও': '/',
   };
   for (const [said, path] of Object.entries(cases)) assert.equal(screenForCommand(said), path, said);

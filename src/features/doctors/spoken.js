@@ -8,7 +8,8 @@ import { DOCTOR_TYPE_IDS } from './doctorTypes.js';
 
 /* What people say for each kind (doctorTypes.js), from the particular to the general like the kinds themselves. */
 const KIND_WORDS = {
-  child: ['child', 'children', 'kids', 'paediatric', 'pediatric', 'paediatrics', 'pediatrics', 'pediatrician', 'শিশু', 'বাচ্চা', 'পেডিয়াট্রিক', 'shishu', 'baccha'],
+  child: ['child', 'children', 'kids', 'baby', 'paediatric', 'pediatric', 'paediatrics', 'pediatrics', 'pediatrician', 'paediatrician', 'শিশু', 'বাচ্চা', 'বাবু', 'চাইল্ড', 'বেবি', 'পেডিয়াট্রিক', 'shishu', 'sishu', 'baccha', 'bacchar',
+    'baccar', 'bachar', 'babur'],
   skin: ['skin', 'dermatology', 'dermatologist', 'চর্ম', 'ত্বক', 'স্কিন', 'চামড়া'],
   ent: ['ent', 'ear nose throat', 'নাক কান গলা', 'ইএনটি', 'কান$', 'নাক$'],
   chest: ['chest', 'lung', 'lungs', 'বক্ষ', 'ফুসফুস'],
@@ -19,7 +20,7 @@ const KIND_WORDS = {
   // "হাড়" as a whole word: with ড় heard as র it would also begin "হার্ট".
   bone: ['bone', 'bones', 'orthopaedic', 'orthopedic', 'orthopaedics', 'orthopedics', 'হাড়$', 'হাড়ের$', 'হাড়ে$', 'অর্থোপেডিক'],
   // "হৃদরোগ" is often heard as two words.
-  heart: ['heart', 'cardiology', 'cardiologist', 'cardiac', 'হৃদরোগ', 'হৃদ রোগ', 'হার্ট', 'হৃদয়', 'কার্ডিওলজি'],
+  heart: ['heart', 'cardiology', 'cardiologist', 'cardiac', 'হৃদরোগ', 'হৃদ রোগ', 'হার্ট', 'হৃদয়', 'কার্ডিওলজি', 'কার্ডিওলজিস্ট', 'hridrog', 'hridoy', 'hrid rog'],
   diabetes: ['diabetes', 'hormone', 'endocrinology', 'ডায়াবেটিস', 'হরমোন'],
   women: ['gynaecology', 'gynecology', 'gynaecologist', 'gynecologist', 'gynae', 'gyne', 'women', 'গাইনি', 'স্ত্রীরোগ', 'স্ত্রী রোগ', 'গাইনোকোলজি', 'মহিলা'],
   eye: ['eye', 'eyes', 'চোখ', 'চক্ষু'],

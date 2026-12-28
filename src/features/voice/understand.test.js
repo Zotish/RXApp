@@ -76,7 +76,7 @@ test('typed Banglish is understood like spoken Bangla', () => check({
   jor: 'fever', 'amar jor hoyeche': 'fever', 'matha betha': 'headache', 'pet betha': 'abdominal_pain', 'patla paykhana': 'diarrhoea', 'gastriker somossa': 'gastritis',
   'matha ghurche': 'vertigo', daktar: '→/teleconsultation', 'daktar dekhabo': '→/teleconsultation', haspatal: '→/nearby', 'kacher hospital': 'hospital-near',
   joruri: 'call', bachao: 'call', 'ambulance dako': 'call', 'prathomik chikitsha': '→/first-aid', 'shap kamor diyeche': 'guide:snake_bite', 'pure geche': 'guide:burns',
-  'rokto porche': 'guide:bleeding', 'oggan hoye geche': 'guide:fainting', 'har bhenge geche': 'guide:fracture', oshudh: '→/reminders', poribar: '→/family',
+  'rokto porche': 'guide:bleeding', 'oggan hoye geche': 'guide:fainting', 'har bhenge geche': 'guide:fracture', oshudh: 'which-complaint', poribar: '→/family',
   'ajker kaj': '→/my-health/today', itihash: '→/history', lokkhon: '→/symptom-checker', 'book koro': '→/teleconsultation',
 }));
 
@@ -161,7 +161,7 @@ test('a later guess of the recogniser may be a command, an answer or first aid, 
   // What the recogniser made of "হাত পুড়ে গেছে" in the test.
   assert.equal(short(pickHeard(['নাগপুরের যাছে', 'হাত পুড়ে যাচ্ছে', 'নাগপুরের যাচ্ছে'], AT_MENU).action), 'guide:burns');
   assert.equal(pickHeard(['অ্যাম্বুলেন্স নাটক দেখি', 'অ্যাম্বুলেন্স ডাকো'], AT_MENU).action.kind, 'emergency');
-  assert.equal(pickHeard(['ব্রণ হয়েছে', 'বমি হয়েছে'], AT_MENU).action.kind, 'nothing', 'a later guess does not pick a condition');
+  assert.equal(pickHeard(['ব্রণ হয়েছে', 'বমি হয়েছে'], AT_MENU).action.kind, 'not-in-veda', 'a later guess does not pick a condition');
   assert.equal(pickHeard(['জ্বর', 'ঘর'], AT_MENU).text, 'জ্বর', 'the first guess, when it means something');
 });
 
@@ -260,7 +260,8 @@ test('a switch, a line of a list, and what a hand does to any screen', () => {
   assert.deepEqual(understand('একদম উপরে', anywhere), { kind: 'scroll', to: 'top' });
   assert.deepEqual(understand('পড়ে শোনাও', anywhere), { kind: 'read', more: false });
   assert.deepEqual(understand('আরও পড়ো', anywhere), { kind: 'read', more: true });
-  assert.equal(understand('পেটের নিচে ব্যথা করছে খুব বেশি', anywhere).kind, 'nothing', 'a sentence is not a wish to scroll');
+  assert.notEqual(understand('পেটের নিচে ব্যথা করছে খুব বেশি', anywhere).kind, 'scroll', 'a sentence is not a wish to scroll');
+  assert.notEqual(understand('কোমরের নিচের দিকে ব্যথা', anywhere).kind, 'scroll');
   assert.equal(understand('go back', { path: '/first-aid/burns', search: '', screen: anywhere.screen }).kind, 'back', '"back" leaves a guide');
   assert.equal(short(understand('আগের ধাপ', { path: '/first-aid/burns', search: '' })), 'step:prev');
 });

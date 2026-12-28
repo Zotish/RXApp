@@ -188,9 +188,9 @@ Veda is for Bangladesh, so voice is built for Bangla first: Bangla as it is spok
 
 - **One set of rules.** A spoken sentence, a typed command and a tap on the voice bar all go through
   `understand(text, where)` (`src/features/voice/understand.js`), which is plain data and has no React, so every
-  phrase is tested in Node (`understand.test.js`, `commands.test.js`, `controls.test.js`, `words.test.js`).
+  phrase is tested in Node (`understand.test.js`, `ownwords.test.js`, `dialect.test.js`, `commands.test.js`, `controls.test.js`, `words.test.js`).
   `VoiceContext.jsx` carries the answer out. The word lists are in `commands.js`; **the clinic's doctor should read
-  two of them once**: the words that open the "Call 999" button (`EMERGENCY`) and the words for each first-aid
+  two of them once**: the words that open the "Call 999" button (`CALL_FOR_HELP`, `SERIOUS`) and the words for each first-aid
   guide (`GUIDE_WORDS`).
 - **The person leads, on every screen.** The app still asks its short question on each screen, but nobody is held
   to the words it suggests. Two ways of understanding work together:
@@ -204,6 +204,29 @@ Veda is for Bangladesh, so voice is built for Bangla first: Bangla as it is spok
   works by voice the day it is built, as long as its buttons have names and its boxes have labels. The first way
   comes first where it knows better (an age opens the guidance at once, an injury opens its guide from anywhere);
   something on the screen comes before the name of another screen; an open sheet's own lines come before both.
+- **People's own words.** On 28 December 2026 the voice was tried with 664 lines written by someone who had not seen
+  the code, and a third failed. What came of it, each with its cases in `ownwords.test.js`:
+  - A complaint is found with other words in between ("পেটে খুব ব্যথা করছে") and with its English word ("স্টমাক পেইন"):
+    `complaints.js`. It adds no symptom to a condition, only other ways of saying the clinic's own words. **The
+    clinic's doctor should read it once**, with `SERIOUS` in `commands.js`.
+  - What is wanted counts, not only the button's name: "হয়ে গেছে, এটা রেখে দাও" is the Save button (`INTENTS` in
+    `controls.js`). A box gets the value without the order around it, and one sentence may fill two boxes.
+  - "Remind me to take Napa at 8" fills the reminder form and asks before saving. "সেটিংসে গিয়ে …" does the second part
+    once the screen is open.
+  - A complaint Veda has nothing for is answered as such, with where to turn, instead of "I didn't get that".
+  - Regional, old-fashioned and hurriedly typed Bangla ("পুইড়া গেছে", "মুছিয়া দিন", "hsptl kothay") is read a second
+    time as standard words: `dialect.js`, mostly a few regular endings. What is dictated into a box is left as it was said.
+  - **Never softened:** pain in the chest, an injury, something swallowed or a pregnancy opens no page, also when a
+    complaint that Veda has is named with it (`isBeyondVeda`, `complaints.js`); the answer names the ambulance first.
+    Whether one of them should open the call at once is for the clinic's doctor to say. Before something that cannot
+    be undone only a plain yes counts (`plainAnswer`, `words.js`).
+  - **Write new test lines with someone who does not know the word lists.** Lines by whoever wrote the rules only
+    repeat what the rules already know: ours had shown 100%.
+- **The connection.** The recogniser needs the network and says nothing while it waits for it. After 7 seconds the app
+  says the connection is slow and tries again; one network error is retried twice. When voice does turn itself off,
+  the reason stays in the bar with a way to turn it on again, or to type. A line can be typed on every screen.
+- **Tapping the microphone listens at once**; the screen's question is shown, not spoken, because the app cannot hear
+  while it talks. Only a first-aid guide still reads its step first. Tapping the bar interrupts a spoken answer.
 - **Before a tap that deletes, sends or ends something** ("ইতিহাস মুছুন", "বুকিং নিশ্চিত করুন", "Sign out") the app
   asks, and taps only after a clear yes. What a browser opens only for a real finger is left to the finger and
   said so: a phone call, a file chooser, a download, a share sheet, another site.

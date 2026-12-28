@@ -17,6 +17,9 @@ const REPLIES = {
   noAge: ['বয়স বুঝিনি। যেমন বলুন: ৫ বছর, বা বড় মানুষ।', "I didn't get the age. Say, for example: 5 years, or adult."],
   temperature: ['এটা জ্বরের মাপ। রোগীর বয়স বলুন, যেমন: ৫ বছর।', "That is a temperature. Say the patient's age, for example: 5 years."],
   ageUnclear: ['বয়স ঠিক শুনিনি। রোগী শিশু, না বড় মানুষ?', 'I am not sure of the age. Is the patient a child or an adult?'],
+  whichMine: ['আপনার বয়স কত বছর?', 'How old are you?'],
+  thenSay: ['পরে বলুন "{also}"।', 'After that, say "{also}".'],
+  ageAndThen: ['আগে {name}। পরে বলুন "{also}"। রোগীর বয়স কত?', 'First {name}. After that, say "{also}". How old is the patient?'],
   whichChild: ['শিশুর বয়স কত বছর?', 'How old is the child, in years?'],
   whichBaby: ['শিশুর বয়স কত? মাস বা বছর বলুন।', 'How old is the baby? Say months or years.'],
   newborn: ['৭ মাসের কম বয়সী শিশুর জন্য এখানে কোনো তথ্য নেই। শিশুকে ডাক্তার দেখান।', 'There is no guidance here for babies under 7 months. Please take the baby to a doctor.'],
@@ -92,9 +95,8 @@ const REPLIES = {
   readEnd: ['আর কিছু নেই।', 'That is all.'],
 
   /* ---------- the conversation itself ---------- */
-  nothing: ['বুঝিনি। আবার বলুন, অথবা বলুন "সাহায্য"।', "I didn't get that. Say it again, or say \"help\"."],
-  help: ['রোগের নাম বলুন, যেমন জ্বর। অথবা স্ক্রিনে যা দেখছেন তার নাম বলুন, যেমন: ডাক্তার, সেভ করো, ফিরে যাও। জরুরি হলে: অ্যাম্বুলেন্স। থামাতে: বন্ধ করো।',
-    'Say a condition, like fever. Or say the name of anything you see on the screen, like: doctor, save, go back. In an emergency: ambulance. To stop: stop.'],
+  nothing: ['বুঝিনি। অন্যভাবে বলুন, বা বলুন "সাহায্য"।', "I didn't get that. Say it another way, or say \"help\"."],
+  help: ['রোগের নাম বলুন, বা স্ক্রিনে যা দেখছেন তার নাম। জরুরি হলে: অ্যাম্বুলেন্স।', 'Say a complaint, or the name of anything on the screen. In an emergency: ambulance.'],
   greeting: ['বলুন, কী সমস্যা?', 'Hello. What do you need?'],
   thanks: ['আপনাকে ধন্যবাদ।', 'You are welcome.'],
   ok: ['বলুন, আমি শুনছি।', 'Go on, I am listening.'],
@@ -102,7 +104,24 @@ const REPLIES = {
   nothingToRepeat: ['আবার বলার মতো কিছু নেই।', 'There is nothing to repeat.'],
   stop: ['ভয়েস বন্ধ হলো।', 'Voice is off.'],
 
+  /* ---------- what Veda does not have, and what needs one more word ---------- */
+  notInVeda: ['এটার পরামর্শ Veda-তে নেই। বলুন: ডাক্তার, হাসপাতাল, বা অ্যাম্বুলেন্স।', 'Veda has no guidance for that. Say: doctor, hospital, or ambulance.'],
+  // Pain in the chest, an injury, something swallowed: the ambulance is named first.
+  notInVedaUrgent: ['এটার পরামর্শ Veda-তে নেই। বলুন: অ্যাম্বুলেন্স, হাসপাতাল, বা ডাক্তার।', 'Veda has no guidance for that. Say: ambulance, hospital, or doctor.'],
+  notInVedaDoctor: ['এটার পরামর্শ Veda-তে নেই। {name} দেখানো হচ্ছে।', 'Veda has no guidance for that. Showing: {name}.'],
+  whichComplaint: ['কোন রোগের জন্য? রোগের নাম বলুন, যেমন: জ্বর।', 'For which complaint? Say it, for example: fever.'],
+  either: ['{a}, না {b}? যেটা হচ্ছে সেটা বলুন।', '{a}, or {b}? Say which one.'],
+  remindAsk: ['রিমাইন্ডার: {name}, {time}। সেভ করব? হ্যাঁ বা না বলুন।', 'Reminder: {name}, {time}. Save it? Say yes or no.'],
+  remindWhat: ['সময়: {time}। কিসের রিমাইন্ডার, বলুন।', 'Time: {time}. Say what the reminder is for.'],
+  directionsHow: ['হাসপাতাল বেছে নিয়ে তার পাতায় "দিকনির্দেশনা" চাপুন।', 'Choose a hospital, then tap "Directions" on its page.'],
+  noNumber: ['এই জায়গার ফোন নম্বর নেই।', 'No phone number is listed for this place.'],
+  chosenNow: ['এখন বাছা আছে: {chosen}।', 'Chosen now: {chosen}.'],
+  notOffered: ['{value} নেই। যা আছে: {choices}।', '{value} is not offered. There is: {choices}.'],
+
   /* ---------- when voice cannot work ---------- */
+  slow: ['নেট ধীর, তাই শুনতে দেরি হচ্ছে। একটু অপেক্ষা করুন, বা লিখে দিন।', 'The connection is slow, so listening is delayed. Wait a moment, or type it.'],
+  netRetry: ['নেটের সমস্যা। আবার চেষ্টা করছি…', 'A network problem. Trying again…'],
+  netLost: ['নেটের সমস্যায় ভয়েস বন্ধ হলো। আবার চালু করতে মাইকে চাপুন, বা লিখে দিন।', 'Voice stopped because of the network. Tap the microphone to start again, or type it.'],
   offline: ['ইন্টারনেট নেই, তাই ভয়েস শুনতে পারছে না। কমান্ড লিখে দিন।', 'There is no internet, so voice cannot listen. Type a command instead.'],
   micBlocked: ['মাইক্রোফোনের অনুমতি নেই। ব্রাউজারের সেটিংসে এই সাইটের জন্য মাইক্রোফোন চালু করুন।',
     "The microphone is not allowed. Turn it on for this site in the browser's settings."],

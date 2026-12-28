@@ -15,6 +15,7 @@ const LANGUAGES = [['bn', 'বাংলা'], ['en', 'English']];
 export default function VoiceControl() {
   const { t } = useLang();
   const {
+    starting,
     voiceEnabled, speaking, listening, heard, said, notice, voiceLanguage,
     toggleVoice, setVoiceLanguage, startListening, stopSpeaking, executeCommand,
   } = useVoice();
@@ -33,13 +34,14 @@ export default function VoiceControl() {
     ? t('Voice is not available in this browser. Type a command instead.')
     : speaking ? t('Speaking… tap the microphone to talk')
       : listening ? t('Listening…')
-        : t('Tap the microphone and speak');
+        : voiceEnabled && starting ? t('Connecting…')
+          : t('Tap the microphone and speak');
 
   const go = (e) => {
     e.preventDefault();
     if (!command.trim()) { showToast(t('Type a command')); return; }
-    if (executeCommand(command, { typed: true }) === 'nothing') showToast(t('Command not recognized'));
-    else setCommand('');
+    // What was not understood is answered in writing below the microphone, and stays in the box to be changed.
+    if (executeCommand(command, { typed: true }) !== 'nothing') setCommand('');
   };
 
   return (
