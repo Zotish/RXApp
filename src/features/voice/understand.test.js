@@ -41,7 +41,7 @@ test('spoken Bangla: screens', () => check({
   'হাসপাতাল': '→/nearby', 'হসপিটাল কোথায়': '→/nearby', 'ক্লিনিক': '→/nearby', 'কাছের হাসপাতাল কোথায়': 'hospital-near',
   'ডাক্তার': '→/teleconsultation', 'আমি ডাক্তার দেখাতে চাই': '→/teleconsultation', 'ডক্টর দেখাবো': '→/teleconsultation', 'বুক করো': '→/teleconsultation',
   'আমার অ্যাপয়েন্টমেন্ট দেখাও': '→/appointments', 'প্রাথমিক চিকিৎসা': '→/first-aid', 'লক্ষণ পরীক্ষা': '→/symptom-checker', 'বডি ম্যাপ': '→/body-map',
-  'ওষুধের রিমাইন্ডার দাও': '→/reminders', 'আজকের কাজ': '→/my-health/today', 'পরিবার': '→/family', 'রিপোর্ট দেখাও': '→/report', 'সেটিং': '→/settings',
+  'ওষুধের রিমাইন্ডার দাও': 'remind', 'আজকের কাজ': '→/my-health/today', 'পরিবার': '→/family', 'রিপোর্ট দেখাও': '→/report', 'সেটিং': '→/settings',
   'ডকুমেন্ট': '→/documents', 'হোমে যাও': '→/', 'শিশু ডাক্তার': 'doctor:child', 'ঢাকার হাসপাতাল': 'division:dhaka', 'ঢাকা মেডিকেল': 'place:ঢাকা মেডিকেল',
   'মিরপুরের হাসপাতাল কোথায়': 'place:মিরপুরের',
 }));
@@ -233,7 +233,7 @@ test('what Veda knows still comes first: a complaint, an injury, a call for help
 });
 
 test('a box is written in: named with its value, named alone, or by "write …"', () => {
-  const form = on('/reminders/new', [named('Save'), ...TABS], [{ names: bothNames('Reminder'), type: 'text' }, { names: bothNames('Time'), type: 'time' }, { names: bothNames('Note'), type: 'textarea' }]);
+  const form = on('/documents/new', [named('Save'), ...TABS], [{ names: bothNames('Reminder'), type: 'text' }, { names: bothNames('Time'), type: 'time' }, { names: bothNames('Note'), type: 'textarea' }]);
   assert.deepEqual(understand('রিমাইন্ডার নাপা', form), { kind: 'fill', index: 0, value: 'নাপা' });
   assert.deepEqual(understand('সময় সকাল ৮টা', form), { kind: 'fill', index: 1, value: 'সকাল ৮টা' });
   assert.deepEqual(understand('নোট জ্বর হয়েছিল তিন দিন', form), { kind: 'fill', index: 2, value: 'জ্বর হয়েছিল তিন দিন' }, 'a note about a fever is a note');

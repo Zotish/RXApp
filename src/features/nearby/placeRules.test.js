@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isCarePlace, isPersonsName, kindOf, KINDS, plainName, properName, splitScripts, statedKind, tidyName } from './placeRules.js';
+import { isCarePlace, isPersonsName, kindOf, KINDS, onlyForSome, plainName, takesAnybody, properName, splitScripts, statedKind, tidyName } from './placeRules.js';
 
 test('names compare without capitals and punctuation', () => {
   assert.equal(plainName('Square Hospitals Ltd.'), plainName('square  hospitals, LTD'));
@@ -47,6 +47,18 @@ test('an address after a long name is taken off it', () => {
   assert.deepEqual(tidyName('ICDDR, B Tuberculosis Diagnosis and Treatment Centre, Shop-06, Shardar Plaza, Chattogram'), { name: 'ICDDR, B Tuberculosis Diagnosis and Treatment Centre', rest: 'Shop-06, Shardar Plaza, Chattogram' });
   assert.deepEqual(tidyName('Sadar Hospital,  Natore'), { name: 'Sadar Hospital, Natore', rest: '' }, 'a short name keeps its town');
   assert.deepEqual(tidyName('Alpha Clinic, Mohadevpur, Naogaon'), { name: 'Alpha Clinic', rest: 'Mohadevpur, Naogaon' }, 'two commas are an address');
+  assert.deepEqual(tidyName('Square Hospitals Limited, Diagnostic & Consultation Center, Gulshan, Dhaka'), { name: 'Square Hospitals Limited, Diagnostic & Consultation Center', rest: 'Gulshan, Dhaka' }, 'what the place is stays');
+  assert.equal(tidyName('Chevron Clinical Laboratory (PTE) Ltd, (Patiya Branch), Patiya, Chattogram').name, 'Chevron Clinical Laboratory (PTE) Ltd (Patiya Branch)');
+  assert.equal(tidyName('Medinova General Hospital Diagnostic Lab, Medical laboratory').name, 'Medinova General Hospital Diagnostic Lab');
+  assert.deepEqual(tidyName('Popular Diagnostic Centre Ltd. (Bogura Branch, Unit- 1)'), { name: 'Popular Diagnostic Centre Ltd. (Bogura Branch, Unit- 1)', rest: '' }, 'no cut inside brackets');
+  assert.equal(statedKind('Square Hospitals Limited, Diagnostic & Consultation Center'), 'diagnostic');
+  assert.equal(statedKind('Square Hospitals Ltd Consultation & Diagnostic Center'), 'diagnostic');
+  assert.equal(statedKind('Square hospital Consultation and Diagnostic centre'), 'diagnostic');
+  assert.equal(statedKind('The Green Life (Pvt) Hospital Diagnostic & Consultation Center'), 'hospital');
+  assert.equal(statedKind('Insaf Specialized Hospital & Consultation Center'), 'hospital');
+  assert.equal(statedKind('Betagi Square Hospital & Diagnostic Center'), 'hospital');
+  for (const other of ['Chattogram Medical College Hospital Model Govt. Primary School', 'Rangpur Good Health Nursing College', 'Bumrungrad International Hospital Referral Office-Chattagram', 'Narail Upazilla Office Complex', 'Dhaka Road (East']) assert.equal(isCarePlace(other), false, other);
+  for (const care of ['Nursing Home Road Clinic', 'Mahbubur Rahman Memorial Hospital and Nursing Institute', 'Popular Eye Care, Mirpur Road', 'KPJ Specialized Hospital & Nursing College Diagnostic Services', 'Faridpur School Health Clinic', 'BGMEA HEALTH CENTRE And SCHOOL', 'Dhaperhat Sub-District Health Center Office']) assert.equal(isCarePlace(care), true, care);
   assert.deepEqual(tidyName('Alif General Hospital, Hospital'), { name: 'Alif General Hospital', rest: '' }, 'the kind of place is not part of the name');
   assert.deepEqual(tidyName('Dhaka Medical College Hospital, Government hospital, Secretariat Rd, Dhaka'), { name: 'Dhaka Medical College Hospital', rest: 'Secretariat Rd, Dhaka' });
   assert.deepEqual(tidyName('National Institute of Traumatology and Orthopaedic Rehabilitation'), { name: 'National Institute of Traumatology and Orthopaedic Rehabilitation', rest: '' });
@@ -103,4 +115,17 @@ test('a name is written as a name', () => {
     assert.equal(properName(name), name);
   }
   assert.equal(properName(null), '');
+});
+
+test('the nearest hospital is one that takes anybody', () => {
+  const some = ['Dhaka Leprosy Hospital', 'Shariatpur Eye Hospital', 'Noor Kidney Dialysis Hospital', 'Pabna Mental Hospital', 'Thakurgaon TB Hospital', 'Reza E.N.T Hospital', 'National Institute Of Cancer Research And Hospital', 'Government Maternity Hospital'];
+  for (const name of some) assert.equal(onlyForSome({ name }), true, name);
+  for (const name_bn of ['ঢাকা কুষ্ঠ হাসপাতাল', 'আইকন আই হসপিটাল লিঃ', 'সফুরা চক্ষু হাসপাতাল', 'আয়ুর্বেদ হাসপাতাল']) assert.equal(onlyForSome({ name: '', name_bn }), true, name_bn);
+  // A district is no illness, and a hospital with a centre of its own for one illness still takes everybody.
+  const all = ['Kushtia Medical College Hospital', 'Royal Hospital Kushtia', 'Ahsania Mission Cancer and General Hospital', 'Liberty Modern Hospital & Kidney Centre', 'Pabna Hospital & Dialysis Center', 'Kurmitola General Hospital (500 beds)', 'National Institute of Traumatology and Orthopaedic Rehabilitation'];
+  for (const name of all) assert.equal(onlyForSome({ name }), false, name);
+  assert.equal(onlyForSome({ name: 'Kushtia Sadar Hospital', name_bn: 'কুষ্টিয়া সদর হাসপাতাল' }), false);
+  assert.equal(onlyForSome({ name: null, name_bn: null }), false);
+  for (const name of ['Saltha Upazila Health Complex', 'Gopalganj Trauma Center', 'Kushtia Medical College Hospital', 'সিটি হাসপাতাল']) assert.equal(takesAnybody({ name }), true, name);
+  for (const name of ['Health Building', 'Health Fair Bangladesh', 'Dhaka Leprosy Hospital', 'C R P']) assert.equal(takesAnybody({ name }), false, name);
 });

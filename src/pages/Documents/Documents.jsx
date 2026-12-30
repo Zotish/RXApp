@@ -10,6 +10,7 @@ import Icon from '../../ui/Icon';
 import {
   Button, Detail, Empty, Field, FormError, IconButton, PersonContext, RecordRow, Title,
 } from '../../ui/kit';
+import Sheet from '../../ui/Sheet';
 import { useToast } from '../../ui/ToastContext';
 import useGoBack from '../../ui/useGoBack.js';
 import { shrinkPhoto } from '../../utils/photo.js';
@@ -138,6 +139,7 @@ export function DocumentDetail() {
   const fileRef = useRef(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(''); // '', 'document' or 'file': what is about to be removed
   const record = store.owned(care.records, care).find((r) => r.id === id);
   const kept = useKeptFile(record);
   if (!record) return <Empty>{t('No record selected')}</Empty>;
@@ -163,6 +165,7 @@ export function DocumentDetail() {
   };
   const removeFile = () => {
     change(store.setRecordFile, record.id, null); // the photo or file itself goes with it, see CareContext
+    setAsking('');
     showToast(t('File removed'));
   };
   const photo = kept.url && isPhoto(record.file);
@@ -186,13 +189,19 @@ export function DocumentDetail() {
         <>
           <input ref={fileRef} type="file" accept={ACCEPT} onChange={onFile} hidden />
           {record.file
-            ? <Button variant="secondary" onClick={removeFile}>{t('Remove file')}</Button>
+            ? <Button variant="secondary" aria-haspopup="dialog" onClick={() => setAsking('file')}>{t('Remove file')}</Button>
             : <Button variant="secondary" icon="plus" disabled={busy} onClick={() => fileRef.current?.click()}>{busy ? t('Saving…') : t('Add photo or file')}</Button>}
           <FormError>{error}</FormError>
           <div className="sp12" />
         </>
       )}
-      <Button variant="secondary" onClick={remove}>{t('Remove document')}</Button>
+      <Button variant="secondary" aria-haspopup="dialog" onClick={() => setAsking('document')}>{t('Remove document')}</Button>
+      {asking && (
+        <Sheet title={asking === 'file' ? t('Remove file?') : t('Remove document?')} onClose={() => setAsking('')}>
+          <p className="smallnote lead">{t('It cannot be undone.')}</p>
+          <Button onClick={asking === 'file' ? removeFile : remove}>{t('Remove')}</Button>
+        </Sheet>
+      )}
     </>
   );
 }

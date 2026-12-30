@@ -6,12 +6,13 @@
 import { useMemo, useSyncExternalStore } from 'react';
 import { DIVISIONS, nearestDivision } from '../../data/divisions.js';
 import {
-  countryPlace, divisionAt, divisionNear, divisionsAt, isCountryId, loadAll, loadAround, loadDivision, loadedCount, loadedPlaces, placesMatching, placesWithin,
+  countryPlace, divisionAt, divisionNear, divisionsAt, isCountryId, loadAll, loadAround, loadDivision, loadedCount, loadedPlaces, ownArea, placesWithin,
 } from './country.js';
 import {
-  DEFAULT_AREA, MAX_KM, distanceKm, fetchDivision, fetchMyDivision, fetchNearby, mergePlaces, radiusOf,
-  savedInDivision, savedMatching, savedWithin,
+  DEFAULT_AREA, MAX_KM, distanceKm, fetchDivision, fetchMyDivision, fetchNearby, mergePlaces, phoneNumbers, radiusOf, savedInDivision, savedPlaces, savedWithin,
 } from './hospitals.js';
+import { findPlaces, nameSaid } from './searchNames.js';
+import { takesAnybody } from './placeRules.js';
 
 const DHAKA = [23.8103, 90.4125];
 const FIRST_FIX_MS = 10000; // how long the list waits for the phone's position before central Dhaka stands in
@@ -213,33 +214,46 @@ export function chooseArea(area) {
 export function retryLocation() { follow(true); }
 export function retryHospitals() { loadArea(); }
 
-/* Endings Bangla adds to a place's name: "মিরপুরের", "মিরপুরে", "ঢাকায়". Longest first. */
-const NAME_ENDINGS = ['ের', 'তে', 'য়', 'ে', 'র'].map((ending) => ending.normalize('NFC'));
-const asSaid = (words) => {
-  const said = words.normalize('NFC').trim();
-  return [said, ...NAME_ENDINGS.filter((ending) => said.endsWith(ending) && said.length - ending.length >= 3).map((ending) => said.slice(0, -ending.length))];
-};
-/** Voice: the name a place on the phone is known by, for a name as it was said ("মিরপুরের" → "মিরপুর"), or null. */
-export function namedPlace(words) {
-  return asSaid(words).find((name) => name.length >= 3 && (savedMatching(name).length > 0 || placesMatching(loadedPlaces(), name).length > 0)) || null;
+/* Veda's own hospitals with their area, and every place that is on the phone: what a name is looked for among. */
+let own = null;
+function onPhone() {
+  own ||= savedPlaces().map((h) => ({ ...h, ...ownArea(h.id) }));
+  return [...own, ...loadedPlaces()];
 }
+/** Voice: the name of a place or an area in what was said ("মিরপুরের" → "মিরপুর"), or null. `whole`: all that was said has to be the name. */
+export const namedPlace = (words, whole = false) => nameSaid(onPhone(), words, { whole });
 /**
- * Voice: "মিরপুরের হাসপাতাল", "রংপুর মেডিকেল". The list then holds the places called so, like a name typed into its
- * search. When no place on the phone has the name, the rest of the country is fetched and looked through as well.
- * Returns the words the list is searched by.
+ * Voice: "মিরপুরের হাসপাতাল", "রংপুর মেডিকেল". The list then holds the places called so, like a name typed into its search. When no
+ * place on the phone has the name, the rest of the country is fetched and looked through as well. Resolves with the words the list is
+ * searched by, or null when nothing in Bangladesh is called so: the list is then left as it was. When only some of the words are a name
+ * on the phone, the country is looked through first too: "সব ঢাকার দেখাচ্ছেন, আমি থাকি চিটাগাং হালিশহরে" is not about Dhaka.
  */
-export function showNamed(words) {
-  const said = asSaid(words)[0];
-  const now = namedPlace(words);
-  set({ query: now || said });
-  if (!now && state.everywhere === 'no') {
-    set({ everywhere: 'loading' });
-    loadAll().then(() => {
-      const later = namedPlace(words);
-      set(later && state.query === said ? { everywhere: 'done', query: later } : { everywhere: 'done' });
-    }, () => set({ everywhere: 'no' }));
+export async function showNamed(words) {
+  let name = namedPlace(words, true);
+  if (!name && state.everywhere !== 'done') {
+    set({ everywhere: 'loading', query: words }); // the page shows what is being looked for meanwhile
+    try { await loadAll(); set({ everywhere: 'done' }); } catch { set({ everywhere: 'no' }); }
+    if (!namedPlace(words) && state.query === words) set({ query: '' });
   }
-  return now || said;
+  name ||= namedPlace(words);
+  if (name) set({ query: name });
+  return name;
+}
+
+/* The list as it was last shown, so that "another one" on a hospital's page can go on to the next. */
+let shownList = [];
+export function rememberList(places) { shownList = places; }
+/**
+ * The place after this one in the list it was opened from; the first when it is not in it; null when there is no other. After a hospital
+ * the next hospital, and not the test centre between the two, as long as there is one. `withNumber`: one that can be phoned.
+ */
+export function placeAfter(id, { withNumber = false } = {}) {
+  const at = shownList.findIndex((h) => h.id === id);
+  const after = shownList.slice(at + 1);
+  const here = shownList[at];
+  const alike = here ? after.filter((h) => h.type === here.type && (takesAnybody(h) || !takesAnybody(here))) : [];
+  const next = [...alike, ...after].find((h) => !withNumber || phoneNumbers(h).length) || after[0];
+  return next && next.id !== id ? next : null;
 }
 
 const subscribe = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
@@ -275,17 +289,18 @@ export function useHospitals() {
   const named = useMemo(() => {
     const words = query.trim();
     if (words.length < 3) return null;
-    const seen = new Set();
-    return [...savedMatching(words), ...placesMatching(loadedPlaces(), words)].filter((h) => !seen.has(h.id) && seen.add(h.id));
+    return new Map(findPlaces(onPhone(), words).map(({ place, rank }) => [place.id, { place, rank }]));
   }, [query, places, everywhere]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The nearest first; for a typed name, first the places that are called just so.
+  const rankOf = (h) => named?.get(h.id)?.rank || 0;
   const inReach = useMemo(() => (ready && from
-    ? (named || places)
+    ? (named ? [...named.values()].map(({ place }) => place) : places)
       // A place known by its area only is measured to a point somewhere in that area: it is never taken to be
       // nearer than a couple of kilometres, and it comes after the places whose distance is known.
       .map((h) => ({ ...h, km: Math.max(distanceKm(from, [h.lat, h.lon]), h.rough ? ROUGH_KM : 0) }))
       .filter((h) => named || radiusKm === null || h.km <= radiusKm)
-      .sort((a, b) => (a.rough === b.rough ? a.km - b.km : a.rough ? 1 : -1))
-    : []), [ready, from, places, named, radiusKm]);
+      .sort((a, b) => (a.rough === b.rough ? rankOf(a) - rankOf(b) || a.km - b.km : a.rough ? 1 : -1))
+    : []), [ready, from, places, named, radiusKm]); // eslint-disable-line react-hooks/exhaustive-deps
   // One kind only, when the person asked for that. `total` still says how many places of any kind there are.
   const listed = useMemo(() => (kind === 'all' ? inReach : inReach.filter((h) => (h.type || 'hospital') === kind)), [inReach, kind]);
 

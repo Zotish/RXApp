@@ -76,7 +76,7 @@ export function dueAlerts(state, { now = new Date(), appointments = [] } = {}) {
   const today = isoDay(now);
   const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
   const due = state.reminders
-    .filter((r) => r.times.includes(time) && !state.done.includes(`${today}|${r.id}|${time}`))
+    .filter((r) => !r.paused && r.times.includes(time) && !state.done.includes(`${today}|${r.id}|${time}`))
     .map((r) => ({ id: r.id, kind: r.kind, name: r.name, detail: r.detail || '' }));
   if (time !== DAY_ALERT_TIME) return due;
 

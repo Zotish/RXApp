@@ -13,7 +13,7 @@ const what = (said) => { const a = understand(said, HOME); return a.kind === 'co
 
 test('the regular endings', () => same({
   'হাত পুইড়া গেছে': 'হাত পুড়ে গেছে', 'আঙুল কাইটা গেছে': 'আঙুল কেটে গেছে', 'হাত ভাইঙ্গা গেছে': 'হাত ভেঙ্গে গেছে', 'মনে করাইয়া দিও': 'মনে করিয়ে দিও', 'রাইখা দেন': 'রেখে দেন', 'রক্ত বন্ধ হইতাছে না': 'রক্ত বন্ধ হচ্ছে না',
-  'কী করমু': 'কী করব', 'হইছে': 'হয়েছে', 'মাথাডা': 'মাথাটা', 'মুছিয়া দিন': 'মুছে দিন', 'চাইনা': 'চাই না', 'হাপে কামড় দিছে': 'সাপে কামড় দিয়েছে',
+  'কী করমু': 'কী করব', 'হইছে': 'হয়েছে', 'মাথাডা': 'মাথা', 'যেইডা ওইডা': 'যেইটা ওইটা', 'মুছিয়া দিন': 'মুছে দিন', 'চাইনা': 'চাই না', 'হাপে কামড় দিছে': 'সাপে কামড় দিয়েছে',
 }));
 
 test('standard words, names and poison stay as they are', () => {
@@ -29,5 +29,5 @@ test('a regional sentence does what the standard one does', () => {
 
 test('what is dictated is written down the way it was said', () => {
   const note = { path: '/my-health/journal/new', search: '', screen: { controls: [], fields: [{ names: bothNames('Note'), type: 'textarea', options: [], el: { value: '' } }], lines: [], sheet: false } };
-  assert.deepEqual(understand('লেখো মাথাডা ব্যথা করতাছে', note), { kind: 'write', value: 'মাথাডা ব্যথা করতাছে' });
+  assert.deepEqual(understand('লেখো মাথাডা ব্যথা করতাছে', note), { kind: 'note', value: 'মাথাডা ব্যথা করতাছে' });
 });

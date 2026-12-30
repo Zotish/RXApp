@@ -162,3 +162,14 @@ export function conditionById(id, database = conditionDatabase) {
 export const checkEntry = ({ condition, name, age }) => ({
   symptoms: [name], matched_conditions: [name], follow_up_answers: { age_group: age, condition_id: condition },
 });
+
+/* What three conditions were called in Bangla until December 2026: a reminder that was saved then still finds its condition. */
+const CALLED_BEFORE = new Map([
+  ['মাথা ব্যাথা', 'headache'], ['মুখে ঘাঁ (ওরাল ক্যান্ডিডিয়াসিস)', 'oral_candidiasis_mouth'], ['জিহ্বা ঘাঁ (ওরাল ক্যান্ডিডিয়াসিস)', 'oral_candidiasis_tongue'],
+].map(([name, id]) => [norm(name), id]));
+/** The condition a medicine reminder was set for, in the language the app is in now: it was saved as a name in the one of that day. */
+export function conditionNamed(saved, language) {
+  const name = norm(saved);
+  const condition = name && (conditionDatabase.find((c) => norm(c.name) === name || norm(c.translations?.bn?.name) === name) || conditionById(CALLED_BEFORE.get(name)));
+  return condition ? conditionName(condition, language) : saved || '';
+}

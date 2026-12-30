@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import bangladeshHospitals from '../../data/bangladeshHospitals.js';
 import {
-  directionsUrl, distanceKm, freshPlace, groupPins, mergePlaces, namesOf, phoneNumbers, radiusOf, samePlace, savedById, savedFor, savedMatching, savedWithin, telHref, toPlaces,
+  directionsUrl, distanceKm, freshPlace, groupPins, mergePlaces, namesOf, phoneNumbers, radiusOf, samePlace, savedById, savedFor, savedPlaces, savedWithin, telHref, toPlaces,
 } from './hospitals.js';
 
 const DHAKA = [23.8103, 90.4125];
@@ -25,7 +25,7 @@ test('saved hospitals can be looked up by distance, id and name', () => {
   assert.ok(near.length <= savedWithin(DHAKA, 20).length);
   assert.equal(savedById(near[0].id).name, near[0].name);
   assert.equal(savedById('bd-nope'), null);
-  assert.ok(savedMatching('dhaka medical').length >= 1);
+  assert.equal(savedPlaces().length, bangladeshHospitals.length);
 });
 
 test('OpenStreetMap results become places, with an address when there is one', () => {

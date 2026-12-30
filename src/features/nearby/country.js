@@ -5,7 +5,7 @@ import { DIVISIONS } from '../../data/divisions.js';
 import { AREAS, LOADERS, OWN_AREAS } from '../../data/hospitals/index.js';
 import { cellOf } from './cells.js';
 import { distanceKm } from './hospitals.js';
-import { KINDS, plainName } from './placeRules.js';
+import { KINDS } from './placeRules.js';
 
 /* A village clinic is asked for by its position as the registry gives it: no map service knows it by name.
    A hospital, clinic or diagnostic centre from the registry is searched for by name, because its position may be off
@@ -143,23 +143,4 @@ export function divisionAt(point) {
   const ids = divisionsAt(point);
   if (ids.length === 1) return DIVISIONS.find((d) => d.id === ids[0]);
   return divisionNear(placesWithin(ids.flatMap((id) => lists.get(id) || []), point, BORDER_KM), point);
-}
-
-/* A place's name and area as they are compared, worked out once for each place: a search typed letter by letter
-   goes through tens of thousands of places every time. */
-const searched = new WeakMap();
-function searchedBy(place) {
-  let fields = searched.get(place);
-  if (!fields) {
-    fields = [place.name, place.name_bn, place.area, place.area_bn].map(plainName);
-    searched.set(place, fields);
-  }
-  return fields;
-}
-
-/** Places whose name or area has these words: "mirpur", "sylhet", "eye hospital". */
-export function placesMatching(list, words) {
-  const said = plainName(words);
-  if (said.length < 3) return [];
-  return list.filter((h) => searchedBy(h).some((field) => field.includes(said)));
 }

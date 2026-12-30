@@ -1,8 +1,8 @@
 /* Names by their sound, for scripts/build-hospitals.mjs: is a name in Bangla the same name as one in Latin letters,
    and are two spellings one name? No data here. */
+import { SPELT_NOW, wordSound } from '../src/features/nearby/nameSounds.js';
 
-/* Towns that are written two ways: a hospital named after one is the same hospital under either spelling. */
-export const SPELT_NOW = { jessore: 'jashore', comilla: 'cumilla', chittagong: 'chattogram', chottogram: 'chattogram', barisal: 'barishal', bogra: 'bogura', netrakona: 'netrokona', maulvibazar: 'moulvibazar', jhalokati: 'jhalokathi' };
+export { SPELT_NOW };
 
 /** How many letters must be changed, added or taken away to turn one word into the other. */
 function lettersApart(a, b) {
@@ -15,29 +15,6 @@ function lettersApart(a, b) {
   return row[b.length];
 }
 
-/* A name by its consonants, the same for both scripts: "নিউ ঢাকা মডার্ন ক্লিনিক" and "New Dhaka Modern Clinic" are both
-   "n dk mdrn". Overture has a fifth of its names in Bangla only, and the registry spells one English word five ways
-   in Bangla ("ডায়াগনস্টিক", "ডায়াগনষ্টিক", "ডায়গনিস্টিক"…); this is what lets such names be told to be one. */
-const BANGLA_SOUNDS = { ক: 'k', খ: 'k', গ: 'g', ঘ: 'g', ঙ: 'ng', চ: 'c', ছ: 'c', জ: 'j', ঝ: 'j', ঞ: 'n', ট: 't', ঠ: 't', ড: 'd', ঢ: 'd', ণ: 'n', ত: 't', থ: 't', দ: 'd', ধ: 'd', ন: 'n',
-  প: 'p', ফ: 'f', ব: 'b', ভ: 'b', ম: 'm', য: 'j', র: 'r', ল: 'l', শ: 's', ষ: 's', স: 's', হ: 'h', ৎ: 't', 'ং': 'ng', '০': '0', '১': '1', '২': '2', '৩': '3', '৪': '4', '৫': '5', '৬': '6', '৭': '7', '৮': '8', '৯': '9' };
-const banglaSound = (word) => {
-  let out = '';
-  const letters = [...word.normalize('NFD')];
-  letters.forEach((letter, i) => {
-    if (letter === '\u09bc') return; // the dot under a letter
-    const dotted = letters[i + 1] === '\u09bc';
-    if (dotted && letter === 'য') return; // য় glides between vowels
-    // Joined under another letter, য only colours the vowel ("ব্যারিস্টার", barrister) and ব is silent ("দ্বীন", din).
-    const joined = letters[i - 1] === '\u09cd';
-    if (joined && (letter === 'য' || (letter === 'ব' && !['ম', 'ব'].includes(letters[i - 2])))) return;
-    out += dotted && (letter === 'ড' || letter === 'ঢ') ? 'r' : (BANGLA_SOUNDS[letter] || '');
-  });
-  return out;
-};
-/* In a Bangla name a "g" is always hard ("Bagerhat", "Begum"); only these English words have a soft one. */
-const SOFT_G = { college: 'kolej', general: 'jeneral', surgical: 'sarjikal', surgery: 'sarjari', emergency: 'emarjensi', imaging: 'imejing', allergy: 'alarji', village: 'vilej', aged: 'ejed', gynae: 'gaine' };
-const latinSound = (said) => (SOFT_G[said] || said).replace(/ch/g, 'C').replace(/ph/g, 'f').replace(/([kgstdbj])h/g, '$1').replace(/ck|q/g, 'k').replace(/x/g, 'ks').replace(/c(?=[eiy])/g, 's')
-  .replace(/c/g, 'k').replace(/C/g, 'c').replace(/z/g, 'j').replace(/v/g, 'b').replace(/[aeiouyw]/g, '');
 /* The words every such place has, as they sound. */
 const SOUNDS_EVERY_PLACE_HAS = new Set(['hsptl', 'hsptls', 'klnk', 'klnks', 'dgnstk', 'dgnstks', 'dgnsts', 'sntr', 'nd', 'lmtd', 'ltd', 'pbt', 'prbt', 'gnrl', 'jnrl', 'kmplks', 'knsltsn', 'knsltn', 'knsltnsj',
   'lb', 'lbrtr', 'ptlj', 'ptlg', 'srbs', 'srbss', 'hm', 'nrsng', 'spsljd', 'spslsd', 'spslst', 'bd', 'bds', 'sj', 'bst', 'hlt', 'st', 'pjl', 'th', 'of']);
@@ -48,7 +25,7 @@ export const soundOf = (name) => {
   const sounds = words.map((said) => {
     if (WHOLE_WORDS[said]) return WHOLE_WORDS[said];
     const word = SPELT_NOW[said] || said; // "Chittagong" is Chattogram
-    const sound = (/[\u0980-\u09ff]/.test(word) ? banglaSound(word) : latinSound(word)).replace(/(.)\1+/g, '$1');
+    const sound = wordSound(word);
     return sound || (/^[a-z]{2,}$/.test(word) ? word : ''); // "eye" has no consonant: it stands as it is
   }).filter((w) => w && !SOUNDS_EVERY_PLACE_HAS.has(w));
   return [...new Set(sounds)].join(' ');

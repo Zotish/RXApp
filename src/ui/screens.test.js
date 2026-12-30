@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CHAMBER_TABS, PATIENT_TABS, SCREENS, screenFor } from './screens.js';
+import { CHAMBER_TABS, PATIENT_TABS, SCREENS, litTab, screenFor } from './screens.js';
 
 test('fixed paths win over ones with an id', () => {
   assert.equal(screenFor('/family/new').id, 'familyAdd');
@@ -19,6 +19,15 @@ test('every screen has its own id, a tab that exists, and a parent that exists',
     assert.ok(tabs.some((t) => t.id === s.tab), `${s.id}: tab ${s.tab}`);
     if (s.parent) assert.equal(screenFor(s.parent).path, s.parent, `${s.id}: parent ${s.parent}`);
   }
+});
+
+test('the lit tab does not jump between the screens of My health', () => {
+  const inHealth = ['/my-health', '/my-health/today', '/my-health/journal', '/reminders', '/reminders/new', '/history', '/report', '/documents', '/body-map'];
+  for (const last of ['home', 'profile']) for (const path of inHealth) assert.equal(litTab(screenFor(path), last), last, `${path} from ${last}`);
+  for (const path of inHealth) assert.equal(litTab(screenFor(path), ''), 'home', `${path} opened by its address`);
+  assert.equal(litTab(screenFor('/nearby'), 'home'), 'near');
+  assert.equal(litTab(screenFor('/settings'), 'home'), 'profile');
+  assert.equal(litTab(screenFor('/appointments'), 'doctors'), 'profile');
 });
 
 test('only the first screen of a tab has no back arrow', () => {

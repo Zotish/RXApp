@@ -42,14 +42,17 @@ export function useDoctors() {
     every screen names one visit by one time whatever the phone's own clock is set to. */
 const at = (when) => ({ when, date: when ? dhakaDay(when) : '', time: when ? dhakaTime(when) : '' });
 
-/** `asDoctor`: a patient booked it with the signed-in doctor. `closedBy`: who called it off (booking.js CLOSED_BY). */
+/** `asDoctor`: a patient booked it with the signed-in doctor. `closedBy`: who called it off (booking.js CLOSED_BY).
+    `forName`: the member of the family it is for; '' for the account's owner. `bookedBy`: for the doctor, who made such a booking. */
 const fromServer = (c) => ({
   id: c.id, doctor: c.doctor_name || '', doctorId: c.doctor_id || '', asDoctor: Boolean(c.as_doctor), patient: c.patient_name || '',
+  forName: c.for_name || '', bookedBy: c.booked_by || '', fee: c.fee || 0,
   status: c.status, closedBy: c.closed_by || '', notes: c.notes || '', link: joinLink(c.meeting_link), sample: false,
   ...at(parseServerDate(c.scheduled_at)),
 });
 const fromBooking = (b) => ({
   id: b.id, doctor: b.doctor_name, doctorId: b.doctor_id || '', status: b.status, closedBy: '', notes: b.notes, link: '', sample: true,
+  forName: b.for_name || '', bookedBy: '', fee: b.fee || 0,
   when: slotInstant(b.date, b.time), date: b.date, time: b.time,
 });
 

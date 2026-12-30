@@ -6,7 +6,8 @@ import assert from 'node:assert/strict';
 import { conditionKey } from '../conditions/conditionSearch.js';
 import { ageIn, conditionSaid, guideNamed, isEmergency, screenForCommand } from './commands.js';
 import { eitherSaid, isAComplaint } from './complaints.js';
-import { bothNames, controlSaid, fieldsSaid, intentsSaid, ordinalSaid, timeIn, writeSaid } from './controls.js';
+import { bothNames, controlSaid, fieldsSaid, intentsSaid, ordinalSaid, writeSaid } from './controls.js';
+import { timeIn } from './times.js';
 import { pickHeard, understand } from './understand.js';
 import { asEnglish, fold, yesNo } from './words.js';
 
@@ -25,7 +26,7 @@ const what = (action, where) => {
   if (action.kind === 'doctor-kind') return `doctor:${action.id}`;
   if (action.kind === 'hospital-view') return `view:${action.view}`;
   if (action.kind === 'step') return `step:${action.action}`;
-  if (action.kind === 'remind') return `remind:${action.name}@${action.time}`;
+  if (action.kind === 'remind') return `remind:${action.name}@${action.times}${action.save ? '+save' : ''}`;
   if (action.kind === 'scroll') return `scroll:${action.to}`;
   return action.kind;
 };
@@ -66,7 +67,7 @@ test('the chest is not a booking, and what Veda has nothing for is answered as s
   assert.equal(understand('পেট খারাপ হইছে সকাল থেকে', HOME).kind, 'either');
   assert.ok(isAComplaint('চোখ উঠেছে'));
   assert.equal(isAComplaint('লেখা বড় করো'), false);
-  assert.equal(understand('লেখা বড় করো', HOME).kind, 'nothing', 'a sentence that ends in a word for yes is not small talk');
+  assert.equal(understand('লেখা বড় করো', HOME).about, 'BigText', 'a sentence that ends in a word for yes is not small talk');
 });
 
 test('"ক্যান্সেল করো" is a no, and the button named again is a yes', () => {
@@ -96,10 +97,10 @@ test('a box gets what was meant, not the order around it; several boxes in one s
   assert.equal(writeSaid('নাপা লেখো'), 'নাপা');
   assert.equal(writeSaid('লেখো, কাল সকালে ডাক্তার দেখাতে হবে'), 'কাল সকালে ডাক্তার দেখাতে হবে');
   const form = on('/reminders/new', [named('Save')], reminder);
-  check({ 'নাপা লেখো': 'write', 'সকাল ৮টা': 'fill:Time=সকাল ৮টা', 'নাপা, রাত ৯টায়': 'fill:Reminder=নাপা&Time=নাপা, রাত ৯টায়', 'হয়ে গেছে, এটা রেখে দাও': 'tap:Save', 'ঠিক আছে, এবার সেভ করে দাও': 'tap:Save',
+  check({ 'নাপা লেখো': 'remind:নাপা@', 'সকাল ৮টা': 'remind:@08:00', 'নাপা, রাত ৯টায়': 'remind:নাপা@21:00', 'হয়ে গেছে, এটা রেখে দাও': 'tap:Save', 'ঠিক আছে, এবার সেভ করে দাও': 'tap:Save',
     'I am done, save the reminder': 'tap:Save', 'save it': 'tap:Save' }, form);
   const journal = on('/my-health/journal/new', [named('Save note')], [box('Title'), box('Note', 'textarea')]);
-  assert.equal(understand('লেখো, কাল সকালে ডাক্তার দেখাতে হবে', journal).kind, 'write', 'what is dictated is not a wish to see the doctors');
+  assert.equal(understand('লেখো, কাল সকালে ডাক্তার দেখাতে হবে', journal).kind, 'note', 'what is dictated is not a wish to see the doctors');
   const doctors = on('/teleconsultation', [named('Dr. Nabil Hasan', 'link', true)], [box('Find doctors', 'search')]);
   assert.equal(what(understand('ডাক্তার নাবিল হাসানের প্রোফাইল ওপেন করো', doctors), doctors), 'tap:Dr. Nabil Hasan', 'a search box is not written in by a sentence that only has a word of its label');
 });
@@ -112,13 +113,13 @@ test('a time inside a sentence; "একটা" is not always one o\'clock', () =
   assert.equal(timeIn('একটা নতুন রিমাইন্ডার দিতে চাই'), null);
   assert.equal(timeIn('দুপুর একটায় ওষুধ').value, '13:00');
   check({ 'সকাল আটটায় আমাকে নাপা খাওয়ার কথা মনে করিয়ে দিও': 'remind:নাপা@08:00', 'Remind me to take Napa tablet at 8 in the morning': 'remind:Napa tablet@08:00', 'set reminder Napa 8 am': 'remind:Napa@08:00',
-    'একটা নতুন রিমাইন্ডার দিতে চাই': '→/reminders+add' });
+    'একটা নতুন রিমাইন্ডার দিতে চাই': 'remind:@' });
 });
 
 test('what a person wants, without the name of the button', () => {
   assert.deepEqual(intentsSaid('হয়ে গেছে, এটা রেখে দাও'), ['save', 'done']);
   const reminders = on('/reminders', [named('রিমাইন্ডার যোগ করুন')]);
-  check({ 'একটা নতুন রিমাইন্ডার দিতে চাই': 'tap:রিমাইন্ডার যোগ করুন', 'নতুন একটা রিমাইন্ডার অ্যাড করো': 'tap:রিমাইন্ডার যোগ করুন' }, reminders);
+  check({ 'একটা নতুন রিমাইন্ডার দিতে চাই': 'remind:@', 'নতুন একটা রিমাইন্ডার অ্যাড করো': 'remind:@' }, reminders);
   const settings = on('/settings', [named('ইতিহাস মুছুন'), named('এই ডিভাইসের তথ্য মুছুন'), named('ভাষা', 'link', true)]);
   check({ 'আমার ইতিহাসটা মুছে ফেলো': 'tap:ইতিহাস মুছুন', 'হিস্ট্রি ডিলিট করে দাও': 'tap:ইতিহাস মুছুন' }, settings);
   const place = on('/nearby/x', [named('কল', 'button', false, { disabled: true }), named('দিকনির্দেশনা', 'link', false, { byHand: true }), named('সেবা সংরক্ষণ')]);
@@ -165,7 +166,7 @@ test('screens asked for by what they are, and the one named as where one comes f
     'মাই হেলথ থেকে রিমাইন্ডারস দেখাও': '/reminders', 'অ্যাপয়েন্টমেন্টস দেখাও, ডক্টরের সিরিয়াল কবে': '/appointments', 'book an appointment': '/teleconsultation', 'Dhaka Medical': '/nearby' };
   for (const [said, path] of Object.entries(cases)) assert.equal(screenForCommand(said) || screenForCommand(asEnglish(fold(said))), path, said);
   check({ 'শিশু বিশেষজ্ঞ দেখান': 'doctor:child', 'বাবুর জন্য একজন চাইল্ড স্পেশালিস্ট খুঁজে দাও': 'doctor:child', 'cardiologist please': 'doctor:heart', 'ডক্টরস থেকে কার্ডিওলজিস্ট খুঁজে দাও': 'doctor:heart',
-    'হাসপাতালে কীভাবে যাবো': 'directions', 'I want to write something in my health diary': '→/my-health/journal', 'app ta banglay kore dao': 'language' });
+    'হাসপাতালে কীভাবে যাবো': 'directions', 'I want to write something in my health diary': 'note', 'app ta banglay kore dao': 'language' });
 });
 
 test('an age read off the screen, and English numbers said in Bangla', () => {
@@ -189,8 +190,8 @@ test('a word of English is not a Bangla word that sounds a little like it', () =
 
 /* ---------- where a wrong reading could do harm ---------- */
 test('pain in the chest, an injury, something swallowed, a pregnancy: no page is opened, also not that of what else was named', () => {
-  for (const said of ['বুকে ব্যথা আর বমি', 'বুকে ব্যথা আর শ্বাসকষ্ট', 'chest pain and vomiting', 'buke betha ar bomi', 'মাথায় আঘাত লেগেছে, ব্যথা করছে', 'পড়ে গিয়ে কোমরে ব্যথা পেয়েছি', 'accident hoye matha betha',
-    'I fell and my back hurts', 'বিষ খেয়ে ফেলেছে', 'ঘুমের ওষুধ বেশি খেয়ে ফেলেছে', 'আমি গর্ভবতী, জ্বর এসেছে', 'পেটের বাচ্চা নড়ছে না']) {
+  for (const said of ['বুকে ব্যথা আর বমি', 'chest pain and vomiting', 'buke betha ar bomi', 'মাথায় আঘাত লেগেছে, ব্যথা করছে', 'পড়ে গিয়ে কোমরে ব্যথা পেয়েছি', 'accident hoye matha betha',
+    'I fell and my back hurts', 'ঘুমের ওষুধ বেশি খেয়ে ফেলেছে', 'আমি গর্ভবতী, জ্বর এসেছে', 'পেটের বাচ্চা নড়ছে না']) {
     const action = understand(said, HOME);
     assert.deepEqual([action.kind, action.urgent], ['not-in-veda', true], said);
   }

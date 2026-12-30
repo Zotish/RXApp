@@ -345,12 +345,25 @@ const lieOf = (group) => {
   const at = { lat: middle(group.map((h) => h.lat)), lon: middle(group.map((h) => h.lon)) };
   return { ...at, usual: middle(group.map((h) => km(h, at))) };
 };
+/* A thana of a city is a few kilometres across: there, 10 km from its middle is another part of the town. "Labaid Cardiac Hospital"
+   of Dhanmondi had its pin 5 km off, and many rows of Dhaka and Chattogram have the point the registry's own map opens with. Such a
+   thana is known by having next to no village clinics in the whole registry. Of its rows more than 4 km from its middle, and more than four times as far as is usual
+   there, every one whose true place the map knows was typed in wrongly (6 of 6); of the others, 19 of 245 are. */
+const rowsOf = new Map(); // "district/upazila" → how many rows the registry has there, and how many of them are a village's
+for (const r of registry) {
+  const key = `${district(spaced(r.District))}/${spaced(r.Upazila)}`;
+  if (!rowsOf.has(key)) rowsOf.set(key, [0, 0]);
+  rowsOf.get(key)[0] += 1;
+  if (/^(Community Clinic|Union )/.test(r.Type)) rowsOf.get(key)[1] += 1;
+}
+const inACity = (key, group, lie) => rowsOf.has(key) && group.length >= 8 && lie.usual < 2.5 && rowsOf.get(key)[1] < rowsOf.get(key)[0] / 20;
 const farFromItsOwn = (groupOf, least, floorKm, times) => {
   const far = new Set();
-  for (const group of groupsBy(groupOf).values()) {
+  for (const [key, group] of groupsBy(groupOf)) {
     if (group.length < least) continue;
     const lie = lieOf(group);
-    for (const h of group) if (km(h, lie) > Math.max(floorKm, times * lie.usual)) far.add(h);
+    const reach = inACity(key, group, lie) ? Math.max(4, 4 * lie.usual) : Math.max(floorKm, times * lie.usual);
+    for (const h of group) if (km(h, lie) > reach) far.add(h);
   }
   return far;
 };
@@ -616,11 +629,15 @@ const indexed = (place) => {
 };
 const keptById = new Map();
 const colleges30 = []; // every kept place that is named as a medical college
+/* "… (Uttara, Unit- 1)" and "… (Uttara, Unit- 02)" are two houses of one laboratory, 3 km apart. */
+const unitOf = (h) => Number((/\b(?:unit|branch)\W{0,3}0?(\d)\b/i.exec(h.name) || [])[1] || 0);
+const otherUnit = (a, b) => unitOf(a) > 0 && unitOf(b) > 0 && unitOf(a) !== unitOf(b) && (a.rough || b.rough || km(a, b) > 0.15);
 function twinOf(place) {
   if (keptById.has(place.id)) return keptById.get(place.id); // the same map object, from the export and from a search by name
   const registered = fromRegistryId(place);
   // A place known by its area only has no position to compare: only its name can say it is listed already.
   for (const k of place.rough ? [] : cells.near(place, 2)) {
+    if (otherUnit(k, place)) continue;
     const [apart, both] = [km(k, place), fromRegistryId(k) && registered];
     // Overture's pin and another's on the same spot: one name, however it is spelt or in whichever script, is one
     // place; so is one telephone number. A very short name must stand on the very same spot.
@@ -642,7 +659,7 @@ function twinOf(place) {
       pins is the doubtful one. Two registry rows, or two entries of the map, must also name one upazila. */
   const within = (k, reachKm = 20) => {
     const overtures = fromOvertureId(k) || fromOvertureId(place);
-    if (overtures && twoSorts(k, place)) return false;
+    if ((overtures && twoSorts(k, place)) || otherUnit(k, place)) return false;
     return km(k, place) <= reachKm && (overtures || fromRegistryId(k) !== registered || k.upazila === place.upazila);
   };
   // One of Overture's medical colleges within 30 km of a listed one that is called the same is that college: its
@@ -664,7 +681,7 @@ function twinOf(place) {
   // two branches. Village clinics are left alone: two of one union often give one number, and are two clinics.
   if (place.phone && !VILLAGE.has(place.kind)) {
     for (const k of byNumber.get(place.phone) || []) {
-      if (k === place || VILLAGE.has(k.kind) || k.district !== place.district || twoSorts(k, place)) continue;
+      if (k === place || VILLAGE.has(k.kind) || k.district !== place.district || twoSorts(k, place) || otherUnit(k, place)) continue;
       if (fromRegistryId(k) && registered && k.upazila !== place.upazila) continue;
       if (sameCore(k, place) || speltAlike(k, place, 2) || soundsAlike(k, place, 2) || soundsWithin(k, place)) return k;
     }
@@ -770,7 +787,7 @@ for (const row of [...adrift, ...nowhere]) {
   const pins = new Set();
   if (telling(row)) for (const k of byCore.get(`${row.district}|${row.core}`) || []) pins.add(k);
   for (const sound of tellingSounds(row)) for (const k of bySound.get(`${row.district}|${sound}`) || []) if (fromOvertureId(k)) pins.add(k);
-  const there = [...pins].filter((k) => !fromRegistryId(k) && km(k, lie) <= reach && !twoSorts(k, row));
+  const there = [...pins].filter((k) => !fromRegistryId(k) && km(k, lie) <= reach && !twoSorts(k, row) && !otherUnit(k, row));
   if (there.length !== 1) continue;
   takeFrom(there[0], row);
   // A page on its town's point now has the row's upazila, and is listed in the middle of that.

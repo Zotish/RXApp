@@ -37,6 +37,8 @@ const pad = (n) => String(n).padStart(2, '0');
 
 /** Local calendar day as YYYY-MM-DD. */
 export const isoDay = (date = new Date()) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+/** Local day and minute, "2026-12-29 08:05": these sort and compare as text. */
+export const isoMinute = (date = new Date()) => `${isoDay(date)} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 
 export function addDays(iso, days) {
   const d = new Date(`${iso}T12:00:00`);
@@ -66,12 +68,14 @@ export function emptyCare() {
     sample: false,
     activePerson: 'self',
     people: [{ ...SELF }],
-    reminders: [], // { id, owner, kind: 'task' | 'medicine', name, times: ['09:00'], detail }
+    reminders: [], // { id, owner, kind: 'task' | 'medicine', name, times: ['09:00'], detail, since, paused? }
     done: [], // 'YYYY-MM-DD|reminderId|HH:MM', today only
+    putAway: [], // the same, for a reminder whose line at the top of the app was closed without a tick
     notes: [], // { id, owner, title, body, date }
     records: [], // { id, owner, name, kind, date, file?: { name, type, size } }
-    visitQuestion: '',
+    visitQuestions: {}, // what each person wants to ask the doctor, by the person's id
     visitIncluded: ['notes', 'records'],
+    drafts: {}, // what was typed on a form and not saved yet: 'person|form' → its boxes
     checks: [], // { id, owner, condition, name, age, at, sent }: saved symptom checks; `sent` once the account has it
     savedGuides: [],
     savedFacilities: [], // { id, name, type, lat, lon, phone, … }
@@ -107,7 +111,7 @@ export function sampleCare(today = isoDay()) {
       { id: 'r1', owner: 'self', name: 'Previous visit summary', kind: 'Visit summary', date: on(-13) },
       { id: 'r2', owner: 'self', name: 'Sample test report', kind: 'Test report', date: on(-11) },
     ],
-    visitQuestion: 'What should I bring to my next appointment?',
+    visitQuestions: { self: 'What should I bring to my next appointment?' },
     savedDoctors: [{ id: CHAMBER_DOCTOR_ID, name: 'Sample doctor A', specialization: 'General medicine' }],
     readiness: [true, false, false],
     clinic: { name: SAMPLE_CLINIC_NAME, hours: 'Sat–Thu · 9 AM–5 PM', plan: 'Solo', role: 'Doctor' },
@@ -150,6 +154,8 @@ export function parseCare(raw) {
   };
   if (!state.people.some((p) => p.id === 'self')) state.people = [{ ...SELF }, ...state.people];
   if (!canUse(state, state.activePerson)) state.activePerson = 'self';
+  // There was one question for the whole family. It stays with the person whose profile it was last shown on.
+  if (!saved.visitQuestions && typeof saved.visitQuestion === 'string' && saved.visitQuestion) state.visitQuestions = { [state.activePerson]: saved.visitQuestion };
   return state;
 }
 
@@ -188,6 +194,7 @@ export const switchPerson = (state, id) => (canUse(state, id) ? { ...state, acti
 export function removePerson(state, id) {
   if (id === 'self') return state;
   const keep = (items) => items.filter((x) => x.owner !== id);
+  const without = (entries, gone) => Object.fromEntries(Object.entries(entries).filter(([key]) => !gone(key)));
   return {
     ...state,
     people: state.people.filter((p) => p.id !== id),
@@ -196,6 +203,8 @@ export function removePerson(state, id) {
     notes: keep(state.notes),
     records: keep(state.records),
     checks: keep(state.checks),
+    visitQuestions: without(state.visitQuestions, (key) => key === id),
+    drafts: without(state.drafts, (key) => key.startsWith(`${id}|`)),
   };
 }
 
@@ -243,34 +252,40 @@ export function mergeCare(account, guest) {
     savedFacilities: byId(account.savedFacilities, guest.savedFacilities),
     savedDoctors: byId(account.savedDoctors, guest.savedDoctors),
     readiness: account.readiness.map((ticked, i) => ticked || Boolean(guest.readiness[i])),
-    visitQuestion: account.visitQuestion || guest.visitQuestion,
+    visitQuestions: { ...guest.visitQuestions, ...Object.fromEntries(Object.entries(account.visitQuestions).filter(([, text]) => text)) },
+    drafts: { ...guest.drafts, ...account.drafts },
     bookings: byId(account.bookings, guest.bookings),
   };
 }
 
 /* ---------- reminders and today ---------- */
-export const addReminder = (state, reminder) => ({
+/* `since` is when a reminder was set, or last changed: an hour of today that was over by then was not missed. */
+export const addReminder = (state, reminder, now = new Date()) => ({
   ...state,
-  reminders: [...state.reminders, { kind: 'task', owner: state.activePerson, detail: '', ...reminder }],
+  reminders: [...state.reminders, { kind: 'task', owner: state.activePerson, detail: '', since: isoMinute(now), ...reminder }],
 });
 
-/** Saves one reminder per medicine; setting it again replaces the old times. */
-export function saveMedicineReminders(state, { names, times, detail }) {
+/** Saves one reminder for each of the `medicines` ({ name, times }), each at its own times; setting one again replaces its old times. */
+export function saveMedicineReminders(state, { medicines, detail }, now = new Date()) {
+  const names = medicines.map((m) => m.name);
   const others = state.reminders.filter((r) => !(r.kind === 'medicine' && r.owner === state.activePerson && names.includes(r.name)));
-  const added = names.map((name) => ({ id: newId('rem'), owner: state.activePerson, kind: 'medicine', name, detail, times: [...times].sort() }));
+  const added = medicines.map(({ name, times }) => ({ id: newId('rem'), owner: state.activePerson, kind: 'medicine', name, detail, times: [...times].sort(), since: isoMinute(now) }));
   return { ...state, reminders: [...others, ...added] };
 }
 
-export const updateReminder = (state, id, change) => ({
+const notOf = (id) => (key) => key.split('|')[1] !== id;
+export const updateReminder = (state, id, change, now = new Date()) => ({
   ...state,
-  reminders: state.reminders.map((r) => (r.id === id ? { ...r, ...change } : r)),
-  done: state.done.filter((d) => d.split('|')[1] !== id), // its times may have moved, so today starts again
+  reminders: state.reminders.map((r) => (r.id === id ? { ...r, ...change, since: isoMinute(now) } : r)),
+  done: state.done.filter(notOf(id)), // its times may have moved, so today starts again
+  putAway: state.putAway.filter(notOf(id)),
 });
 
 export const removeReminder = (state, id) => ({
   ...state,
   reminders: state.reminders.filter((r) => r.id !== id),
-  done: state.done.filter((d) => d.split('|')[1] !== id),
+  done: state.done.filter(notOf(id)),
+  putAway: state.putAway.filter(notOf(id)),
 });
 
 const doneKey = (day, id, time) => `${day}|${id}|${time}`;
@@ -282,9 +297,30 @@ export function toggleDone(state, { id, time }, today = isoDay()) {
   return { ...state, done: current.includes(key) ? current.filter((d) => d !== key) : [...current, key] };
 }
 
+/**
+ * The reminders of today whose time has come and that nobody has ticked or put away, the latest first. Everybody's,
+ * as the alerts are. This is what the line at the top of the app shows, so a reminder that came while the app was
+ * closed, or that was on the screen for two seconds, is not lost.
+ */
+export function waitingItems(state, now = new Date()) {
+  if (!state.notifications) return [];
+  const [today, time] = isoMinute(now).split(' ');
+  return state.reminders
+    .filter((r) => !r.paused)
+    .flatMap((r) => r.times.filter((at) => at <= time && `${today} ${at}` >= (r.since || '')).map((at) => ({ id: r.id, owner: r.owner, name: r.name, kind: r.kind, time: at })))
+    .filter((x) => ![...state.done, ...state.putAway].includes(doneKey(today, x.id, x.time)))
+    .sort((a, b) => b.time.localeCompare(a.time));
+}
+/** Closes the line at the top for these items. They stay unticked in Today. */
+export const putAway = (state, items, today = isoDay()) => ({
+  ...state,
+  putAway: [...new Set([...state.putAway.filter((d) => d.startsWith(`${today}|`)), ...items.map((x) => doneKey(today, x.id, x.time))])],
+});
+
 /** Everything the current person has to do today, in time order: one entry per reminder time. */
 export function todayItems(state, today = isoDay()) {
   return owned(state.reminders, state)
+    .filter((r) => !r.paused)
     .flatMap((r) => r.times.map((time) => ({
       id: r.id, name: r.name, kind: r.kind, detail: r.detail, time, done: state.done.includes(doneKey(today, r.id, time)),
     })))
@@ -298,7 +334,23 @@ export function saveNote(state, { id, title, body }, today = isoDay()) {
   }
   return { ...state, notes: [{ id, owner: state.activePerson, title, body, date: today }, ...state.notes] };
 }
+const NOTE_LINE = 44;
+/** What a note is listed by: its title, or the beginning of what was written when it was given none. */
+export function noteTitle({ title, body }) {
+  if (title) return title;
+  const line = String(body || '').trim().split('\n')[0];
+  return line.length > NOTE_LINE ? `${line.slice(0, NOTE_LINE).replace(/\s+\S*$/, '')}…` : line;
+}
 export const removeNote = (state, id) => ({ ...state, notes: state.notes.filter((n) => n.id !== id) });
+
+/** What was typed on a form of the person in use and not saved yet (useDraft.js). `boxes` null: there is nothing to keep any more. */
+export const draftOf = (state, form) => state.drafts[`${state.activePerson}|${form}`] || null;
+export function saveDraft(state, form, boxes) {
+  const key = `${state.activePerson}|${form}`;
+  const { [key]: old, ...others } = state.drafts;
+  if (boxes) return { ...state, drafts: { ...others, [key]: boxes } };
+  return old ? { ...state, drafts: others } : state;
+}
 
 /** `file` says what is attached ({ name, type, size }); the photo or file itself is kept apart, see documentFiles.js. */
 export const addRecord = (state, { id, name, kind, date, file = null }) => ({
@@ -314,7 +366,9 @@ export const setRecordFile = (state, id, file) => ({
 });
 export const removeRecord = (state, id) => ({ ...state, records: state.records.filter((r) => r.id !== id) });
 
-export const saveVisitQuestion = (state, visitQuestion) => ({ ...state, visitQuestion });
+/** What the person in use wants to ask the doctor. Each person of the family has their own. */
+export const visitQuestion = (state) => state.visitQuestions[state.activePerson] || '';
+export const saveVisitQuestion = (state, text) => ({ ...state, visitQuestions: { ...state.visitQuestions, [state.activePerson]: text } });
 export const toggleVisitPart = (state, part) => ({
   ...state,
   visitIncluded: state.visitIncluded.includes(part) ? state.visitIncluded.filter((x) => x !== part) : [...state.visitIncluded, part],
@@ -343,6 +397,8 @@ export function setVoiceAlerts(state, patch) {
   if (onlyWhenOn && !state.voiceAlerts.enabled) return state;
   return { ...state, voiceAlerts: { ...state.voiceAlerts, ...patch } };
 }
+/** The hours without spoken alerts, told by voice. They are kept also while the alerts are off, for when they are turned on. */
+export const setQuietHours = (state, quietStart, quietEnd) => ({ ...state, voiceAlerts: { ...state.voiceAlerts, quiet: true, quietStart, quietEnd } });
 export const toggleAlertKind = (state, kind) => setVoiceAlerts(state, {
   types: { ...state.voiceAlerts.types, [kind]: !state.voiceAlerts.types[kind] },
 });
@@ -453,8 +509,8 @@ export function rememberAppointments(state, upcoming) {
   return JSON.stringify(upcoming) === JSON.stringify(state.upcoming) ? state : { ...state, upcoming };
 }
 
-export function addBooking(state, { id, doctor, date, time, notes = '', name = 'Demo user' }) {
-  const booking = { id, doctor_id: doctor.id, doctor_name: doctor.name, date, time, notes, status: 'pending' };
+export function addBooking(state, { id, doctor, date, time, notes = '', name = 'Demo user', forName = '' }) {
+  const booking = { id, doctor_id: doctor.id, doctor_name: doctor.name, date, time, notes, for_name: forName, fee: doctor.consultation_fee, status: 'pending' };
   const inbox = doctor.id === CHAMBER_DOCTOR_ID
     ? [{ id, name, date, time, status: 'Pending' }, ...state.inbox]
     : state.inbox;

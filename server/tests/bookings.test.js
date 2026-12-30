@@ -553,3 +553,68 @@ describe('alerts', () => {
     assert.equal(await t.db.prepare("SELECT 1 FROM alert_devices WHERE endpoint LIKE '%/gone'").get(), undefined);
   });
 });
+
+describe('whom a visit is for, what it costs, and another time for it', () => {
+  const at = (id) => t.db.prepare('SELECT * FROM consultations WHERE id = ?').get(id);
+  const move = (token, id, scheduledAt) => t.request('PUT', `/public/consultations/${id}/time`, { token, body: { scheduled_at: scheduledAt } });
+  const answer = (id, what) => t.request('PUT', `/public/consultations/${id}/answer`, { token: doctor.token, body: { answer: what } });
+
+  test('a visit booked for a member of the family carries that name to the doctor and the admin', async () => {
+    const patient = await t.registerUser({ name: 'Rahim Uddin' });
+    next += 1;
+    const { body } = await request(patient, { doctor_id: doctor.id, scheduled_at: slotAt(next), for_name: ' Rokeya Begum ' });
+    const own = (await listFor(patient.token)).find((c) => c.id === body.id);
+    assert.equal(own.for_name, 'Rokeya Begum');
+    const theirs = (await listFor(doctor.token)).find((c) => c.id === body.id);
+    assert.deepEqual([theirs.patient_name, theirs.booked_by], ['Rokeya Begum', 'Rahim Uddin']);
+    const all = (await t.request('GET', '/admin/consultations', { token: admin })).body.consultations.find((c) => c.id === body.id);
+    assert.deepEqual([all.for_name, all.user_name], ['Rokeya Begum', 'Rahim Uddin']);
+    const mine = await book(patient);
+    const forMe = (await listFor(doctor.token)).find((c) => c.id === mine);
+    assert.deepEqual([forMe.patient_name, forMe.booked_by], ['Rahim Uddin', null]);
+  });
+
+  test('the fee is the one the visit was booked at', async () => {
+    const patient = await t.registerUser();
+    await t.db.prepare('UPDATE doctors SET consultation_fee = 500 WHERE id = ?').run(doctor.id);
+    const id = await book(patient);
+    await t.db.prepare('UPDATE doctors SET consultation_fee = 900 WHERE id = ?').run(doctor.id);
+    assert.equal((await listFor(patient.token)).find((c) => c.id === id).fee, 500);
+    await t.db.prepare('UPDATE consultations SET fee = NULL WHERE id = ?').run(id); // booked before fees were kept
+    assert.equal((await listFor(patient.token)).find((c) => c.id === id).fee, 900);
+    await t.db.prepare('UPDATE doctors SET consultation_fee = 0 WHERE id = ?').run(doctor.id);
+  });
+
+  test('another time: the old one is free again, and the doctor answers anew', async () => {
+    const patient = await t.registerUser();
+    const id = await book(patient, 'Cough');
+    const before = (await at(id)).scheduled_at;
+    assert.equal((await answer(id, 'confirm')).status, 200);
+    next += 1;
+    const later = slotAt(next);
+    assert.equal((await move(patient.token, id, later)).status, 200);
+    const now = await at(id);
+    assert.deepEqual([now.scheduled_at, now.status, now.notes], [later, 'pending', 'Cough']);
+    const { body } = await t.request('GET', `/public/doctors/${doctor.id}/taken`);
+    assert.ok(body.taken.includes(later) && !body.taken.includes(before));
+    assert.equal((await listFor(patient.token)).find((c) => c.id === id).meeting_link, null, 'no link until the doctor has said yes to the new time');
+  });
+
+  test('a time that is taken, past, or not the doctor\'s, and a visit that is over or somebody else\'s, stay as they are', async () => {
+    const patient = await t.registerUser();
+    const other = await t.registerUser();
+    const id = await book(patient);
+    const theirs = await book(other);
+    const before = (await at(id)).scheduled_at;
+    assert.equal((await move(patient.token, id, (await at(theirs)).scheduled_at)).status, 409);
+    assert.equal((await move(patient.token, id, before)).status, 409, 'its own time is no other time');
+    assert.equal((await move(patient.token, id, '2020-01-01T04:00:00.000Z')).status, 400);
+    assert.equal((await move(patient.token, id, slotAt(next + 1).replace(/T\d\d/, 'T01'))).status, 400);
+    assert.equal((await move(other.token, id, slotAt(next + 1))).status, 404);
+    assert.equal((await move(undefined, id, slotAt(next + 1))).status, 401);
+    assert.equal((await at(id)).scheduled_at, before);
+    await t.request('PUT', `/public/consultations/${id}/cancel`, { token: patient.token });
+    assert.equal((await move(patient.token, id, slotAt(next + 1))).status, 400);
+    assert.equal((await at(id)).status, 'cancelled');
+  });
+});

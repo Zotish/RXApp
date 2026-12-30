@@ -2,6 +2,7 @@
    as a spoken one (understand.js). */
 import { useState } from 'react';
 import { useVoice } from '../../context/VoiceContext';
+import useChooseLanguage from '../../features/account/useChooseLanguage.js';
 import { destinationFor } from '../../features/voice/understand.js';
 import { useLang } from '../../i18n/LanguageContext';
 import Icon from '../../ui/Icon';
@@ -19,6 +20,7 @@ export default function VoiceControl() {
     voiceEnabled, speaking, listening, heard, said, notice, voiceLanguage,
     toggleVoice, setVoiceLanguage, startListening, stopSpeaking, executeCommand,
   } = useVoice();
+  const chooseLanguage = useChooseLanguage();
   const showToast = useToast();
   const [command, setCommand] = useState('');
   const [supported] = useState(speechSupported);
@@ -55,10 +57,11 @@ export default function VoiceControl() {
         </button>
         <h1 className="voice-demo-title">{t('Voice control')}</h1>
         <p className="smallnote" role="status">{status}</p>
-        {/* The language voice hears and speaks. It is Bangla until English is chosen here, whatever language the screens are in. */}
+        {/* The language voice hears and speaks: Bangla until English is chosen, whatever language the screens are in. Choosing one here
+            changes the screens as well, so that nobody who taps "বাংলা" is left with English to read. */}
         <div className="segment voice-language" role="group" aria-label={t('Voice language')}>
           {LANGUAGES.map(([id, name]) => (
-            <button key={id} type="button" lang={id} className={voiceLanguage === id ? 'active' : undefined} aria-pressed={voiceLanguage === id} onClick={() => setVoiceLanguage(id)}>{name}</button>
+            <button key={id} type="button" lang={id} className={voiceLanguage === id ? 'active' : undefined} aria-pressed={voiceLanguage === id} onClick={() => { setVoiceLanguage(id); chooseLanguage(id); }}>{name}</button>
           ))}
         </div>
         {heard && <p className="smallnote">{t('You said:')} “{heard}”</p>}

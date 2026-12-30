@@ -2,8 +2,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  bothNames, contentWords, controlSaid, dateSaid, fieldSaid, inEnglish, isConsequential, needsAFinger, ordinalSaid, switchSaid, timeSaid, valueFor, writeSaid,
+  bothNames, contentWords, controlSaid, fieldSaid, inEnglish, isConsequential, needsAFinger, ordinalSaid, switchSaid, valueFor, writeSaid,
 } from './controls.js';
+import { dateSaid, timeSaid } from './times.js';
 import { consonants } from './words.js';
 
 const control = (name, kind = 'button', row = false) => ({ names: bothNames(name), kind, row });

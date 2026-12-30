@@ -6,8 +6,9 @@ import { AREAS, LOADERS, OWN_AREAS, SNAPSHOT } from '../../data/hospitals/index.
 import { cellOf } from './cells.js';
 import {
   countryPlace, decode, divisionAt, divisionNear, divisionsAt, isCountryId, loadAll, loadAround, loadDivision, loadedCount, loadedPlaces,
-  ownArea, placesInDivision, placesMatching, placesWithin,
+  ownArea, placesInDivision, placesWithin,
 } from './country.js';
+import { findPlaces } from './searchNames.js';
 import { directionsUrl, distanceKm, savedFor } from './hospitals.js';
 import { KINDS, isCarePlace, isPersonsName, statedKind } from './placeRules.js';
 
@@ -174,7 +175,7 @@ test('an area is said in Bangla as far as its Bangla names are known', () => {
   assert.deepEqual([sameName.area, sameName.area_bn], ['Biral, Dinajpur', 'বিরল, দিনাজপুর'], 'a union called like its upazila is said once here too');
   // It is searched for on the map in English, which every map service reads.
   assert.equal(byUnion.search, 'Haljay Community Clinic, Rani Pukur, Biral, Dinajpur');
-  assert.deepEqual(placesMatching([byUnion, half], 'রানীপুকুর').map((h) => h.id), ['gov-1'], 'and is found by its Bangla name');
+  assert.deepEqual(findPlaces([byUnion, half], 'রানীপুকুর').map(({ place }) => place.id), ['gov-1'], 'and is found by its Bangla name');
   // A file from before the Bangla names came still reads: nothing is said twice.
   const [old] = decode('rangpur', { DISTRICTS: file.DISTRICTS, UPAZILAS: file.UPAZILAS, PLACES: file.PLACES });
   assert.equal(old.area_bn, undefined);
@@ -268,13 +269,10 @@ test('a saved Dhaka hospital is not in the list a second time', () => {
   for (const h of bangladeshHospitals) assert.ok(distanceKm([h.lat, h.lon], CITIES.dhaka) < 25, `${h.name} is in or near Dhaka`);
 });
 
-test('places are found by distance, by words and by id', () => {
+test('places are found by distance and by id', () => {
   const near = placesWithin(all, CITIES.sylhet, 2);
   assert.ok(near.length > 0 && near.every((h) => distanceKm(CITIES.sylhet, [h.lat, h.lon]) <= 2));
   assert.ok(placesWithin(all, CITIES.sylhet, 5).length >= near.length);
-  assert.ok(placesMatching(all, 'Sylhet').length > 20);
-  assert.ok(placesMatching(all, 'eye hospital').length > 5);
-  assert.deepEqual(placesMatching(all, 'ab'), []);
   assert.equal(countryPlace(all[0].id).name, all[0].name);
   assert.equal(countryPlace('osm-n0'), null);
 });

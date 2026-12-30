@@ -173,17 +173,33 @@ describe('profile', () => {
     const u = await t.registerUser({ phone: '+8801711000000' });
     const cleared = await t.request('PUT', '/auth/profile', { token: u.token, body: { phone: '' } });
     assert.equal(cleared.body.user.phone, null);
-    const bad = await t.request('PUT', '/auth/profile', { token: u.token, body: { phone: 'call me' } });
-    assert.equal(bad.status, 400);
+    for (const phone of ['call me', '99999999999', '123456789012345']) {
+      assert.equal((await t.request('PUT', '/auth/profile', { token: u.token, body: { phone } })).status, 400, phone);
+    }
+    const bangla = await t.request('PUT', '/auth/profile', { token: u.token, body: { phone: '০১৭১১-০০০০০০' } });
+    assert.equal(bangla.body.user.phone, '+8801711000000', 'Bangla digits are a number too, and every number is kept one way');
   });
 
   test('email change is validated and must be unique', async () => {
     const a = await t.registerUser();
     const b = await t.registerUser();
-    const taken = await t.request('PUT', '/auth/profile', { token: a.token, body: { email: b.user.email.toUpperCase() } });
+    const taken = await t.request('PUT', '/auth/profile', { token: a.token, body: { email: b.user.email.toUpperCase(), currentPassword: a.password } });
     assert.equal(taken.status, 409);
     const invalid = await t.request('PUT', '/auth/profile', { token: a.token, body: { email: 'not-an-email' } });
     assert.equal(invalid.status, 400);
+  });
+
+  test('a new email takes the password, because it is what the person signs in with', async () => {
+    const u = await t.registerUser();
+    const change = (body) => t.request('PUT', '/auth/profile', { token: u.token, body });
+    const next = `new-${u.user.email}`;
+    const without = await change({ name: 'Asha', email: next });
+    assert.deepEqual([without.status, without.body.error], [400, 'Enter your current password to change your email']);
+    assert.equal((await change({ email: next, currentPassword: 'not-it-1234' })).status, 400);
+    assert.equal((await t.request('GET', '/auth/me', { token: u.token })).body.user.email, u.user.email, 'nothing was changed');
+    assert.equal((await change({ name: 'Asha', email: u.user.email.toUpperCase() })).status, 200, 'the same email sent along with a new name needs none');
+    assert.equal((await change({ email: next, currentPassword: u.password })).body.user.email, next);
+    assert.equal((await t.request('POST', '/auth/login', { body: { email: next, password: u.password } })).status, 200);
   });
 
   test('language must be supported', async () => {

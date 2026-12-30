@@ -69,7 +69,7 @@ test('removing a family profile removes what was saved under it', () => {
 });
 
 test('today lists every reminder time in order, and ticks only count for that day', () => {
-  let s = care.saveMedicineReminders(sample(), { names: ['Tab. A'], times: ['20:00', '08:00'], detail: 'Fever' });
+  let s = care.saveMedicineReminders(sample(), { medicines: [{ name: 'Tab. A', times: ['20:00', '08:00'] }], detail: 'Fever' });
   assert.deepEqual(care.todayItems(s, TODAY).map((x) => x.time), ['08:00', '09:00', '17:00', '20:00']);
   s = care.toggleDone(s, { id: 't1', time: '09:00' }, TODAY);
   assert.equal(care.todayItems(s, TODAY).filter((x) => x.done).length, 1);
@@ -79,10 +79,60 @@ test('today lists every reminder time in order, and ticks only count for that da
   assert.equal(care.toggleDone(s, { id: 't1', time: '09:00' }, TODAY).done.length, 0, 'ticking again unticks');
 });
 
-test('setting a medicine reminder again replaces its times', () => {
-  let s = care.saveMedicineReminders(care.emptyCare(), { names: ['Tab. A', 'Tab. B'], times: ['08:00'], detail: '' });
-  s = care.saveMedicineReminders(s, { names: ['Tab. A'], times: ['21:00'], detail: '' });
-  assert.deepEqual(s.reminders.map((r) => [r.name, r.times.join()]), [['Tab. B', '08:00'], ['Tab. A', '21:00']]);
+test('each medicine is reminded of at its own times, and setting one again replaces them', () => {
+  let s = care.saveMedicineReminders(care.emptyCare(), { medicines: [{ name: 'Tab. A', times: ['08:00', '20:00'] }, { name: 'Tab. B', times: ['20:00'] }], detail: '' });
+  assert.deepEqual(s.reminders.map((r) => [r.name, r.times.join()]), [['Tab. A', '08:00,20:00'], ['Tab. B', '20:00']]);
+  s = care.saveMedicineReminders(s, { medicines: [{ name: 'Tab. A', times: ['21:00'] }], detail: '' });
+  assert.deepEqual(s.reminders.map((r) => [r.name, r.times.join()]), [['Tab. B', '20:00'], ['Tab. A', '21:00']]);
+});
+
+test('a reminder that came while nobody looked waits until it is ticked or put away', () => {
+  const at = (time) => new Date(`${TODAY}T${time}:00`);
+  const waiting = (state, time) => care.waitingItems(state, at(time)).map((x) => `${x.name} ${x.time}`);
+  let s = care.addReminder(care.emptyCare(), { id: 'a', name: 'Napa', times: ['08:00', '20:00'] }, new Date('2026-12-01T10:00:00'));
+  assert.deepEqual(waiting(s, '07:59'), []);
+  assert.deepEqual(waiting(s, '08:00'), ['Napa 08:00']);
+  assert.deepEqual(waiting(s, '21:00'), ['Napa 20:00', 'Napa 08:00'], 'the latest first');
+  assert.deepEqual(waiting(care.toggleDone(s, { id: 'a', time: '08:00' }, TODAY), '12:00'), []);
+  s = care.putAway(s, care.waitingItems(s, at('12:00')), TODAY);
+  assert.deepEqual(waiting(s, '12:00'), [], 'closed without a tick');
+  assert.deepEqual(waiting(s, '20:00'), ['Napa 20:00'], 'the next time is a new one');
+  assert.equal(care.todayItems(s, TODAY).filter((x) => x.done).length, 0, 'and it is still to be done in Today');
+  // Set at noon for 8 in the morning: that hour is over, it was not missed.
+  assert.deepEqual(waiting(care.addReminder(care.emptyCare(), { id: 'b', name: 'New', times: ['08:00', '13:00'] }, at('12:00')), '14:00'), ['New 13:00']);
+  assert.deepEqual(waiting({ ...s, notifications: false }, '20:00'), [], 'nothing when the person turned notifications off');
+});
+
+test('a paused reminder keeps its times and is not due until it goes on', () => {
+  let s = care.addReminder(care.emptyCare(), { id: 'a', name: 'Napa', times: ['08:00'] }, new Date('2026-12-01T10:00:00'));
+  s = care.updateReminder(s, 'a', { paused: true });
+  assert.deepEqual(care.todayItems(s, TODAY), []);
+  assert.deepEqual(care.waitingItems(s, new Date(`${TODAY}T09:00:00`)), []);
+  assert.deepEqual(care.updateReminder(s, 'a', { paused: false }).reminders[0].times, ['08:00']);
+});
+
+test('what was typed and not saved is kept for the person and the form it was typed on', () => {
+  let s = care.addPerson(care.emptyCare(), { id: 'ma', name: 'Ma', role: 'Family member' });
+  s = care.saveDraft(s, 'note|new', { title: 'Sugar', body: '7.8' });
+  assert.deepEqual(care.draftOf(s, 'note|new'), { title: 'Sugar', body: '7.8' });
+  const ma = care.switchPerson(care.setAccess(s, { id: 'ma', access: true }), 'ma');
+  assert.equal(care.draftOf(ma, 'note|new'), null, 'not on another person’s form');
+  assert.equal(care.draftOf(care.saveDraft(s, 'note|new', null), 'note|new'), null);
+  assert.equal(care.saveDraft(care.emptyCare(), 'note|new', null).drafts['self|note|new'], undefined);
+  assert.deepEqual(care.parseCare(JSON.stringify(s)).drafts, s.drafts, 'also after the app was closed');
+});
+
+test('each person of the family has their own questions for the doctor', () => {
+  let s = care.setAccess(care.addPerson(care.emptyCare(), { id: 'ma', name: 'Ma', role: 'Family member' }), { id: 'ma', access: true });
+  s = care.saveVisitQuestion(s, 'Mine');
+  s = care.saveVisitQuestion(care.switchPerson(s, 'ma'), 'About her pressure');
+  assert.equal(care.visitQuestion(s), 'About her pressure');
+  assert.equal(care.visitQuestion(care.switchPerson(s, 'self')), 'Mine');
+  assert.deepEqual(care.removePerson(s, 'ma').visitQuestions, { self: 'Mine' });
+  // One question for everybody, from an earlier version, stays with the profile it was last seen on.
+  const old = { ...care.emptyCare(), visitQuestion: 'Old question' };
+  delete old.visitQuestions;
+  assert.equal(care.visitQuestion(care.parseCare(JSON.stringify(old))), 'Old question');
 });
 
 test('medicine reminders from earlier versions are brought in once', () => {
@@ -151,7 +201,7 @@ test('what a guest saved joins the account that signs in, and nothing is added t
   assert.deepEqual(merged.savedFacilities.map((h) => h.id), ['h1']);
   assert.deepEqual(merged.people.map((p) => p.id), ['self', 'person-g']);
   assert.deepEqual(merged.readiness, [false, true, false]);
-  assert.equal(merged.visitQuestion, 'Ask about sugar');
+  assert.equal(care.visitQuestion(merged), 'Ask about sugar');
   assert.equal(merged.notifications, false, 'the account keeps its own settings');
   // The same things on the phone a second time add nothing, and an empty guest changes nothing.
   assert.deepEqual(care.mergeCare(merged, guest), merged);
@@ -193,6 +243,8 @@ test('voice alert settings need notifications, and details need the main switch'
   const silent = care.setNotifications(off, false);
   assert.equal(care.setVoiceAlerts(silent, { enabled: true }).voiceAlerts.enabled, false);
   assert.equal(care.setVoiceAlerts(silent, { sample: 'task' }).voiceAlerts.sample, 'task', 'the preview still works');
+  const quiet = care.setQuietHours(off, '23:00', '06:00').voiceAlerts;
+  assert.deepEqual([quiet.enabled, quiet.quiet, quiet.quietStart, quiet.quietEnd], [false, true, '23:00', '06:00'], 'the hours that were told are kept for when the alerts are on');
 });
 
 test('follow-up status depends on the day', () => {

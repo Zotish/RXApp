@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useVoice } from '../../context/VoiceContext';
+import { isEmail, phoneNumber } from '../../features/account/contactRules.js';
 import { MIN_NAME_LENGTH, MIN_PASSWORD_LENGTH, isEasyPassword } from '../../features/account/passwordRules.js';
 import { useLang } from '../../i18n/LanguageContext';
 import { safeRedirect } from '../../utils/format';
@@ -27,7 +28,7 @@ export default function AuthPage() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [forgot, setForgot] = useState(false);
-  const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
+  const set = (key) => (e) => { setForm((f) => ({ ...f, [key]: e.target.value })); setError(''); };
 
   // Signed in (just now, or already): continue to where they were going.
   useEffect(() => { if (user) navigate(redirectTo, { replace: true }); }, [user, navigate, redirectTo]);
@@ -58,9 +59,13 @@ export default function AuthPage() {
   const submit = async (e) => {
     e.preventDefault();
     setError('');
+    // The same rules as the server's, said here without waiting for it, and in the person's language: the browser's own
+    // messages are in the phone's (noValidate on the form turns them off).
+    if (registering && form.name.trim().length < MIN_NAME_LENGTH) { setError(t('Enter your full name.')); return; }
+    if (!isEmail(form.email)) { setError(serverText('Please enter a valid email address')); return; }
+    if (registering && form.phone.trim() && !phoneNumber(form.phone)) { setError(serverText('Please enter a valid phone number')); return; }
+    if (!form.password) { setError(t('Enter your password.')); return; }
     if (registering) {
-      // The same rules as the server's, said here without waiting for it.
-      if (form.name.trim().length < MIN_NAME_LENGTH) { setError(t('Enter your full name.')); return; }
       if (form.password.length < MIN_PASSWORD_LENGTH) { setError(t('The password must be at least 8 characters.')); return; }
       if (isEasyPassword(form.password)) { setError(t('This password is too easy to guess. Choose another one.')); return; }
     }
@@ -86,7 +91,7 @@ export default function AuthPage() {
   };
 
   return (
-    <form onSubmit={submit} key={registering ? 'register' : 'login'}>
+    <form onSubmit={submit} key={registering ? 'register' : 'login'} noValidate>
       <Title>{registering ? t('Create account') : t('Sign in')}</Title>
       {/* Sent here from "Apply to join": the page says why, or it looks like a wrong turn. */}
       {redirectTo.startsWith('/teleconsultation/apply') && <p className="section-copy">{t('To join as a doctor, first sign in or create an account.')}</p>}

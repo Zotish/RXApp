@@ -9,23 +9,19 @@ import { countryPlace, ownArea } from '../../features/nearby/country.js';
 import HospitalMap from '../../features/nearby/HospitalMap';
 import MapWithList from '../../features/nearby/MapWithList';
 import {
-  RADII_KM, directionsUrl, freshPlace, phoneNumbers, placeName, savedById, telHref,
+  RADII_KM, directionsUrl, freshPlace, phoneNumbers, placeName, placePath, savedById, telHref,
 } from '../../features/nearby/hospitals.js';
 import KindMark from '../../features/nearby/KindMark';
 import { KIND_NAMES, markOf } from '../../features/nearby/kinds.js';
-import { KINDS } from '../../features/nearby/placeRules.js';
+import { KINDS, takesAnybody } from '../../features/nearby/placeRules.js';
 import {
-  chooseArea, chooseKind, chooseQuery, findPlace, retryHospitals, retryLocation, searchEverywhere, startHospitals, useHospitals,
+  chooseArea, chooseKind, chooseQuery, findPlace, rememberList, retryHospitals, retryLocation, searchEverywhere, startHospitals, useHospitals,
 } from '../../features/nearby/useHospitals.js';
 import { useLang } from '../../i18n/LanguageContext';
 import Icon from '../../ui/Icon';
 import { Button, Detail, Empty, FilterButton, Loading, Row, SearchBar, Title } from '../../ui/kit';
 import Sheet from '../../ui/Sheet';
 import { useToast } from '../../ui/ToastContext';
-
-/** A place's own page. The address names the division its file is in, so a link sent to somebody opens without
-    looking through the whole country (useHospitals findPlace). */
-const placePath = (place) => `/nearby/${encodeURIComponent(place.id)}${place.division ? `?in=${encodeURIComponent(place.division)}` : ''}`;
 
 function usePlaceText() {
   const { t, bn, num } = useLang();
@@ -121,7 +117,7 @@ function KindSheet({ kind, onPick, onClose }) {
 
 export function Nearby() {
   const { t, bn, num } = useLang();
-  const { divisionName, nameOf } = usePlaceText();
+  const { distance, divisionName, nameOf } = usePlaceText();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [choosing, setChoosing] = useState(false);
@@ -150,17 +146,44 @@ export function Nearby() {
   const pick = (next) => { setChoosing(false); chooseArea(next); };
   const pickKind = (next) => { setFiltering(false); chooseKind(next); };
 
-  // Voice: "call" opens the first place of the list, and tells the assistant its name. The rest it does through the
-  // search itself (useHospitals.js), so that it also works before this screen is open.
+  // Voice: "call" opens the first place of the list, and tells the assistant its name; "which one is nearest?" is
+  // answered with its name and how far it is, once the person's own position is known. The rest the assistant does
+  // through the search itself (useHospitals.js), so that it also works before this screen is open.
   useEffect(() => {
+    // Whoever asks for the nearest one wants a hospital, and not the test centre next door or one for the eyes only: the list has every kind of place.
+    const [top] = listed;
+    const nearestOf = (...kinds) => {
+      if (query) return top;
+      const ofKind = listed.filter((place) => !place.rough && kinds.includes(markOf(place.type)));
+      return ofKind.find(takesAnybody) || ofKind[0] || top;
+    };
+    const first = nearestOf('hospital');
+    const orClinic = nearestOf('hospital', 'clinic');
+    const withNumber = (nearest) => listed.find((place) => !place.rough && markOf(place.type) === markOf(nearest?.type) && phoneNumbers(place).length && (query || takesAnybody(place))) || nearest;
     const onOpen = (e) => {
-      if (!listed[0]) return;
-      e.detail.name = nameOf(listed[0]);
-      open(listed[0]);
+      const nearest = e.detail.clinic ? orClinic : first;
+      const chosen = e.detail.top ? top : e.detail.call ? withNumber(nearest) : nearest; // "the first one" is the first line of the list
+      if (!chosen) return;
+      e.detail.name = nameOf(chosen);
+      e.detail.phone = phoneNumbers(chosen).length > 0;
+      if (chosen !== nearest && !e.detail.top && !phoneNumbers(nearest).length) e.detail.without = nameOf(nearest); // the nearest one has no number, and this is the next that has
+      open(chosen);
+    };
+    const onNearest = (e) => {
+      const nearest = e.detail.clinic ? orClinic : first;
+      if (!nearest || nearest.rough || !ready || usingDefault || status === 'loading') return;
+      e.detail.name = nameOf(nearest);
+      e.detail.distance = distance(nearest.km, nearest.unsure);
+      e.detail.hospital = markOf(nearest.type) === 'hospital';
     };
     window.addEventListener('voice-hospital-open', onOpen);
-    return () => window.removeEventListener('voice-hospital-open', onOpen);
-  }, [listed, open, nameOf]);
+    window.addEventListener('voice-nearest', onNearest);
+    return () => {
+      window.removeEventListener('voice-hospital-open', onOpen);
+      window.removeEventListener('voice-nearest', onNearest);
+    };
+  }, [listed, query, open, nameOf, distance, ready, usingDefault, status]);
+  useEffect(() => rememberList(listed), [listed]); // for "another one", said on a place's own page
 
   const picked = DIVISIONS.some((d) => d.id === area);
   const areaLabel = radiusKm
@@ -187,18 +210,24 @@ export function Nearby() {
       <button type="button" className="inline-link" onClick={retryLocation}>{t('Try again')}</button>
     </p>
   );
+  // The map has no search box: what was looked for in the list is named here, and a tap takes it away.
+  const chip = searching && onMap && (
+    <button type="button" className="searchchip" aria-label={t('Clear search')} onClick={() => { setTyped(''); chooseQuery(''); }}>
+      <span>{query.trim()}</span><Icon name="close" size={15} />
+    </button>
+  );
   // The filter stays in sight when the chosen kind has no place here, so the person can choose another.
-  const count = total > 0 && (
+  const count = total > 0 ? (
     <div className="countrow">
       <span className="label" role="status">
         <span>{listed.length === 1 ? t('1 place') : t('{n} places', { n: listed.length })}</span>
-        {searching && onMap && ` · “${query.trim()}”`}
         {status === 'loading' && ` · ${t('Updating…')}`}
         {status === 'failed' && ` · ${t('Live update failed')}`}
       </span>
+      {chip}
       <FilterButton name={t('Kind of place')} label={kind === 'all' ? t('All') : t(KIND_NAMES[kind][1])} onClick={() => setFiltering(true)} />
     </div>
-  );
+  ) : chip && <div className="countrow">{chip}</div>;
   const results = (
     <>
       {listed.length > 0 && drawn.places.length > 0 && <PlaceRows key={`${area}:${kind}:${searching ? query.trim() : ''}`} places={drawn.places} showDistance={drawn.showDistance} onOpen={open} />}

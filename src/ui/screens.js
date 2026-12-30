@@ -3,6 +3,7 @@
    path    route pattern
    id      screen name; veda.css uses it for a few per-screen sizes
    tab     which tab is highlighted
+   shared  opened from Home and from Profile alike: the tab the person came by stays lit (litTab)
    parent  where the back arrow goes when there is no history (none = a tab's
            first screen, which has no back arrow)
    ============================================= */
@@ -28,7 +29,7 @@ export const SCREENS = [
   screen('/', 'home', 'home'),
   screen('/symptom-checker', 'search', 'home', '/'),
   screen('/voice', 'voice', 'home', '/'),
-  screen('/body-map', 'body', 'profile', '/my-health'),
+  screen('/body-map', 'body', 'home', '/my-health'),
   screen('/my-health', 'mycare', 'home', '/'),
   screen('/my-health/today', 'today', 'home', '/my-health'),
   screen('/my-health/journal', 'journal', 'home', '/my-health'),
@@ -56,10 +57,10 @@ export const SCREENS = [
   screen('/profile/edit', 'edit', 'profile', '/profile'),
   screen('/profile/language', 'language', 'profile', '/profile'),
   screen('/login', 'auth', 'profile', '/profile'),
-  screen('/history', 'history', 'profile', '/my-health'),
-  screen('/report', 'report', 'profile', '/my-health'),
-  screen('/reminders', 'reminders', 'profile', '/my-health'),
-  screen('/reminders/new', 'reminder', 'profile', '/reminders'),
+  screen('/history', 'history', 'home', '/my-health'),
+  screen('/report', 'report', 'home', '/my-health'),
+  screen('/reminders', 'reminders', 'home', '/my-health'),
+  screen('/reminders/new', 'reminder', 'home', '/reminders'),
   screen('/appointments', 'appointments', 'profile', '/profile'),
   screen('/appointments/:id', 'appointment', 'profile', '/appointments'),
   screen('/settings', 'settings', 'profile', '/profile'),
@@ -71,9 +72,9 @@ export const SCREENS = [
   screen('/family', 'family', 'profile', '/profile'),
   screen('/family/new', 'familyAdd', 'profile', '/family'),
   screen('/family/:id', 'familyAccess', 'profile', '/family'),
-  screen('/documents', 'documents', 'profile', '/my-health'),
-  screen('/documents/new', 'documentAdd', 'profile', '/documents'),
-  screen('/documents/:id', 'documentDetail', 'profile', '/documents'),
+  screen('/documents', 'documents', 'home', '/my-health'),
+  screen('/documents/new', 'documentAdd', 'home', '/documents'),
+  screen('/documents/:id', 'documentDetail', 'home', '/documents'),
   // Follow-ups
   screen('/follow-ups', 'followups', 'profile', '/'),
   screen('/follow-ups/clinic', 'careLink', 'profile', '/follow-ups'),
@@ -94,10 +95,16 @@ export const SCREENS = [
   screen('/chamber/plans', 'chamberPlans', 'settings', '/chamber/settings'),
 ];
 
+/* My health and what belongs to it, Family, Documents and the visits are reached from Home and from Profile. */
+const SHARED = ['/my-health', '/body-map', '/history', '/report', '/reminders', '/documents', '/family', '/follow-ups', '/appointments'];
+const isShared = (path) => SHARED.some((area) => path === area || path.startsWith(`${area}/`));
+/** The tab to light on a screen. `last`: the tab of the last screen that belongs to one tab only. */
+export const litTab = (screen, last) => (screen.shared && ['home', 'profile'].includes(last) ? last : screen.tab);
+
 const toPattern = (path) => new RegExp(`^${path.replace(/:[a-z]+/g, '[^/]+')}/?$`);
 // Fixed paths first, so /family/new is not read as a family profile called "new".
 const ORDERED = [...SCREENS]
   .sort((a, b) => (a.path.includes(':') ? 1 : 0) - (b.path.includes(':') ? 1 : 0))
-  .map((s) => ({ ...s, pattern: toPattern(s.path) }));
+  .map((s) => ({ ...s, shared: isShared(s.path), pattern: toPattern(s.path) }));
 
 export const screenFor = (pathname) => ORDERED.find((s) => s.pattern.test(pathname)) || ORDERED[0];

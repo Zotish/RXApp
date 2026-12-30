@@ -43,7 +43,7 @@ test('lists shown through t(…) have Bangla versions too', () => {
     ...Object.values(KIND_NAMES).flat(),
     ...sample.people.flatMap((p) => [p.name, p.role]), ...sample.reminders.map((r) => r.name),
     ...sample.notes.flatMap((n) => [n.title, n.date]), ...sample.records.map((r) => r.name), ...sample.follows.map((f) => f.note),
-    ...sample.savedDoctors.map((d) => d.specialization), sample.clinic.role, sample.visitQuestion,
+    ...sample.savedDoctors.map((d) => d.specialization), sample.clinic.role, ...Object.values(sample.visitQuestions),
     // A chamber nobody has named, and what a doctor is asked before an answer to a booking is sent (Appointments.jsx DOCTOR_STEPS).
     emptyCare().clinic.name, sample.clinic.name, DEFAULT_CLINIC_NAME, SAMPLE_CLINIC_NAME,
     'Visit accepted', 'Decline this booking?', 'Booking declined', 'Cancel this visit?', 'Cancel visit', 'Visit cancelled', 'Mark as completed?', 'Mark as completed',

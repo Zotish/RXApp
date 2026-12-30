@@ -226,27 +226,35 @@ router.get('/doctors/:id/taken', noStore, async (req, res) => {
   res.json({ taken: rows.map((r) => r.scheduled_at) });
 });
 
+/** The doctor, when they are listed and see patients at that time. */
+async function doctorFor(id, scheduledAt) {
+  const doctor = await db.prepare('SELECT id, user_id, available_days, available_hours, consultation_fee FROM doctors WHERE id = ? AND is_active = 1').get(id);
+  if (!doctor) throw v.notFound('This doctor is not available');
+  if (!isDoctorSlot(doctor, new Date(scheduledAt))) throw v.badRequest('The doctor does not see patients at that time. Please choose another time.');
+  return doctor;
+}
+
 router.post('/consultations', authenticate, bookingLimiter, async (req, res) => {
   const body = req.body || {};
   const doctorId = v.requiredString(body.doctor_id, 'Doctor', { max: 64 });
   const scheduledAt = v.futureDate(body.scheduled_at, 'Date and time');
   const notes = v.optionalString(body.notes, 'Notes', { max: 1000 }) || null;
+  // The member of the family it is for: the doctor has to know who the patient is. Empty: the person whose account it is.
+  const forName = v.optionalString(body.for_name, 'Patient', { max: 80 }) || null;
 
-  const doctor = await db.prepare('SELECT id, user_id, available_days, available_hours FROM doctors WHERE id = ? AND is_active = 1').get(doctorId);
-  if (!doctor) throw v.notFound('This doctor is not available');
+  const doctor = await doctorFor(doctorId, scheduledAt);
   if (doctor.user_id === req.user.id) throw v.badRequest('You cannot book a visit with yourself');
-  if (!isDoctorSlot(doctor, new Date(scheduledAt))) throw v.badRequest('The doctor does not see patients at that time. Please choose another time.');
 
   const id = uuidv4();
   const meetingLink = `https://meet.jit.si/veda-${uuidv4().replace(/-/g, '')}`;
   // One statement, so two people (or one person tapping twice) can never get the same time with a doctor.
   const { changes } = await db.prepare(`
-    INSERT INTO consultations (id, user_id, doctor_id, scheduled_at, notes, meeting_link)
-    SELECT ?, ?, ?, ?, ?, ?
+    INSERT INTO consultations (id, user_id, doctor_id, scheduled_at, notes, for_name, fee, meeting_link)
+    SELECT ?, ?, ?, ?, ?, ?, ?, ?
     WHERE NOT EXISTS (
       SELECT 1 FROM consultations WHERE doctor_id = ? AND scheduled_at = ? AND status IN (${OPEN})
     )
-  `).run(id, req.user.id, doctorId, scheduledAt, notes, meetingLink, doctorId, scheduledAt);
+  `).run(id, req.user.id, doctorId, scheduledAt, notes, forName, doctor.consultation_fee || 0, meetingLink, doctorId, scheduledAt);
   if (!changes) {
     const mine = await db.prepare(`
       SELECT 1 FROM consultations WHERE user_id = ? AND doctor_id = ? AND scheduled_at = ? AND status IN (${OPEN})
@@ -269,6 +277,7 @@ router.get('/consultations/my', authenticate, noStore, async (req, res) => {
   await closeLapsed();
   const rows = await db.prepare(`
     SELECT c.id, c.user_id, c.doctor_id, c.status, c.closed_by, c.scheduled_at, c.duration_minutes, c.notes, c.prescription,
+      c.for_name, COALESCE(c.fee, d.consultation_fee) AS fee,
       CASE WHEN c.status IN ('confirmed', 'in_progress') THEN c.meeting_link END AS meeting_link,
       c.created_at, c.updated_at, d.name AS doctor_name, d.specialization, p.name AS patient_name
     FROM consultations c
@@ -278,7 +287,7 @@ router.get('/consultations/my', authenticate, noStore, async (req, res) => {
     ORDER BY c.scheduled_at DESC
   `).all(me, isDoctor(req.user) ? me : null);
   const consultations = rows.map(({ user_id: bookedBy, patient_name: patient, ...c }) => (
-    bookedBy === me ? { ...c, as_doctor: false } : { ...c, as_doctor: true, patient_name: patient }
+    bookedBy === me ? { ...c, as_doctor: false } : { ...c, as_doctor: true, patient_name: c.for_name || patient, booked_by: c.for_name ? patient : null }
   ));
   res.json({ consultations });
 });
@@ -293,6 +302,27 @@ router.put('/consultations/:id/cancel', authenticate, async (req, res) => {
   await db.prepare(`UPDATE consultations SET status = 'cancelled', closed_by = 'patient', updated_at = datetime('now') WHERE id = ?`).run(req.params.id);
   await alertDoctor(row.doctor_id);
   res.json({ message: 'Consultation cancelled' });
+});
+
+// PUT /api/public/consultations/:id/time — the patient asks for another time with the same doctor, who then answers again
+router.put('/consultations/:id/time', authenticate, bookingLimiter, async (req, res) => {
+  const scheduledAt = v.futureDate(req.body?.scheduled_at, 'Date and time');
+  const row = await db.prepare('SELECT status, doctor_id, scheduled_at FROM consultations WHERE id = ? AND user_id = ?').get(req.params.id, req.user.id);
+  if (!row) throw v.notFound('Consultation not found');
+  if (!['pending', 'confirmed'].includes(row.status) || Date.parse(row.scheduled_at) < Date.now() - LATE_MS) {
+    throw v.badRequest('Only upcoming consultations can be moved');
+  }
+  await doctorFor(row.doctor_id, scheduledAt);
+  // One statement again: the new time is taken and the old one given back together, or neither.
+  const { changes } = await db.prepare(`
+    UPDATE consultations SET scheduled_at = ?, status = 'pending', updated_at = datetime('now')
+    WHERE id = ? AND status = ? AND NOT EXISTS (
+      SELECT 1 FROM consultations other WHERE other.doctor_id = ? AND other.scheduled_at = ? AND other.status IN (${OPEN})
+    )
+  `).run(scheduledAt, req.params.id, row.status, row.doctor_id, scheduledAt);
+  if (!changes) throw v.conflict('That time has just been taken. Please choose another time.');
+  await Promise.all([alertAdmins(), alertDoctor(row.doctor_id)]);
+  res.json({ message: 'Consultation moved' });
 });
 
 // PUT /api/public/consultations/:id/answer — the doctor a visit was booked with accepts it, calls it off, or says it is over

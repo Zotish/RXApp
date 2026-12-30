@@ -109,6 +109,8 @@ export const publicAPI = {
     apiFetch('/public/analytics', { method: 'POST', body: { event_type, event_data } }).catch(() => {}),
 
   bookConsultation: (data) => apiFetch('/public/consultations', { method: 'POST', body: data }),
+  /** Another time with the same doctor, who then answers again. */
+  moveConsultation: (id, scheduled_at) => apiFetch(`/public/consultations/${encodeURIComponent(id)}/time`, { method: 'PUT', body: { scheduled_at } }),
   cancelConsultation: (id) => apiFetch(`/public/consultations/${encodeURIComponent(id)}/cancel`, { method: 'PUT' }),
   /** The doctor's own answer to a booking made with them: 'confirm', 'cancel' or 'complete'. */
   answerConsultation: (id, answer) => apiFetch(`/public/consultations/${encodeURIComponent(id)}/answer`, { method: 'PUT', body: { answer } }),

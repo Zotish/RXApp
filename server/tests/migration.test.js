@@ -76,7 +76,7 @@ test('new columns are added to an old users table', async () => {
 
 test('an old bookings table learns who called a booking off, and keeps the bookings it had', async () => {
   const cols = (await db.prepare('PRAGMA table_info(consultations)').all()).map((c) => c.name);
-  assert.ok(cols.includes('closed_by'));
+  for (const column of ['closed_by', 'for_name', 'fee']) assert.ok(cols.includes(column), column);
   assert.deepEqual({ ...(await db.prepare('SELECT status, closed_by FROM consultations WHERE id = ?').get('c1')) }, { status: 'cancelled', closed_by: null });
 });
 

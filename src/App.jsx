@@ -2,9 +2,10 @@ import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
 import { Navigate, Route, Routes, useLocation, useSearchParams } from 'react-router-dom';
 
 import AlertRunner from './care/AlertRunner';
+import ReminderBar from './care/ReminderBar';
 import { CareProvider, useDemoScreens } from './care/CareContext';
 import ErrorBoundary from './components/ErrorBoundary/ErrorBoundary';
-import InstallPrompt, { NetworkBar } from './components/InstallPrompt/InstallPrompt';
+import InstallPrompt, { NetworkBar, UpdateBar } from './components/InstallPrompt/InstallPrompt';
 import VoiceAssistant from './components/VoiceAssistant/VoiceAssistant';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { VoiceProvider } from './context/VoiceContext';
@@ -103,7 +104,7 @@ function PhoneApp() {
   const { language } = useLang();
   const { pathname } = useLocation();
   return (
-    <Shell top={<><NetworkBar /><SignedOutBar /></>} aboveTabs={<VoiceAssistant />} overlay={<InstallPrompt />}>
+    <Shell top={<><NetworkBar /><UpdateBar /><SignedOutBar /><ReminderBar /></>} aboveTabs={<VoiceAssistant />} overlay={<InstallPrompt />}>
       <ErrorBoundary language={language} resetKey={pathname}>
         <Suspense fallback={<PageLoading />}>
           <Routes>

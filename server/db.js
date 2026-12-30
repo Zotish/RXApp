@@ -168,6 +168,8 @@ const SCHEMA = `
     prescription TEXT,
     meeting_link TEXT,
     closed_by TEXT,
+    for_name TEXT,
+    fee REAL,
     created_at TEXT DEFAULT (datetime('now')),
     updated_at TEXT DEFAULT (datetime('now'))
   );
@@ -284,9 +286,13 @@ const ADDED_COLUMNS = {
     ['approval_note', 'TEXT'],
     ['applied_at', 'TEXT'],
   ],
-  // Who or what called a booking off (src/features/doctors/booking.js CLOSED_BY). Empty for one that is open or took place.
+  // closed_by: who or what called a booking off (src/features/doctors/booking.js CLOSED_BY); empty for one that is open or took place.
+  // for_name: the member of the family the visit is for; empty when it is for the person whose account it is.
+  // fee: what the visit cost when it was booked, so a new fee does not change a booking already made.
   consultations: [
     ['closed_by', 'TEXT'],
+    ['for_name', 'TEXT'],
+    ['fee', 'REAL'],
   ],
 };
 async function addMissingColumns() {

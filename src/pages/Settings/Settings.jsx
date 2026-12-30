@@ -1,8 +1,8 @@
 /* Privacy & settings, password, account deletion, and spoken alerts. */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { SAMPLE_DATA, forgetCare, useCare } from '../../care/CareContext';
-import { setNotifications, setVoiceAlerts, toggleAlertKind } from '../../care/careStore.js';
+import { setNotifications, setQuietHours, setVoiceAlerts, toggleAlertKind } from '../../care/careStore.js';
 import { askForNotifications, speakAlert, stopSpeaking } from '../../care/notifications.js';
 import { ALERT_KINDS, alertLanguage, sampleAlertText } from '../../care/voiceAlerts.js';
 import { useAuth } from '../../context/AuthContext';
@@ -53,8 +53,8 @@ export default function Settings() {
         <Row lead="volume" label={t('Voice alerts')} sub={care.voiceAlerts.enabled ? t('Enabled') : t('Off')} to="/settings/voice-alerts" />
         <Row lead="globe" label={t('Language')} to="/profile/language" />
         <Row lead="shield" label={t('Privacy information')} onClick={() => setSheet('privacy')} />
-        <Row lead="clock" label={t('Clear history')} onClick={() => setSheet('history')} />
-        <Row lead="settings" label={SAMPLE_DATA ? t('Reset demo data') : t('Delete data on this device')} onClick={() => setSheet('reset')} />
+        <Row lead="clock" label={t('Clear history')} aria-haspopup="dialog" onClick={() => setSheet('history')} />
+        <Row lead="settings" label={SAMPLE_DATA ? t('Reset demo data') : t('Delete data on this device')} aria-haspopup="dialog" onClick={() => setSheet('reset')} />
         <Row lead="download" label={t('Install app')} onClick={() => window.dispatchEvent(new CustomEvent('veda-trigger-install'))} />
         {user && <Row lead="lock" label={t('Change password')} to="/settings/password" />}
         {user && <Row lead="trash" label={t('Delete account')} to="/settings/delete-account" />}
@@ -181,6 +181,17 @@ export function VoiceAlerts() {
   const a = care.voiceAlerts;
   const locked = !care.notifications || !a.enabled;
   const set = (patch) => change(setVoiceAlerts, patch);
+
+  // The voice assistant: "রাত ১১টা থেকে সকাল ৭টা পর্যন্ত চুপ থাকবেন". It is told what the hours are then, and whether alerts are spoken at all.
+  useEffect(() => {
+    const onVoice = (e) => {
+      const now = { from: e.detail.from || a.quietStart, to: e.detail.to || a.quietEnd };
+      change(setQuietHours, now.from, now.to);
+      e.detail.now = { ...now, spoken: !locked };
+    };
+    window.addEventListener('voice-quiet-hours', onVoice);
+    return () => window.removeEventListener('voice-quiet-hours', onVoice);
+  }, [a.quietStart, a.quietEnd, locked, change]);
 
   return (
     <>

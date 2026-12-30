@@ -6,7 +6,8 @@
    A control is { names, kind, row }: its name as shown and in the other language, 'button' | 'link' | 'switch' |
    'check', and whether it is a line of a list. A box is { names, type, options }. */
 import bangla from '../../i18n/bangla.js';
-import { NUMBER_WORDS, consonants, fold, hears, isEnglishWord, loanWord, numbersToDigits } from './words.js';
+import { dateSaid, timeSaid, timesAsShown } from './times.js';
+import { consonants, fold, hears, isEnglishWord, loanWord, numbersToDigits } from './words.js';
 
 /* ---------- a name in both languages ---------- */
 const ENGLISH_OF = new Map(Object.entries(bangla).map(([english, inBangla]) => [fold(inBangla), english]));
@@ -33,46 +34,27 @@ const SAID_FILLER = new Set(['করেন', 'দেন', 'দিয়েন', 
 
 /* Words that name the same button. "সেভ" is often heard as "সেট" ("সেট করো" was written for "সেভ করো"), and people
    say "set" for saving as well; "বুকিং" is heard as "বুকে". */
-const ALIKE = [['save', 'set'], ['book', 'booking'], ['dr', 'doctor', 'ডাক্তার', 'ডা'].map((word) => fold(word)), ['hospital', 'হাসপাতাল'].map((word) => fold(word))];
+const ALIKE = [['save', 'set'], ['delete', 'remove'], ['book', 'booking'], ['dr', 'doctor', 'ডাক্তার', 'ডা'].map((word) => fold(word)), ['hospital', 'হাসপাতাল'].map((word) => fold(word))];
 const alike = (a, b) => ALIKE.some((words) => words.includes(a) && words.includes(b));
 /* A part of the day said in Bangla is the AM or PM of an English screen: "সন্ধ্যা ছয়টা" finds "6:00 PM". Only against
    those two words: among themselves "দুপুর" and "রাত" stay different, as two lines of one list often are. */
 const AM_OR_PM = new Map(Object.entries({ সকাল: 'am', ভোর: 'am', দুপুর: 'pm', বিকেল: 'pm', বিকাল: 'pm', সন্ধ্যা: 'pm', রাত: 'pm' }).map(([said, half]) => [fold(said), half]));
 const one = (word) => (/^[a-z]{4,}s$/.test(word) && !word.endsWith('ss') ? word.slice(0, -1) : word); // "reminders" names the "Reminder" button too
+/* "রিমাইন্ডারটা সরাও": the app's own windows ask "সরাবেন?", so people answer with that word, whatever the button says. */
+const AWAY = new Set(['সরাও', 'সরান', 'সরিয়ে', 'সরায়ে', 'সরাইয়া', 'সরায়া', 'সরাবো', 'সরাব', 'সরাবেন', 'সরাই', 'সরাতে', 'sorao', 'soran', 'soriye', 'shorao', 'shoran'].map((word) => fold(word)));
 /** A word the way it is compared: an English word in Bangla letters as that English word (words.js), a number without its leading zeros. */
 function written(word, i, words) {
   if (/^\d+$/.test(word)) return String(Number(word)); // "00" in "6:00" and the "0" a recogniser writes
   if (word === 'বুক' && /^কর/.test(words?.[i + 1] || '')) return 'book'; // "বুক করো"; alone it is the chest
-  return one(loanWord(word) || word);
+  return one(loanWord(word) || (AWAY.has(word) ? 'remove' : word));
 }
 const BANGLA = /[\u0980-\u09ff]/;
-/* A Bangla verb without the ending that says who and when: "মুছুন", "মুছে", "মুছো" → "মুছ". */
-const ENDINGS_OF_A_VERB = ['ুন', 'েন', 'ান', 'ছে', 'ছি', 'বো', 'লাম', 'ো', 'ে', 'ি', 'া', 'ও', 'ব'].map((end) => fold(end));
+/* A Bangla verb without the ending that says who and when: "মুছুন", "মুছে", "মুছো" → "মুছ"; "সরাও", "সরান", "সরিয়ে" → "সর". */
+const ENDINGS_OF_A_VERB = ['াইতে', 'িয়ে', 'ায়ে', 'াইয়া', 'াতে', 'াবো', 'াব', 'াও', 'াই', 'ুন', 'েন', 'ান', 'ছে', 'ছি', 'বো', 'লাম', 'ো', 'ে', 'ি', 'া', 'ও', 'ব'].map((end) => fold(end));
 const letters = (text) => (text.match(/\p{Lo}/gu) || []).length;
 /* The longest ending that leaves two letters of the verb: "মুছে" is "মুছ" + "ে", not "মু" + "ছে". */
 const stemOf = (word) => { const end = ENDINGS_OF_A_VERB.find((ending) => word.endsWith(ending) && letters(word.slice(0, -ending.length)) >= 2); return end ? word.slice(0, -end.length) : word; };
-const NAME_ENDINGS = ['েরটা', 'েরটি', 'টাকে', 'ের', 'কে', 'টা', 'টি', 'র', 'ে'].map(fold);
-
-/* A time as it is said, written the way a label writes it: "ছয়টা" → "6 00", "সাড়ে ছয়টা" → "6 30", "6 pm" → "6 00 pm". */
-const O_CLOCK = new RegExp('(\\S+?)(টায়|টার|টা|টে)(?= |$)'.normalize('NFC'), 'g');
-const PART_OF_HOUR = { 5: '30', 25: '15', 75: '45' };
-function timesAsShown(folded) {
-  const words = numbersToDigits(folded.replace(/\bo clock\b/g, 'oclock').replace(O_CLOCK, (whole, stem) => (NUMBER_WORDS.has(stem) || /^\d+$/.test(stem) ? `${stem} oclock` : whole))).split(' ');
-  const out = [];
-  words.forEach((word, i) => {
-    const hour = out.at(-1);
-    const hourAlone = /^\d{1,2}$/.test(hour || '') && !/^\d+$/.test(out.at(-2) || '');
-    if (word === 'oclock') {
-      const part = (hour || '').match(/^(\d{1,2})\.(5|25|75)$/);
-      if (part) out.splice(-1, 1, part[1], PART_OF_HOUR[part[2]]);
-      else if (hourAlone && !/^\d{1,2}$/.test(words[i + 1] || '')) out.push('00'); // "৯টা ১৫" has its minutes after it
-    } else {
-      if ((word === 'am' || word === 'pm') && hourAlone && !/^\d+$/.test(words[i - 2] || '')) out.push('00');
-      out.push(word);
-    }
-  });
-  return out.join(' ');
-}
+const NAME_ENDINGS = ['েরটা', 'েরটি', 'রটা', 'রটি', 'টাকে', 'ের', 'কে', 'টা', 'টি', 'র', 'ে'].map(fold);
 
 /* A list can be six hundred hospitals long, and each thing said is compared with every name on the screen, three
    times over when the recogniser gives three guesses. A name is worked out once and kept: on a slow phone that is
@@ -91,7 +73,7 @@ function remembered(work) {
 const allWords = remembered((text) => timesAsShown(fold(String(text || '').replace(/\([^)]*\)/g, ' '))).split(' ').filter(Boolean).map(written));
 const mainWords = remembered((text) => { const words = allWords(text); const content = words.filter((word) => !AROUND.has(word)); return content.length ? content : words; });
 /** What was said, without the words a sentence puts around what is meant. */
-const saidWords = remembered((text) => { const words = mainWords(text); const meant = words.filter((word) => !SAID_FILLER.has(word)); return meant.length ? meant : words; });
+export const saidWords = remembered((text) => { const words = mainWords(text); const meant = words.filter((word) => !SAID_FILLER.has(word)); return meant.length ? meant : words; });
 const soundOf = remembered(consonants);
 
 /** A name or a command as the words that carry its meaning, written one way. What brackets add ("(optional)") is left out. */
@@ -120,6 +102,7 @@ function sameWord(said, name) {
   }
   if (!BANGLA.test(name)) return false;
   if ((said.startsWith(name) && said.length - name.length <= 3) || (said.length >= 3 && name.startsWith(said) && name.length - said.length <= 3)) return true;
+  if (NAME_ENDINGS.some((end) => said.length > end.length + 1 && said.endsWith(end) && said.slice(0, -end.length) === name)) return true; // "প্রশ্নেরটা"
   // Two forms of one verb: "মুছে দাও" for the "মুছুন" button, "খুলো" for "খুলুন".
   const stem = stemOf(said);
   return stem.length >= 2 && stem === stemOf(name);
@@ -136,7 +119,12 @@ function fit(said, name) {
   if (said.length <= name.length && said.every((word) => name.some((part) => sameWord(word, part)))) return 1 + said.length / name.length;
   return 0;
 }
-const bestFit = (said, names) => Math.max(0, ...names.map((name) => fit(said, contentWords(name))));
+/* "নোট দেখাও" is not the button "নোট মুছুন": one that takes something away is meant only when that is said, never by the name of the thing alone. */
+const TAKES_AWAY = /^(?:remove|delete|cancel|clear|decline|reject|মুছ|বাতিল|প্রত্যাখ্যান)/;
+const goesUnsaid = (said, name) => { const verbs = name.filter((word) => TAKES_AWAY.test(word)); return verbs.length > 0 && !said.some((word) => verbs.some((verb) => sameWord(word, verb))); };
+const bestFit = (said, names) => Math.max(0, ...names.map((name) => { const words = contentWords(name); const score = fit(said, words); return score < 3 && goesUnsaid(said, words) ? 0 : score; }));
+/** Whether a word that was said is one of the words of this text. */
+export const isWordOf = (said, text) => contentWords(text, { keepAll: true }).some((word) => sameWord(said, word));
 
 /**
  * The control that was named, or null: { index, exact }. Every word said has to belong to the one name, so a sentence
@@ -163,16 +151,19 @@ export function controlSaid(text, controls, { only = null } = {}) {
 
 /* Words for "the thing" that people add to a name: "প্রস্তুতির তালিকা", "the readiness checklist", "গাইডটা". */
 const A_THING = new Set(['list', 'checklist', 'guide', 'page', 'screen', 'option', 'section', 'button', 'তালিকা', 'লিস্ট', 'চেকলিস্ট', 'গাইড', 'অংশ', 'জায়গা', 'টা'].map(fold).flatMap((word) => [word, loanWord(word)]).filter(Boolean));
+/* Whose it is says nothing about which: "আমার নথি দেখাও" is not the line "আমার স্বাস্থ্য". */
+const WHOSE = new Set(['আমার', 'আমাদের', 'আমারটা', 'আমারে', 'আমাকে', 'আপনার', 'তোমার', 'amar', 'amader', 'apnar', 'tomar', 'mine', 'your'].map(fold));
 /**
  * The one control that every meaningful word said belongs to, when those words are in no other control's name:
  * "প্রস্তুতির তালিকা দেখাও" can only be "প্রাথমিক চিকিৎসার প্রস্তুতি". Less than half a name, so controlSaid leaves it; that
  * the words are this control's alone makes it safe. { index, exact: false } or null.
  */
 export function controlByItsOwnWord(text, controls) {
-  const said = saidWords(text).filter((word) => !A_THING.has(word) && !/^\d+$/.test(word) && word.length >= 4 && nthOf(word) === null);
+  const said = saidWords(text).filter((word) => !A_THING.has(word) && !WHOSE.has(word) && !/^\d+$/.test(word) && word.length >= 4 && nthOf(word) === null);
   if (!said.length || said.length > 3) return null;
   const holders = said.map((word) => controls.map((control, index) => (control.names.some((name) => contentWords(name).some((part) => sameWord(word, part))) ? index : -1)).filter((index) => index >= 0));
   if (holders.some((list) => list.length !== 1) || new Set(holders.map((list) => list[0])).size !== 1) return null;
+  if (controls[holders[0][0]].names.every((name) => goesUnsaid(said, contentWords(name)))) return null;
   return { index: holders[0][0], exact: false };
 }
 
@@ -234,7 +225,8 @@ const LAST = new Set(['last', 'শেষ', 'shesh'].map(fold));
    place in the list". Anything else means another thing was asked for: "first aid" is not the first line. */
 const A_LINE = ['one', 'item', 'row', 'result', 'entry', 'hospital', 'clinic', 'doctor', 'guide', 'place', 'number', 'no', 'list', 'option', 'switch', 'নম্বর', 'নং', 'হাসপাতাল', 'ক্লিনিক', 'ডাক্তার', 'গাইড', 'জায়গা',
   'ফলাফল', 'রোগ', 'জন', 'তালিকা', 'সুইচ', 'number', 'nombor', 'nambar', 'ta'].map(fold);
-const aLine = (word) => A_LINE.some((line) => word === line || sameWord(word, line));
+const plainLine = (word) => { const end = NAME_ENDINGS.find((ending) => word.length > ending.length + 1 && word.endsWith(ending)); return end ? word.slice(0, -end.length) : word; };
+const aLine = (word) => A_LINE.some((line) => word === line || sameWord(word, line) || plainLine(word) === line); // "প্রথম জনেরটা"
 /* "প্রথমটা", "প্রথমের", "প্রথমেরটা": the word with the endings it is said with. */
 const isOneOf = (words, word) => [...words].some((nth) => word === nth || (BANGLA.test(nth) && word.startsWith(nth) && /^(ের|টা|টি|েরটা|েরটি)$/.test(word.slice(nth.length))));
 const nthOf = (word) => {
@@ -262,12 +254,14 @@ export function ordinalSaid(text) {
 const INTENTS = [
   ['signup', ['create account', 'create an account', 'new account', 'sign up', 'register', 'no account', 'dont have an account', 'don t have an account', 'do not have an account', 'অ্যাকাউন্ট…খুল', 'অ্যাকাউন্ট…নাই',
     'অ্যাকাউন্ট…নেই', 'অ্যাকাউন্ট…ক্রিয়েট', 'অ্যাকাউন্ট…বানা', 'একাউন্ট…খুল', 'একাউন্ট…নাই', 'account…khul*', 'account…nai', 'account…nei', 'account…create'], /create account|sign up|register|অ্যাকাউন্ট খুলুন/i],
-  ['save', ['save', 'keep', 'store', 'সেভ', 'সংরক্ষণ', 'রেখে দাও', 'রেখে দিন', 'রেখে দে', 'রেখে দিও', 'রেখে দেন', 'রাখো$', 'রাখুন', 'rekhe dao', 'rekhe den', 'rekhe dio'], /\bsave\b|সংরক্ষণ/i],
+  ['save', ['save', 'keep', 'store', 'সেভ', 'সংরক্ষণ', 'রেখে দাও', 'রেখে দিন', 'রেখে দে', 'রেখে দিও', 'রেখে দেন', 'রাখো$', 'রাখুন', 'রাখি দ', 'রাইখা দ', 'রাখেন$', 'rekhe dao', 'rekhe den', 'rekhe dio', 'rakhi deo', 'rakhi dao', 'rakhi den', 'raikha den', 'raikha dao', 'rakhen', 'rakho'], /\bsave\b|সংরক্ষণ/i],
   ['delete', ['delete', 'clear', 'remove', 'erase', 'মুছ', 'ডিলিট', 'ক্লিয়ার', 'রিমুভ', 'muche', 'mucho', 'delete kor*'], /\b(?:delete|clear|remove)\b|মুছ/i],
   ['book', ['book', 'booking', 'appointment', 'বুক কর', 'বুকিং', 'সিরিয়াল', 'অ্যাপয়েন্টমেন্ট', 'serial', 'book kor*'], /\bbook\b|appointment|অ্যাপয়েন্টমেন্ট নিন|বুক/i],
   ['add', ['take a photo', 'take a picture', 'put a photo', 'ছবি তুল', 'ছবি দিব', 'ছবি দিতে', 'ছবি রাখ', 'তুলে রাখ', 'জমা রাখ', 'chobi tul*', 'chobi dib*', 'chobi rakh*', 'add', 'new', 'create', 'যোগ', 'অ্যাড', 'এড$', 'নতুন', 'বানাও', 'বানাব', 'আপলোড', 'upload', 'jog', 'notun', 'add kor*'], /\b(?:add|new|create)\b|যোগ|নতুন/i],
   ['directions', ['direction', 'directions', 'how do i get', 'how to get', 'how to go', 'way to', 'route', 'দিকনির্দেশনা', 'রাস্তা', 'কীভাবে যাব', 'কিভাবে যাব', 'কেমনে যাব', 'ডিরেকশন', 'kivabe jabo', 'kibhabe jabo',
-    'kemne jabo'], /direction|দিকনির্দেশনা/i],
+    'kemne jabo', 'যামু কেমনে', 'কেমনে যামু', 'যাব কেমনে', 'যাব কীভাবে', 'যাব কিভাবে', 'যামু কীভাবে', 'যাই কেমনে', 'কেমনে যাই', 'কেমনে যাইতাম', 'যাইতাম কেমনে', 'যাওয়ার পথ', 'যাওয়ার রাস্তা', 'পথ দেখাও', 'পথ দেখান', 'লোকেশনটা দ', 'লোকেশন দেখ', 'লোকেশনটা দেখ', 'jabo kemne', 'jamu kemne', 'kemne jamu', 'jabo kivabe', 'jabo kibhabe', 'kemne jai',
+    'jai kemne', 'jaitam kemne', 'kemne jaitam', 'get there', 'go there', 'গুগল ম্যাপ', 'গুগুল ম্যাপ', 'google map', 'google maps', 'যেতে কতক্ষণ', 'যাইতে কতক্ষণ', 'যাইতে কতক্ষন', 'যেতে কত সময়', 'যাইতে কত সময়', 'যেতে কতটুকু সময়', 'কোনদিক', 'কোন দিক', 'কত দূর', 'কতদূর', 'কদ্দূর',
+    'jete kotokkhon', 'jaite kotokkhon', 'jete koto khon', 'jete koto somoy', 'jaite koto somoy', 'kondik', 'kon dik', 'koto dur', 'kotodur', 'how far', 'how long to get', 'how long will it take', 'how long does it take'], /direction|দিকনির্দেশনা/i],
   ['done', ['done', 'finished', 'হয়ে গেছে', 'হয়ে গেসে', 'শেষ', 'সম্পন্ন', 'ডান$', 'hoye geche', 'hoye gese'], /\b(?:done|finish)\b|সম্পন্ন/i],
   ['continue', ['continue', 'proceed', 'go on', 'next', 'এগিয়ে', 'কন্টিনিউ', 'পরবর্তী', 'নেক্সট', 'সামনে', 'egiye'], /\b(?:continue|next)\b|এগিয়ে যান|পরবর্তী/i],
   ['edit', ['edit', 'এডিট', 'সম্পাদনা', 'বদলা', 'পরিবর্তন'], /\bedit\b|সম্পাদনা/i],
@@ -304,17 +298,18 @@ export function controlFor(intent, controls, text) {
 /* ---------- a box to write in ---------- */
 /* Between a box's name and what goes into it: "নাম হলো রহিম", "name is Rahim", "রিমাইন্ডারের বক্সে নাপা", "the time is 9". */
 const BEFORE_A_VALUE = new Set(['is', 'as', 'to', 'for', 'in', 'the', 'box', 'field', 'be', 'should', 'of', 'হলো', 'হল', 'হবে', 'হচ্ছে', 'লেখো', 'লিখো', 'লিখুন', 'লিখে', 'দাও', 'দিন', 'হিসেবে', 'এ', 'তে', 'টা', 'টি', 'বক্সে', 'বক্স',
-  'ঘরে', 'ঘর', 'ফিল্ডে', 'জায়গায়', 'e', 'te', 'ta', 'hobe', 'holo'].map(fold));
+  'ঘরে', 'ঘর', 'ফিল্ডে', 'জায়গায়', 'জায়গায়', 'শুধু', 'কেবল', 'only', 'just', 'shudhu', 'sudhu', 'ভুল', 'হইছে', 'হয়েছে', 'হইসে', 'গেছে', 'wrong', 'vul', 'bhul', 'hoise', 'hoiche', 'hoyeche', 'দেন', 'দিয়েন', 'হইলো', 'হইল', 'হইব', 'হইবো', 'অইলো', 'থাকবে', 'থাকব', 'e', 'te', 'ta', 'hobe', 'holo', 'den', 'dao', 'hoilo', 'hoibo'].map(fold));
 /* After what goes into a box: the order to write it. "নাপা লিখে দাও", "মা টাইপ করো", "রাত ৯টা সেট করো". */
-const AFTER_A_VALUE = new Set(['দাও', 'দিন', 'দিও', 'দেন', 'লেখো', 'লিখো', 'লিখুন', 'লিখে', 'লিখ', 'টাইপ', 'করো', 'করুন', 'কর', 'করে', 'বসাও', 'সেট', 'রাখো', 'ওটা', 'এটা', 'সেটা', 'প্লিজ', 'জন্য', 'please', 'put', 'write', 'type', 'enter',
+const AFTER_A_VALUE = new Set(['দাও', 'দিন', 'দিও', 'দেন', 'দিয়েন', 'লেখো', 'লেখেন', 'লিখেন', 'লেইখা', 'বসান', 'বসাইয়া', 'রাখেন', 'lekho', 'lekhen', 'likhen', 'লিখো', 'লিখুন', 'লিখে', 'লিখ', 'টাইপ', 'করো', 'করুন', 'কর', 'করে', 'বসাও', 'সেট', 'রাখো', 'ওটা', 'এটা', 'সেটা', 'প্লিজ', 'জন্য', 'please', 'put', 'write', 'type', 'enter',
   'set', 'it', 'there', 'in', 'the', 'box', 'field', 'as', 'dao', 'den', 'likho', 'likhe', 'koro', 'korun'].map(fold));
 /* Before a value that comes ahead of the box's name: "Put Ma as the profile name", "Write Napa in the reminder box". */
 const PUT = new Set(['put', 'write', 'type', 'enter', 'set', 'add', 'লেখো', 'লিখো', 'বসাও'].map(fold));
 /* Between two boxes named in one sentence: "… নাপা আর টাইম রাত ৯টা", "… Napa and the time is 9". */
 const AND = new Set(['and', 'আর', 'এবং', 'ও', 'ar', 'r'].map(fold));
 /* After a box's name these are a command about something of the same name, not what to write: "রিমাইন্ডার যোগ করুন". */
-const NOT_A_VALUE = new Set(['save', 'add', 'delete', 'remove', 'cancel', 'edit', 'close', 'open', 'new', 'যোগ', 'মুছ', 'মুছে', 'বাতিল', 'সংরক্ষণ', 'খোলো', 'দেখাও', 'নতুন', 'অ্যাড'].map(fold));
-const LEAD_IN = new Set(['the', 'a', 'my', 'this', 'that', 'please', 'এই', 'ওই', 'আমার', 'এখানে'].map(fold));
+const NOT_A_VALUE = new Set(['save', 'add', 'delete', 'remove', 'cancel', 'edit', 'close', 'open', 'new', 'যোগ', 'মুছ', 'মুছে', 'মুছো', 'মুছুন', 'মুছেন', 'মুইছা', 'ফেলো', 'ফেলুন', 'ফেলেন', 'বাতিল', 'সংরক্ষণ', 'সেভ', 'খোলো', 'দেখাও', 'নতুন', 'অ্যাড',
+  'সরাও', 'সরান', 'সরিয়ে', 'সরায়', 'সরাইয়া', 'সরায়া', 'ডিলিট', 'বাদ', 'দেন', 'দেও', 'দ্যান', 'দিয়ে', 'বন্ধ', 'অফ', 'off', 'stop', 'change', 'বদলাও', 'বদলান', 'চেঞ্জ', 'sorao', 'soran', 'muche', 'muchho', 'bad', 'bondho', 'delet'].map(fold));
+const LEAD_IN = new Set(['the', 'a', 'my', 'this', 'that', 'please', 'এই', 'ওই', 'আমার', 'এখানে', 'না', 'আরে', 'উঁহু', 'ভুল', 'no', 'na', 'are', 'sorry', 'wrong', 'amar', 'ekhane', 'আপা', 'ভাই', 'apa', 'vai', 'bhai'].map(fold));
 const SEARCH_BOX = /search|find|খুঁজ|সার্চ/i;
 /** Whether a box is one to search with, by its kind or its label. */
 export const isSearch = (field) => field.type === 'search' || field.names.some((name) => SEARCH_BOX.test(name));
@@ -420,66 +415,6 @@ export function boxToWriteIn(fields, focused = -1) {
 }
 
 /* ---------- what goes into a box, by its kind ---------- */
-const AM = hears(['am', 'a m', 'morning', 'সকাল', 'ভোর', 'এ এম', 'এএম', 'shokal', 'sokal']);
-const PM = hears(['pm', 'p m', 'afternoon', 'evening', 'night', 'noon', 'দুপুর', 'বিকেল', 'বিকাল', 'সন্ধ্যা', 'রাত', 'পি এম', 'পিএম', 'rat', 'raat', 'rate', 'dupur', 'bikel', 'shondha', 'sondha']);
-const NIGHT = hears(['night', 'রাত', 'rat', 'raat', 'rate']);
-const two = (n) => String(n).padStart(2, '0');
-
-/** A time as it is said → 'HH:MM', or ''. "সকাল ৮টা", "সাড়ে আটটা", "রাত ৯টা ১৫", "8:30 pm", "six thirty". */
-export function timeSaid(text) {
-  const raw = fold(text);
-  const numbers = timesAsShown(raw).match(/(?:^| )(\d{1,2})(?: (\d{2}))?(?= |$)/);
-  if (!numbers) return '';
-  let hour = Number(numbers[1]);
-  const minute = Number(numbers[2] || 0);
-  if (hour > 23 || minute > 59) return '';
-  // The small hours are said with "রাত" too: "রাত ২টা" is two in the morning.
-  if (PM(raw) && hour < 12 && !(NIGHT(raw) && hour <= 4)) hour += 12;
-  if ((AM(raw) || NIGHT(raw)) && hour === 12) hour = 0;
-  return `${two(hour)}:${two(minute)}`;
-}
-
-/* The words a time is said with, to tell them from the rest of a sentence: "সকাল আটটায় নাপা" is a time and "নাপা". */
-const TIME_WORD = new Set(['am', 'pm', 'a', 'm', 'p', 'morning', 'afternoon', 'evening', 'night', 'noon', 'oclock', 'clock', 'o', 'at', 'in', 'the', 'সকাল', 'সকালে', 'ভোর', 'ভোরে', 'দুপুর', 'দুপুরে', 'বিকেল', 'বিকেলে', 'বিকাল', 'বিকালে',
-  'সন্ধ্যা', 'সন্ধ্যায়', 'রাত', 'রাতে', 'সাড়ে', 'পৌনে', 'সোয়া', 'বাজে', 'পি', 'এম', 'এ', 'পিএম', 'এএম', 'ta', 'tay', 'tar', 'e', 'shokal', 'sokal', 'shokale', 'sokale', 'rat', 'raat', 'rate', 'dupur', 'dupure', 'bikel', 'bikele',
-  'shondha', 'sondha', 'half', 'past', 'thirty', 'fifteen'].map(fold));
-const ONE_THING = new Set(['একটা', 'একটি', 'ekta', 'ekti'].map(fold));
-/** A time said inside a sentence: { value: 'HH:MM', rest } with `rest` the other words as they were said, or null when no time was said. */
-export function timeIn(text) {
-  const value = timeSaid(text);
-  if (!value) return null;
-  const words = String(text || '').normalize('NFC').trim().split(/\s+/);
-  // "একটা" is one o'clock and also "a": "একটা নতুন রিমাইন্ডার" has no time in it. With a part of the day it is the hour.
-  const hours = words.filter((word) => /\d|oclock/.test(numbersToDigits(timesAsShown(fold(word)))));
-  if (hours.length === 1 && ONE_THING.has(fold(hours[0])) && !AM(fold(text)) && !PM(fold(text))) return null;
-  const isTime = (word) => { const key = numbersToDigits(timesAsShown(fold(word))); return !key || /^[\d .:]+(?: oclock)?$/.test(key) || key.split(' ').every((part) => TIME_WORD.has(part) || /^\d+$/.test(part)); };
-  return { value, rest: words.filter((word) => !isTime(word)).join(' ') };
-}
-
-const MONTHS = [['january', 'jan', 'জানুয়ারি'], ['february', 'feb', 'ফেব্রুয়ারি'], ['march', 'mar', 'মার্চ'], ['april', 'apr', 'এপ্রিল'], ['may', 'মে$'], ['june', 'jun', 'জুন'], ['july', 'jul', 'জুলাই'],
-  ['august', 'aug', 'আগস্ট', 'অগাস্ট'], ['september', 'sep', 'sept', 'সেপ্টেম্বর'], ['october', 'oct', 'অক্টোবর'], ['november', 'nov', 'নভেম্বর'], ['december', 'dec', 'ডিসেম্বর']].map(hears);
-/* "গত কাল" before "কাল": the same word is yesterday with "গত" and tomorrow without. */
-const DAYS_FROM_TODAY = [[hears(['day after tomorrow', 'পরশু']), 2], [hears(['yesterday', 'গতকাল', 'গত কাল']), -1], [hears(['tomorrow', 'আগামীকাল', 'আগামী কাল', 'কাল$', 'কালকে']), 1], [hears(['today', 'আজ', 'আজকে']), 0]];
-const asDate = (year, month, day) => {
-  const date = new Date(year, month - 1, day);
-  return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day ? `${year}-${two(month)}-${two(day)}` : '';
-};
-
-/** A date as it is said → 'YYYY-MM-DD', or ''. "আজ", "আগামীকাল", "২৮ ডিসেম্বর", "5 January 2027", "২০ তারিখ". `today`: the day it is said on. */
-export function dateSaid(text, today = new Date()) {
-  const said = numbersToDigits(fold(text));
-  const named = DAYS_FROM_TODAY.find(([has]) => has(said));
-  if (named) {
-    const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() + named[1]);
-    return asDate(date.getFullYear(), date.getMonth() + 1, date.getDate());
-  }
-  const year = Number(said.match(/(?:^| )(\d{4})(?= |$)/)?.[1]) || today.getFullYear();
-  const day = Number(said.replace(/\d{4}/g, ' ').match(/(?:^| )(\d{1,2})(?= |$)/)?.[1]);
-  if (!day) return '';
-  const month = MONTHS.findIndex((has) => has(said));
-  return asDate(year, month >= 0 ? month + 1 : today.getMonth() + 1, day);
-}
-
 /* What is never taken by voice: easy to mishear, and one that is wrong but looks right is worse than none. */
 const TYPED_ONLY = new Set(['email', 'tel', 'password']);
 
@@ -490,7 +425,7 @@ const TYPED_ONLY = new Set(['email', 'tel', 'password']);
 export function valueFor(field, said, today = new Date()) {
   if (TYPED_ONLY.has(field.type)) return { why: 'typed' };
   if (field.type === 'time') { const value = timeSaid(said); return value ? { value } : { why: 'time' }; }
-  if (field.type === 'date') { const value = dateSaid(said, today); return value ? { value } : { why: 'date' }; }
+  if (field.type === 'date') { const value = /^\d{4}-\d{2}-\d{2}$/.test(said) ? said : dateSaid(said, today); return value ? { value } : { why: 'date' }; }
   if (field.type === 'number') { const value = numbersToDigits(fold(said)).match(/\d+(?:\.\d+)?/)?.[0]; return value ? { value } : { why: 'number' }; }
   if (field.type === 'select') {
     const found = controlSaid(said, field.options);

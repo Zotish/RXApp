@@ -60,6 +60,14 @@ Where data lives:
 - **On the device only:** everything in `src/care/`, separately for each account. The chamber workspace, clinic link and
   follow-ups are a working preview on one device; they are not connected to a real clinic yet. Reminders and
   Saved care say so on their screens, like notes, documents and family profiles.
+- **What is being typed.** A note, a reminder and the note to a doctor in a booking are kept as a draft on the device
+  while they are typed (`src/care/useDraft.js`), so Back, another screen or a call coming in does not lose them. The
+  form says so when it is opened again, with a button to start afresh.
+- **Reminders** ring only while Veda is open, every day. One whose time has come stands in a line at the top of the app
+  until it is ticked or put away (`src/care/ReminderBar.jsx`), also when Veda was closed at that time. Reminders set
+  from a condition's medicines take their times from the dose the page gives (`src/features/conditions/doseTimes.js`:
+  "১+০+১" is 08:00 and 20:00, "রাতে" is 20:00). A medicine that is only for when it is needed is not ticked
+  beforehand, and one that is not taken by the clock is not offered.
 - **Family profiles.** Reminders, notes, documents and saved checks belong to the profile in use. A family member's
   checks stay on the device with the rest of what is kept for them; Health history and Health report show the
   profile in use, and the report's PDF carries that person's name.
@@ -90,13 +98,18 @@ Where data lives:
 2. The doctor answers it under **Profile → Appointments**: **Accept** or **Decline**. Their Profile says how many
    bookings wait for an answer. The admin can answer in the doctor's place: change the status to *Confirmed* or
    *Cancelled*. Once it is confirmed, the person and the doctor both see **Join video visit** under
-   **Profile → Appointments**, and the person's Home shows it as **Next appointment**. A doctor the admin added signs in
+   **Profile → Appointments**, and the person's Home shows it as **Next appointment**, also while it waits. A visit can be
+   booked for somebody of the family: the doctor and the admin read whom it is for and who booked it
+   (`consultations.for_name`). The fee is kept as it was on the day of booking (`consultations.fee`); no money is taken
+   in the app. A doctor the admin added signs in
    with the email and password typed in **Add Doctor**.
 3. From the visit's start the doctor can tap **Mark as completed**; before it, **Cancel visit** calls an accepted
    visit off. Each of these is asked once more, because none can be taken back
    (`PUT /api/public/consultations/:id/answer`: only the doctor the visit was booked with). A visit cannot be
    completed before it has begun, by the doctor or in the admin panel: closing tomorrow's visit today would offer
    its time to someone else.
+   Until it begins the patient can move a visit to another of the doctor's free times (**Change time**,
+   `PUT /api/public/consultations/:id/time`); it then waits for the doctor's answer again.
 4. Calls run on meet.jit.si, which starts a call only when someone signs in there: the doctor taps **Log-in** on the call
    page and uses Google. The patient needs no account.
 
@@ -181,6 +194,10 @@ Home and **Check symptoms** search the same way (`src/features/conditions/condit
 - A condition's page is addressed by a plain word, `/symptom-checker?id=fever`. Older links and saved checks, which
   carry the id of one age's entry, still open.
 
+Every search box also shows what the words mean when they are no condition's name (`src/features/search/alsoMeant.js`, with the
+voice assistant's own rules): "সাপে কেটেছে" offers the snake bite guide, "বুকে ব্যথা" the emergency number and the nearest
+hospitals, "দাঁতের ডাক্তার" the doctors.
+
 ## Voice control
 
 Veda is for Bangladesh, so voice is built for Bangla first: Bangla as it is spoken, the English words people mix in
@@ -188,10 +205,11 @@ Veda is for Bangladesh, so voice is built for Bangla first: Bangla as it is spok
 
 - **One set of rules.** A spoken sentence, a typed command and a tap on the voice bar all go through
   `understand(text, where)` (`src/features/voice/understand.js`), which is plain data and has no React, so every
-  phrase is tested in Node (`understand.test.js`, `ownwords.test.js`, `dialect.test.js`, `commands.test.js`, `controls.test.js`, `words.test.js`).
+  phrase is tested in Node (`understand.test.js`, `ownwords.test.js`, `freelines.test.js`, `safety.test.js`, `reminders.test.js`, `dialect.test.js`, `commands.test.js`,
+  `controls.test.js`, `words.test.js`).
   `VoiceContext.jsx` carries the answer out. The word lists are in `commands.js`; **the clinic's doctor should read
-  two of them once**: the words that open the "Call 999" button (`CALL_FOR_HELP`, `SERIOUS`) and the words for each first-aid
-  guide (`GUIDE_WORDS`).
+  these once**: the words that open the "Call 999" button (`CALL_FOR_HELP`, `SERIOUS`, and `AT_ONCE` in `complaints.js`) and the
+  words for each first-aid guide (`GUIDE_WORDS`).
 - **The person leads, on every screen.** The app still asks its short question on each screen, but nobody is held
   to the words it suggests. Two ways of understanding work together:
   1. *What Veda is for* (`commands.js`): a complaint, an injury, a call for help, a hospital, a doctor, an age.
@@ -213,12 +231,19 @@ Veda is for Bangladesh, so voice is built for Bangla first: Bangla as it is spok
     `controls.js`). A box gets the value without the order around it, and one sentence may fill two boxes.
   - "Remind me to take Napa at 8" fills the reminder form and asks before saving. "সেটিংসে গিয়ে …" does the second part
     once the screen is open.
+  - What somebody wants is told by the things the sentence speaks of, in any order (`wishes.js`): "আজকের কোনো মেডিসিন মিস করছি
+    নাকি" is the reminders of today. The short forms are filled from one sentence (`forms.js`), a reminder takes every time that
+    was said (`times.js`, `reminders.js`: "সকাল আটটায় আর রাত নয়টায়" is two), what takes several steps is done in `deeds.js`, and a
+    question on an open first-aid guide is answered with the guide's own step (`steps.js`).
   - A complaint Veda has nothing for is answered as such, with where to turn, instead of "I didn't get that".
   - Regional, old-fashioned and hurriedly typed Bangla ("পুইড়া গেছে", "মুছিয়া দিন", "hsptl kothay") is read a second
     time as standard words: `dialect.js`, mostly a few regular endings. What is dictated into a box is left as it was said.
-  - **Never softened:** pain in the chest, an injury, something swallowed or a pregnancy opens no page, also when a
-    complaint that Veda has is named with it (`isBeyondVeda`, `complaints.js`); the answer names the ambulance first.
-    Whether one of them should open the call at once is for the clinic's doctor to say. Before something that cannot
+  - **Never softened:** what cannot wait opens the "Call 999" button at once (`needsHelpNow`, `complaints.js`: pain in the chest
+    with sweat or in the arm, no breath, somebody who does not wake, a child that swallowed something, much blood, words of
+    ending one's life). Other pain in the chest, an injury or a pregnancy opens no page, also when a complaint that Veda has is
+    named with it (`isBeyondVeda`); the answer names the ambulance first. How long something has lasted is never taken for an age
+    (`ageIn`), and "জ্বরে গা পুড়ে যাচ্ছে" is a fever and no burn. The cases are in `safety.test.js`. **Both lists are for the clinic's
+    doctor to read.** Before something that cannot
     be undone only a plain yes counts (`plainAnswer`, `words.js`).
   - **Write new test lines with someone who does not know the word lists.** Lines by whoever wrote the rules only
     repeat what the rules already know: ours had shown 100%.
@@ -268,9 +293,9 @@ places and names the search beside their number.
 
 Nearby shows places from three sides (`src/features/nearby`):
 
-1. **The country's places**, `src/data/hospitals/`: about 37,300 hospitals, clinics, union health centres, community
-   clinics and diagnostic centres in all 64 districts, each with its kind, district and upazila. About 22,700 have
-   a position and a pin on the map; about 14,600 are known by their upazila or union only. An upazila is written one
+1. **The country's places**, `src/data/hospitals/`: about 36,900 hospitals, clinics, union health centres, community
+   clinics and diagnostic centres in all 64 districts, each with its kind, district and upazila. About 22,300 have
+   a position and a pin on the map; about 14,500 are known by their upazila or union only. An upazila is written one
    way, the registry's (`UPAZILA_NOW` in `scripts/build-hospitals.mjs` has the 47 the map spells differently), and
    the areas have their Bangla names for Bangla readers (below). There is one file for
    each division (380 KB to 1.6 MB); Nearby fetches only the division it needs (`index.js` says which, from the squares
@@ -287,7 +312,7 @@ Nearby shows places from three sides (`src/features/nearby`):
      Bashundhara Ad-din Medical College Hospital in Keraniganj stands where the map has "Ad-din Momin Medical
      College". Villages are mapped less well than towns.
    - **The government's list**: the DGHS Facility Registry, <https://hrm.dghs.gov.bd/public/facility-registry>,
-     which gives about 31,400 places, most of the Bangla names, and a mobile number for about 22,800 places.
+     which gives about 31,100 places, most of the Bangla names, and a mobile number for about 22,400 places.
      Its pages state no licence. What is a hospital is read from the registry's type of facility; its "function"
      column is empty for thousands of hospitals.
    - **Overture's places**: Overture Maps Foundation, <https://overturemaps.org>, publishes one list of places for
@@ -296,22 +321,28 @@ Nearby shows places from three sides (`src/features/nearby`):
      Apache 2.0, <https://www.apache.org/licenses/LICENSE-2.0>).
      `scripts/fetch-overture.mjs` reads Bangladesh's places of care out of it: 15,400 rows in the release of
      16 December 2026. It knows many private hospitals, clinics and diagnostic centres that the other two do not:
-     about 3,200 places are listed from it alone, and it says where another 1,000 of the registry's stand.
+     about 3,100 places are listed from it alone, and it says where another 1,000 of the registry's stand.
 
    **How far the registry's positions can be trusted.** They were typed in by each facility. Of 20 registry places
    looked up by hand on Google Maps on 25 December 2026, Google knew 14 by name, and 5 of those 14 stood a
-   kilometre or more from the registry's position. So the script leaves out rows whose position is rough, shared by
+   kilometre or more from the registry's position. So the script does not use a position that is rough, shared by
    three or more different facilities, in another district or division than the map knows there, or far from the
-   rest of their upazila or union (about half of the rows that have a position at all) does not use that position,
-   and a facility the map has too is listed once, at the map's position. What is left is marked `unsure`: the app
+   rest of its upazila or union (about a third of the positions), and a facility the map has too is listed once, at
+   the map's position. "Far" is 10 km or more in a country upazila; in a city, where a thana is a few kilometres
+   across, it is 4 km (`inACity`): Labaid Cardiac Hospital of Dhanmondi had its pin 5 km off. What is left is marked `unsure`: the app
    writes "about" before its distance and says on its page that the position and the number are unchecked.
    **Nobody has checked these positions or called these numbers.**
+
+   **Names.** A long name is cut at its first comma, because what follows is mostly the address; a part that says what
+   the place is stays (`tidyName` in `placeRules.js`): "Square Hospitals Limited, Diagnostic & Consultation Center" is a
+   diagnostic centre and not the hospital. Two houses of one laboratory ("Unit- 1", "Unit- 02") are two places. A
+   school or an office that is named after a hospital is not listed.
 
    **A facility without a usable position is still there.** Leaving such rows out made Nearby miss places people
    know. A facility of the registry that neither the map nor Overture can place is listed as `rough`: known by its
    area only, shown as "in Bhairab, Kishoreganj", without a pin and without a map on its page, after the places
    whose distance is known, and searched for by name.
-   - A hospital, clinic or diagnostic centre (about 5,600) is listed by its upazila. Where its typed-in position
+   - A hospital, clinic or diagnostic centre (about 5,800) is listed by its upazila. Where its typed-in position
      was only rounded, or was the town's centre typed in for everyone, that point decides whether it is within
      reach of the person; otherwise the middle of its upazila does.
    - A village's community clinic or a union's health centre (about 8,800: a third of the union centres and a
@@ -527,6 +558,13 @@ On a host with its own disk, leave the Turso variables empty and point `DATABASE
 
 Rate limiting is in-memory per instance; put a shared store or an edge rate limiter in front if abuse appears.
 
+### How a new version reaches a phone
+
+The browser looks for a new version whenever Veda is opened and fetches it in the background (`src/pwa.js`). Changing to it
+reloads the page, so that waits until nobody is writing, listening or following a first-aid guide: a line at the top of the
+next screen offers **Reload**, Veda changes by itself when it is put away from Home or Profile with nothing typed, and
+otherwise at the next opening. Versions from before 30 December 2026 reloaded the page as soon as the new one had arrived.
+
 ## Android app (APK)
 
 `android/` is a small app that opens the live site full screen in the phone's own Chrome. Sign-in, voice and offline work
@@ -555,6 +593,9 @@ It needs a JDK (17 or newer, `JAVA_HOME`) and the Android SDK (`ANDROID_HOME`). 
   when a message the phone app can be shown has no Bangla.
 - No other site can show Veda's pages inside a frame (`vercel.json`). `public/robots.txt` keeps search engines out
   while Veda is being tested; change its last line to `Allow: /` at launch.
+- A new email address in the profile needs the current password: whoever holds an unlocked phone could otherwise take
+  the account over. An email address and a mobile number are checked by one rule in the forms and the API
+  (`src/features/account/contactRules.js`).
 - Users can delete their account and saved checks from **Privacy & settings**. Checks are saved only when the person taps
   **Save to history**; otherwise they are counted without saying who looked.
 
@@ -567,5 +608,10 @@ Still to be settled by a registered doctor (none of it is decided in code):
   the medicines telling them to ask a doctor or pharmacist if they cannot read them.
 - Fever lists two paracetamol products at every age (for adults *Napa Extend* and *Napa One*). Whether the second
   replaces the first or is added to it is not written down.
-- Fever for the two youngest ages has "Supp. Ace … ১টি কাঁচি পায়ুনলে", which looks like a slip of the pen.
+- Fever for the two youngest ages had "Supp. Ace … ১টি কাঁচি পায়ুনলে" ("one pair of scissors"), plainly a slip of the pen.
+  It says "১টি সাপোজিটরি" since 30 December 2026.
+- On that day 14 pairs of advice lines were found where the Bangla said less than the app's own English, or something
+  else (dengue's danger signs and painkillers, salt in oedema, an asthma inhaler…). The Bangla now says what the
+  English says; no dose was changed.
+- Dengue names "danger signs" in both languages without listing them.
 - "When to seek care" has no warning signs until the clinic types them in (see *What the clinic adds*).

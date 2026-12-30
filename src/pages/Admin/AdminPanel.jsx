@@ -450,7 +450,7 @@ export default function AdminPanel() {
             {data.length === 0 ? <div className="empty-state"><p>No consultations yet.</p></div> :
             <div className="admin-table-wrapper"><table className="admin-table"><thead><tr><th>Patient</th><th>Doctor</th><th>Date</th><th>Status</th><th>Actions</th></tr></thead>
             <tbody>{data.map(c=>(
-              <tr key={c.id}><td>{c.user_name||c.user_email}{c.notes && <p className="admin-note">{c.notes}</p>}</td><td>{c.doctor_name}</td><td>{formatDateTime(c.scheduled_at)}</td>
+              <tr key={c.id}><td>{c.for_name||c.user_name||c.user_email}{c.for_name && <p className="admin-note">Booked by {c.user_name||c.user_email}</p>}{c.notes && <p className="admin-note">{c.notes}</p>}</td><td>{c.doctor_name}</td><td>{formatDateTime(c.scheduled_at)}</td>
               <td><span className={`status-pill status-${c.status}`}>{c.status.replace('_',' ')}</span>{c.status === 'cancelled' && CALLED_OFF[c.closed_by] && <p className="admin-note">{CALLED_OFF[c.closed_by]}</p>}</td>
               <td><select className="admin-inline-select" value={c.status} disabled={CLOSED.includes(c.status)} aria-label="Change status" onChange={e=>changeStatus(c, e.target.value)}>
                 <option value="pending">Pending</option><option value="confirmed">Confirmed</option><option value="in_progress">In progress</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option>

@@ -1,8 +1,9 @@
-/* The installed app and the network: connection bar, "new version" message, and the install card. */
+/* The installed app and the network: connection bar, "new version" bar, and the install card. */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useVoice } from '../../context/VoiceContext';
 import { useLang } from '../../i18n/LanguageContext';
+import { NEW_VERSION, newVersionWaits, takeNewVersion } from '../../pwa.js';
 import Icon from '../../ui/Icon';
 import { Button } from '../../ui/kit';
 import Sheet from '../../ui/Sheet';
@@ -50,6 +51,29 @@ export function NetworkBar() {
   );
 }
 
+/** A new version is ready, and the person decides when. It comes with the next screen, so that nothing moves under a finger. */
+export function UpdateBar() {
+  const { t } = useLang();
+  const { pathname } = useLocation();
+  const [foundOn, setFoundOn] = useState(() => (newVersionWaits() ? pathname : ''));
+  const [shown, setShown] = useState(false);
+  const [taking, setTaking] = useState(false);
+  useEffect(() => {
+    const onFound = () => setFoundOn(window.location.pathname);
+    window.addEventListener(NEW_VERSION, onFound);
+    return () => window.removeEventListener(NEW_VERSION, onFound);
+  }, []);
+  if (foundOn && !shown && pathname !== foundOn) setShown(true);
+  if (!shown) return null;
+  return (
+    <div className="netbar updatebar" role="status">
+      <Icon name="refresh" size={16} />
+      <span>{t('A new version of Veda is ready.')}</span>
+      <button type="button" className="bardone" disabled={taking} onClick={() => { setTaking(true); takeNewVersion(); }}>{t('Reload')}</button>
+    </div>
+  );
+}
+
 export default function InstallPrompt() {
   const { t } = useLang();
   const showToast = useToast();
@@ -58,7 +82,6 @@ export default function InstallPrompt() {
   const [installed, setInstalled] = useState(isInstalled);
   const [showCard, setShowCard] = useState(false);
   const [showGuide, setShowGuide] = useState(false);
-  const [hasUpdate, setHasUpdate] = useState(false);
   const promptRef = useRef(null); // the browser's own install prompt, when it offers one
 
   const install = useCallback(async () => {
@@ -85,15 +108,12 @@ export default function InstallPrompt() {
       if (!isInstalled() && !isSnoozed()) timer = setTimeout(() => setShowCard(true), CARD_DELAY_MS);
     };
     const onInstalled = () => { promptRef.current = null; setShowCard(false); setInstalled(true); };
-    const onUpdate = () => setHasUpdate(true);
     window.addEventListener('beforeinstallprompt', onOffer);
     window.addEventListener('appinstalled', onInstalled);
-    window.addEventListener('veda-sw-update-available', onUpdate);
     return () => {
       clearTimeout(timer);
       window.removeEventListener('beforeinstallprompt', onOffer);
       window.removeEventListener('appinstalled', onInstalled);
-      window.removeEventListener('veda-sw-update-available', onUpdate);
     };
   }, []);
 
@@ -110,12 +130,6 @@ export default function InstallPrompt() {
 
   return (
     <>
-      {hasUpdate && (
-        <div className="toast" role="alert">
-          <span>{t('A new version of Veda is ready.')}</span>
-          <button type="button" onClick={() => window.location.reload()}>{t('Reload')}</button>
-        </div>
-      )}
       {/* Only on Home: it must never cover medicines, first-aid steps or the voice bar. */}
       {showCard && !installed && pathname === '/' && !voiceEnabled && (
         <aside className="install-card" aria-label={t('Install app')}>

@@ -3,6 +3,7 @@
    Each helper returns the cleaned value or throws an HttpError(400).
    ============================================= */
 // Shared with the web app, so its forms refuse the same passwords and names as the API.
+import { isEmail, phoneNumber } from '../../src/features/account/contactRules.js';
 import { MIN_NAME_LENGTH, MIN_PASSWORD_LENGTH, isEasyPassword } from '../../src/features/account/passwordRules.js';
 
 export { MIN_PASSWORD_LENGTH };
@@ -19,8 +20,6 @@ export const badRequest = (message) => new HttpError(400, message);
 export const notFound = (message = 'Not found') => new HttpError(404, message);
 export const conflict = (message) => new HttpError(409, message);
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-const PHONE_RE = /^\+?[0-9\s-]{6,20}$/;
 const AVATAR_RE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
 
 export const LANGUAGES = ['en', 'bn'];
@@ -57,7 +56,7 @@ export function optionalString(value, field, { max = 2000 } = {}) {
 
 export function email(value, field = 'Email') {
   const v = requiredString(value, field, { max: 254 }).toLowerCase();
-  if (!EMAIL_RE.test(v)) throw badRequest('Please enter a valid email address');
+  if (!isEmail(v)) throw badRequest('Please enter a valid email address');
   return v;
 }
 
@@ -72,10 +71,9 @@ export function password(value, field = 'Password') {
 export function phone(value) {
   if (value === undefined) return undefined;
   if (isBlank(value)) return null;
-  if (typeof value !== 'string' || !PHONE_RE.test(value.trim())) {
-    throw badRequest('Please enter a valid phone number');
-  }
-  return value.trim();
+  const number = typeof value === 'string' ? phoneNumber(value) : '';
+  if (!number) throw badRequest('Please enter a valid phone number');
+  return number;
 }
 
 export function oneOf(value, allowed, field) {

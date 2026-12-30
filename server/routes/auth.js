@@ -29,6 +29,15 @@ export const authLimiter = rateLimit({
   message: 'Too many attempts. Please wait a few minutes and try again.',
 });
 
+/* Guesses of a password by someone who has only the sign-in, such as a phone left open. */
+const passwordLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  keyGenerator: (req) => req.user.id,
+  message: 'Too many attempts. Please wait a few minutes and try again.',
+});
+const whenPasswordIsSent = (req, res, next) => (req.body?.currentPassword === undefined ? next() : passwordLimiter(req, res, next));
+
 async function track(eventType, userId) {
   try {
     await db.prepare('INSERT INTO analytics (event_type, user_id) VALUES (?, ?)').run(eventType, userId);
@@ -96,7 +105,7 @@ router.get('/me', authenticate, async (req, res) => {
 });
 
 // PUT /api/auth/profile  (partial update: only supplied fields change)
-router.put('/profile', authenticate, async (req, res) => {
+router.put('/profile', authenticate, whenPasswordIsSent, async (req, res) => {
   const body = req.body || {};
   const updates = {};
 
@@ -106,7 +115,12 @@ router.put('/profile', authenticate, async (req, res) => {
   if (body.language !== undefined) updates.language = v.oneOf(body.language, v.LANGUAGES, 'Language');
   if (body.avatar !== undefined) updates.avatar = v.avatar(body.avatar);
 
-  if (updates.email) {
+  // The email is what the person signs in with. One letter wrong and they are locked out, and whoever holds the phone
+  // could take the account over: so it takes the password.
+  const record = updates.email ? await db.prepare('SELECT email, password FROM users WHERE id = ?').get(req.user.id) : null;
+  if (updates.email && updates.email !== String(record?.email || '').toLowerCase()) {
+    if (typeof body.currentPassword !== 'string' || !body.currentPassword) throw v.badRequest('Enter your current password to change your email');
+    if (!(await bcrypt.compare(body.currentPassword, record?.password || DUMMY_HASH))) throw v.badRequest('Current password is incorrect');
     if (await findUserIdByEmail(updates.email, req.user.id)) throw v.conflict('This email is already used by another account');
   }
 

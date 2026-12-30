@@ -1,21 +1,24 @@
 /* Doctors: directory, a doctor's details, and booking (time → review → requested). */
 import { useEffect, useMemo, useState } from 'react';
-import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useCare } from '../../care/CareContext';
 import { addBooking, newId, toggleDoctor } from '../../care/careStore.js';
+import useDraft from '../../care/useDraft.js';
 import { useAuth } from '../../context/AuthContext';
-import { bookingDays, monthLabel, parseSlot } from '../../features/doctors/booking.js';
+import { bookingDays, isInPart, monthLabel, parseSlot } from '../../features/doctors/booking.js';
 import { doctorTypeName, doctorTypeShort, kindOfDoctor, kindsFrom, specialityOf } from '../../features/doctors/doctorTypes.js';
 import { awayFromDhaka, isDoctorSlot, slotInstant, slotsFor } from '../../features/doctors/schedule.js';
 import useAvailability from '../../features/doctors/useAvailability.js';
 import useDoctorRequest from '../../features/doctors/useDoctorRequest.js';
+import { doctorsTyped } from '../../features/doctors/spoken.js';
 import { useDoctors } from '../../features/doctors/useDoctors';
+import useFee from '../../features/doctors/useFee.js';
 import useVisitTime from '../../features/doctors/useVisitTime.js';
 import { useLang } from '../../i18n/LanguageContext';
 import { publicAPI } from '../../services/api';
 import Icon from '../../ui/Icon';
 import {
-  Button, Detail, Empty, Field, FilterButton, FormError, Loading, PersonRow, PersonTop, Row, SearchBar, Section, Title,
+  Button, Detail, DraftLine, Empty, Field, FilterButton, FormError, Loading, PersonRow, PersonTop, Row, SearchBar, Section, Title,
 } from '../../ui/kit';
 import Sheet from '../../ui/Sheet';
 import { useToast } from '../../ui/ToastContext';
@@ -60,9 +63,7 @@ export function Doctors() {
   // The specialties to choose from are the lines the list shows, so they read in the person's language.
   const specialties = [...new Set(doctors.map(lineOf).filter(Boolean))].sort();
   const chosen = specialties.includes(specialty) ? specialty : ''; // a choice made in the other language no longer names one
-  const typed = query.trim().toLowerCase();
-  const visible = pool.filter((d) => (!chosen || lineOf(d) === chosen) && (!named || named.includes(d.id))
-    && (!typed || `${d.name} ${lineOf(d)} ${d.specialization || ''} ${d.qualification || ''}`.toLowerCase().includes(typed)));
+  const visible = doctorsTyped(query, pool, lineOf).filter((d) => (!chosen || lineOf(d) === chosen) && (!named || named.includes(d.id)));
   const choose = (next) => { setSpecialty(next); setNamed(null); dropKind(); setChoosing(false); };
   const type = (next) => { setQuery(next); setNamed(null); };
 
@@ -126,11 +127,6 @@ function WithDoctor({ children }) {
   return <><Empty>{t('This doctor is not available')}</Empty><Button to={PATH}>{t('Find a doctor')}</Button></>;
 }
 
-const useFee = () => {
-  const { t, num } = useLang();
-  return (doctor) => (doctor.consultation_fee > 0 ? `৳${num(doctor.consultation_fee)}` : t('On request'));
-};
-
 export function DoctorDetail() {
   const { t, num } = useLang();
   const { care, change } = useCare();
@@ -146,7 +142,7 @@ export function DoctorDetail() {
           <>
             <PersonTop heading large name={d.name} sub={lineOf(d)} />
             <Detail label={t('Consultation')}>{t('Video')}</Detail>
-            <Detail label={t('Fee')}>{fee(d)}</Detail>
+            <Detail label={t('Fee')}>{fee(d.consultation_fee)}</Detail>
             <Detail label={t('Registration')}>{d.bmdc_number ? t('BMDC {n}', { n: d.bmdc_number }) : d.sample ? t('Not verified · demo') : t('Not verified')}</Detail>
             {d.qualification && <Detail label={t('Qualification')}>{d.qualification}</Detail>}
             {d.experience_years > 0 && <Detail label={t('Experience')}>{t('{n}+ years', { n: d.experience_years })}</Detail>}
@@ -177,7 +173,7 @@ function ScheduleFor({ d }) {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const [days] = useState(() => bookingDays(undefined, d));
-  const slots = slotsFor(d);
+  const slots = useMemo(() => slotsFor(d), [d]);
   const chosen = parseSlot(params.get('at'));
   const [date, setDate] = useState(days.includes(chosen?.date) ? chosen.date : days[0]);
   const [picked, setPicked] = useState(chosen?.time);
@@ -192,6 +188,28 @@ function ScheduleFor({ d }) {
     return () => { current = false; };
   }, [d.id, d.sample]);
 
+  // Voice: "বৃহস্পতিবার সন্ধ্যা সাতটা" chooses both here, and the assistant is told what is chosen now and what is free that day.
+  useEffect(() => {
+    const onVisitTime = (e) => {
+      if (!taken) return; // not known yet which times are gone: the assistant asks again in a moment
+      const want = e.detail;
+      want.ready = true;
+      want.days = days;
+      const day = want.date ? days.find((iso) => iso === want.date)
+        : want.weekday >= 0 ? days.find((iso) => new Date(`${iso}T00:00:00Z`).getUTCDay() === want.weekday) : date;
+      if (!day) return;
+      const open = slots.filter((s) => !taken.has(slotInstant(day, s).toISOString()));
+      const inPart = want.part ? open.filter((time) => isInPart(time, want.part)) : open;
+      const wanted = want.pick === 'last' ? inPart.at(-1) : want.pick === 'first' || want.part ? inPart[0] : want.time || (open.includes(picked) ? picked : open[0]);
+      const chosenTime = open.includes(wanted) ? wanted : '';
+      setDate(day);
+      if (chosenTime) setPicked(chosenTime);
+      want.now = { date: day, time: chosenTime, free: open };
+    };
+    window.addEventListener('voice-visit-time', onVisitTime);
+    return () => window.removeEventListener('voice-visit-time', onVisitTime);
+  }, [date, days, picked, slots, taken]);
+
   if (!days.length) {
     return <><Title>{t('Choose a time')}</Title><Empty>{t('No times to book yet')}</Empty><Button variant="secondary" to={PATH}>{t('Find a doctor')}</Button></>;
   }
@@ -200,7 +218,8 @@ function ScheduleFor({ d }) {
   const slot = free.includes(picked) ? picked : free[0];
 
   const next = () => {
-    const at = `at=${date}T${slot}`;
+    const moving = params.get('move'); // a booking that gets another time
+    const at = `at=${date}T${slot}${moving ? `&move=${encodeURIComponent(moving)}` : ''}`;
     const review = doctorPath(d.id, `/review?${at}`);
     navigate(doctorPath(d.id, `/schedule?${at}`), { replace: true }); // going back keeps the choice
     navigate(d.sample || user ? review : `/login?redirect=${encodeURIComponent(review)}`);
@@ -208,6 +227,8 @@ function ScheduleFor({ d }) {
   return (
     <>
       <Title>{t('Choose a time')}</Title>
+      <div className="mini">{d.name}</div>
+      <div className="sp12" />
       <span className="label">{monthLabel(days, language)}</span>
       <div className="dategrid" role="group" aria-label={t('Date')}>
         {days.map((iso) => (
@@ -234,35 +255,65 @@ function ScheduleFor({ d }) {
 const FULL_DAY = { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' };
 
 export function Review() {
+  return <WithDoctor>{(d) => <ReviewFor d={d} />}</WithDoctor>;
+}
+
+/** What is about to be booked, for whom, and what it is about. With &move=… it is another time for a booking that exists. */
+function ReviewFor({ d }) {
   const { t, serverText, day } = useLang();
   const { user } = useAuth();
-  const { change } = useCare();
+  const { care, change } = useCare();
+  const showToast = useToast();
   const navigate = useNavigate();
   const fee = useFee();
   const lineOf = useSpeciality();
   const visit = useVisitTime();
   const [params] = useSearchParams();
   const slot = parseSlot(params.get('at'));
-  const [notes, setNotes] = useState('');
+  const moving = params.get('move');
+  // What was typed, and for whom, is kept while the person goes back for another time, or signs in on the way.
+  const { draft, keep, drop } = useDraft(`booking|${d.id}`);
+  const [notes, setNotes] = useState(draft?.notes || '');
+  const [fromDraft, setFromDraft] = useState(Boolean(draft?.notes));
+  // The doctor has to know who the patient is: the profile in use, unless another of the family is chosen here.
+  const [personId, setPersonId] = useState(care.people.some((p) => p.id === draft?.person) ? draft.person : care.activePerson);
+  const person = care.people.find((p) => p.id === personId) || care.people[0];
+  const nameOf = (p) => (p.id === 'self' ? user?.name || t(p.name) : t(p.name));
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
 
-  const confirm = async (d) => {
-    const done = doctorPath(d.id, `/confirmed?at=${params.get('at')}`);
+  if (!slot || !(d.sample || isDoctorSlot(d, slot.when))) {
+    return <Navigate to={doctorPath(d.id, `/schedule${moving ? `?move=${encodeURIComponent(moving)}` : ''}`)} replace />;
+  }
+
+  const remember = (text, forWhom) => keep(text.trim() || forWhom !== care.activePerson ? { notes: text, person: forWhom } : null);
+  const write = (text) => { setNotes(text); setFromDraft(false); remember(text, person.id); };
+  const choosePatient = (id) => { setPersonId(id); remember(notes, id); };
+  const send = async () => {
+    const forName = person.id === 'self' ? '' : person.name;
+    const done = [doctorPath(d.id, `/confirmed?at=${params.get('at')}`), { replace: true, state: { patient: nameOf(person) } }];
     if (d.sample) {
-      change(addBooking, { id: newId('booking'), doctor: d, date: slot.date, time: slot.time, notes: notes.trim() });
-      navigate(done, { replace: true });
+      change(addBooking, { id: newId('booking'), doctor: d, date: slot.date, time: slot.time, notes: notes.trim(), forName });
+      drop();
+      navigate(...done);
       return;
     }
     if (!user) {
-      navigate(`/login?redirect=${encodeURIComponent(doctorPath(d.id, `/review?at=${params.get('at')}`))}`);
+      navigate(`/login?redirect=${encodeURIComponent(doctorPath(d.id, `/review?${params}`))}`);
       return;
     }
     setError('');
     setSending(true);
     try {
-      await publicAPI.bookConsultation({ doctor_id: d.id, scheduled_at: slot.when.toISOString(), notes: notes.trim() });
-      navigate(done, { replace: true });
+      if (moving) {
+        await publicAPI.moveConsultation(moving, slot.when.toISOString());
+        navigate(`/appointments/${encodeURIComponent(moving)}`, { replace: true });
+        showToast(t('Time changed. The doctor will confirm it again.'));
+        return;
+      }
+      await publicAPI.bookConsultation({ doctor_id: d.id, scheduled_at: slot.when.toISOString(), notes: notes.trim(), for_name: forName });
+      drop();
+      navigate(...done);
     } catch (err) {
       setError(serverText(err.message));
       setSending(false);
@@ -270,38 +321,47 @@ export function Review() {
   };
 
   return (
-    <WithDoctor>
-      {(d) => (slot && (d.sample || isDoctorSlot(d, slot.when)) ? (
+    <>
+      <Title>{moving ? t('Change time') : t('Review booking')}</Title>
+      <div className="person booking-with">
+        <div className="avatar"><Icon name="user" size={24} /></div>
+        <div className="person-info"><b>{d.name}</b>{lineOf(d) && <span>{lineOf(d)}</span>}</div>
+      </div>
+      <Detail label={t('Date')}>{day(slot.date, FULL_DAY)}</Detail>
+      <Detail label={t('Time')}>{visit.short(slot.time, slot.when)}</Detail>
+      {visit.away(slot.when) && <Detail label={t('On this phone')}>{visit.onThisPhone(slot.date, slot.when)}</Detail>}
+      {!moving && (
         <>
-          <Title>{t('Review booking')}</Title>
-          <div className="person booking-with">
-            <div className="avatar"><Icon name="user" size={24} /></div>
-            <div className="person-info"><b>{d.name}</b>{lineOf(d) && <span>{lineOf(d)}</span>}</div>
-          </div>
-          <Detail label={t('Date')}>{day(slot.date, FULL_DAY)}</Detail>
-          <Detail label={t('Time')}>{visit.short(slot.time, slot.when)}</Detail>
-          {visit.away(slot.when) && <Detail label={t('On this phone')}>{visit.onThisPhone(slot.date, slot.when)}</Detail>}
           <Detail label={t('Type')}>{t('Video consultation')}</Detail>
-          <Detail label={d.sample ? t('Sample fee') : t('Fee')}>{fee(d)}</Detail>
+          <Detail label={d.sample ? t('Sample fee') : t('Fee')}>{fee(d.consultation_fee)}</Detail>
+          {care.people.length > 1 && (
+            <Field as="select" label={t('Patient')} value={person.id} onChange={(e) => choosePatient(e.target.value)}>
+              {care.people.map((p) => <option key={p.id} value={p.id}>{nameOf(p)}</option>)}
+            </Field>
+          )}
           <Field
             as="textarea" label={t('What is it about? (optional)')} value={notes} maxLength={1000}
-            placeholder={t('e.g. fever and cough for 3 days')} onChange={(e) => setNotes(e.target.value)}
+            placeholder={t('e.g. fever and cough for 3 days')} onChange={(e) => write(e.target.value)}
           />
-          <FormError>{error}</FormError>
-          {error && <Button variant="secondary" to={doctorPath(d.id, '/schedule')}>{t('Choose another time')}</Button>}
-          <Button disabled={sending} onClick={() => confirm(d)}>
-            {sending ? t('Sending…') : d.sample ? t('Confirm demo booking') : t('Confirm booking')}
-          </Button>
+          {fromDraft && <DraftLine onClear={() => write('')} />}
         </>
-      ) : <Navigate to={doctorPath(d.id, '/schedule')} replace />)}
-    </WithDoctor>
+      )}
+      {moving && <div className="sp12" />}
+      <FormError>{error}</FormError>
+      {error && <Button variant="secondary" to={doctorPath(d.id, `/schedule${moving ? `?move=${encodeURIComponent(moving)}` : ''}`)}>{t('Choose another time')}</Button>}
+      <Button disabled={sending} onClick={send}>
+        {sending ? t('Sending…') : moving ? t('Change time') : d.sample ? t('Confirm demo booking') : t('Confirm booking')}
+      </Button>
+    </>
   );
 }
 
 export function Confirmed() {
   const { t, day } = useLang();
   const visit = useVisitTime();
+  const fee = useFee();
   const [params] = useSearchParams();
+  const { state } = useLocation();
   const slot = parseSlot(params.get('at'));
   return (
     <WithDoctor>
@@ -313,10 +373,13 @@ export function Confirmed() {
           </div>
           <div className="sp24" />
           <Detail label={t('Doctor')}>{d.name}</Detail>
+          {state?.patient && <Detail label={t('Patient')}>{state.patient}</Detail>}
           {slot && <Detail label={t('Date')}>{day(slot.date, FULL_DAY)}</Detail>}
           {slot && <Detail label={t('Time')}>{visit.short(slot.time, slot.when)}</Detail>}
           {slot && visit.away(slot.when) && <Detail label={t('On this phone')}>{visit.onThisPhone(slot.date, slot.when)}</Detail>}
-          <div className="sp24" />
+          <Detail label={t('Fee')}>{fee(d.consultation_fee)}</Detail>
+          <p className="smallnote">{t('When the doctor confirms, the video link appears in this appointment.')} {t('No payment is taken in the app.')}</p>
+          <div className="sp12" />
           <Button to="/appointments">{t('View appointments')}</Button>
         </>
       )}

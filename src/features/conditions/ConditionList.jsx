@@ -1,14 +1,16 @@
 /* Check symptoms, step 1: search or filter the conditions and pick one. */
-import { useMemo, useState } from 'react';
+import { useDeferredValue, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { conditionDatabase } from '../../data/medicalData';
 import { useLang } from '../../i18n/LanguageContext';
 import { Button, Empty, FilterButton, Row, SearchBar } from '../../ui/kit';
 import Sheet from '../../ui/Sheet';
 import { useClinicContent } from '../content/useClinicContent.js';
+import { DoctorRow, UrgentRows } from '../search/MeantRows';
+import { alsoMeant } from '../search/alsoMeant.js';
 import { bodyArea } from './bodyAreas.js';
 import { CATEGORIES, categoryOf } from './categories.js';
-import { conditionKey, conditionName, findExactCondition, searchConditions } from './conditionSearch.js';
+import { conditionKey, conditionName, findExactCondition } from './conditionSearch.js';
 
 export default function ConditionList({ initialQuery = '', initialCategory = 'all', initialArea = '' }) {
   const { t, bn, language } = useLang();
@@ -19,13 +21,15 @@ export default function ConditionList({ initialQuery = '', initialCategory = 'al
   const [choosing, setChoosing] = useState(false);
 
   // Veda's own conditions, and the ones the clinic added in the admin panel.
-  const { conditions: added } = useClinicContent();
+  const { conditions: added, guides: addedGuides } = useClinicContent();
   const everything = useMemo(
     () => [...conditionDatabase.filter((c) => !c.family || c.familyPrimary), ...added]
       .sort((a, b) => conditionName(a, language).localeCompare(conditionName(b, language), language)),
     [language, added],
   );
-  const found = query.trim() ? searchConditions(query, { limit: everything.length, database: everything }) : everything;
+  const asked = useDeferredValue(query.trim());
+  const also = useMemo(() => alsoMeant(asked, { database: everything, added: addedGuides }), [asked, everything, addedGuides]);
+  const found = asked ? also.conditions : everything;
   const visible = found.filter((c) => (area
     ? area.conditions.includes(c.name)
     : category === 'all' || categoryOf(c)?.id === category));
@@ -50,6 +54,7 @@ export default function ConditionList({ initialQuery = '', initialCategory = 'al
     const named = query.trim() && findExactCondition(query, everything);
     const target = visible.includes(named) ? named : visible.length === 1 ? visible[0] : null;
     if (query.trim() && target) open(target);
+    else if (!visible.length && !also.urgent && also.guide) navigate(`/first-aid/${also.guide.id}`);
   };
 
   const pick = (id) => {
@@ -66,10 +71,12 @@ export default function ConditionList({ initialQuery = '', initialCategory = 'al
         <FilterButton name={t('Category')} label={filterLabel} onClick={() => setChoosing(true)} />
       </div>
       <div className="list">
+        {asked && <UrgentRows {...also} />}
         {visible.map((c) => <Row key={c.id} label={conditionName(c, language)} onClick={() => open(c)} />)}
-        {!visible.length && <Empty>{t('No matching conditions')}</Empty>}
+        {asked && <DoctorRow {...also} />}
+        {!visible.length && !also.guide && !also.urgent && !also.doctor && <Empty>{t('No matching conditions')}</Empty>}
       </div>
-      {!visible.length && <Button variant="secondary" to="/teleconsultation">{t('Find a doctor')}</Button>}
+      {!visible.length && !also.doctor && <Button variant="secondary" to="/teleconsultation">{t('Find a doctor')}</Button>}
 
       {choosing && (
         <Sheet title={t('Category')} onClose={() => setChoosing(false)}>

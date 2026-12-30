@@ -3,14 +3,14 @@
    Pages render inside it. Sheets and messages are drawn over it.
    `top` goes under the header, `aboveTabs` over the tab bar, `overlay` on top.
    ============================================= */
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useVoice } from '../context/VoiceContext';
 import { useLang } from '../i18n/LanguageContext';
 import Icon from './Icon';
 import { IconButton } from './kit';
-import { CHAMBER_TABS, PATIENT_TABS, screenFor } from './screens.js';
+import { CHAMBER_TABS, PATIENT_TABS, litTab, screenFor } from './screens.js';
 import { ToastHost, useToast } from './ToastContext';
 import useGoBack from './useGoBack.js';
 
@@ -63,6 +63,10 @@ export default function Shell({ top, aboveTabs, overlay, children }) {
   const parent = screen.id === 'search' && new URLSearchParams(search).has('id') ? '/symptom-checker' : screen.parent;
   const goBack = useGoBack(parent || '/');
   const tabs = screen.staff ? CHAMBER_TABS : PATIENT_TABS;
+  // My health, Family and Documents are opened from Home and from Profile: the tab the person came by stays lit.
+  const [cameBy, setCameBy] = useState('');
+  if (!screen.shared && cameBy !== screen.tab) setCameBy(screen.tab);
+  const lit = litTab(screen, cameBy);
 
   // Keyboard and screen-reader users land on the new screen, not back at the tab bar.
   const firstRender = useRef(true);
@@ -113,11 +117,13 @@ export default function Shell({ top, aboveTabs, overlay, children }) {
 
         {top}
         <main className="screen" id="main-content" tabIndex={-1} ref={screenRef}>{children}</main>
+        {/* Right above the voice bar while that is there, so that neither hides the other. */}
+        <div className="toastplace"><ToastHost /></div>
         {aboveTabs}
 
         <nav className="bottom" aria-label={screen.staff ? t('Chamber navigation') : t('Main navigation')}>
           {tabs.map((tab) => {
-            const active = tab.id === screen.tab;
+            const active = tab.id === lit;
             return (
               <Link
                 key={tab.id} to={tab.to} aria-current={active ? 'page' : undefined}
@@ -130,7 +136,6 @@ export default function Shell({ top, aboveTabs, overlay, children }) {
         </nav>
         <div id="sheet-root" />
         {overlay}
-        <ToastHost />
       </div>
     </div>
   );

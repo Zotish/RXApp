@@ -7,6 +7,7 @@ import { useAuth } from '../../context/AuthContext';
 import { canCancel, isUpcoming } from '../../features/doctors/booking.js';
 import { useBookingAlerts } from '../../features/doctors/useBookingAlerts.js';
 import { useAppointments } from '../../features/doctors/useDoctors';
+import useFee from '../../features/doctors/useFee.js';
 import useVisitTime from '../../features/doctors/useVisitTime.js';
 import { useLang } from '../../i18n/LanguageContext';
 import { publicAPI } from '../../services/api';
@@ -63,7 +64,7 @@ export function Appointments() {
           <Row
             key={a.id} bold lead={a.asDoctor ? 'user' : 'calendar'} to={`/appointments/${encodeURIComponent(a.id)}`}
             label={a.asDoctor ? a.patient || t('Patient') : a.doctor || t('Doctor')}
-            sub={`${day(a.date, { day: 'numeric', month: 'short' })} · ${visit.short(a.time, a.when)} · ${t(statusOf(a))}`}
+            sub={[!a.asDoctor && a.forName, day(a.date, { day: 'numeric', month: 'short' }), visit.short(a.time, a.when), t(statusOf(a))].filter(Boolean).join(' · ')}
           />
         ))}
         {!appointments.length && status === 'loading' && <Loading>{t('Loading…')}</Loading>}
@@ -88,6 +89,8 @@ export function AppointmentDetail() {
   const { id } = useParams();
   const { t, serverText, day } = useLang();
   const visit = useVisitTime();
+  const fee = useFee();
+  const { user } = useAuth();
   const { change } = useCare();
   const { appointments, status, reload } = useAppointments();
   const showToast = useToast();
@@ -161,11 +164,13 @@ export function AppointmentDetail() {
       {a.asDoctor
         ? <Detail label={t('Patient')}>{a.patient || '—'}</Detail>
         : <Detail label={t('Doctor')}>{a.doctor || '—'}</Detail>}
+      {a.asDoctor ? a.bookedBy && <Detail label={t('Booked by')}>{a.bookedBy}</Detail> : (a.forName || user?.name) && <Detail label={t('Patient')}>{a.forName || user.name}</Detail>}
       <Detail label={t('Date')}>{day(a.date, FULL_DAY)}</Detail>
       <Detail label={t('Time')}>{visit.short(a.time, a.when)}</Detail>
       {visit.away(a.when) && <Detail label={t('On this phone')}>{visit.onThisPhone(a.date, a.when)}</Detail>}
       <Detail label={t('Status')}>{t(statusOf(a))}</Detail>
       <Detail label={t('Type')}>{t('Video consultation')}</Detail>
+      <Detail label={t('Fee')}>{fee(a.fee)}</Detail>
       {closedLine && <p className="smallnote">{t(closedLine)}</p>}
       {a.notes && <Section title={a.asDoctor ? t('Patient’s note') : t('Your note')}><p>{a.notes}</p></Section>}
       <div className="sp24" />
@@ -177,21 +182,24 @@ export function AppointmentDetail() {
             {a.asDoctor ? t('To start the call, tap Log-in there and use Google.') : t('The call starts when the doctor joins.')}
           </p>
         </>
-      ) : a.status === 'pending' && !toAnswer && <Detail label={t('Join')}>{t('Link pending')}</Detail>}
+      ) : a.status === 'pending' && !toAnswer && <p className="smallnote">{t('When the doctor confirms, the video link appears here.')}</p>}
       <div className="sp12" />
-      {canCancel(a) && !a.asDoctor && <Button variant="secondary" onClick={() => openSheet('patient')}>{a.sample ? t('Cancel demo booking') : t('Cancel booking')}</Button>}
+      {canCancel(a) && !a.asDoctor && !a.sample && a.doctorId && (
+        <><Button variant="secondary" to={`/teleconsultation/${encodeURIComponent(a.doctorId)}/schedule?move=${encodeURIComponent(a.id)}`}>{t('Change time')}</Button><div className="sp12" /></>
+      )}
+      {canCancel(a) && !a.asDoctor && <Button variant="secondary" aria-haspopup="dialog" onClick={() => openSheet('patient')}>{a.sample ? t('Cancel demo booking') : t('Cancel booking')}</Button>}
       {toAnswer && (
         <>
           {!asking && <FormError>{error}</FormError>}
           <Button disabled={busy} onClick={() => answer('confirm', 'Visit accepted')}>{busy && !asking ? t('Please wait…') : t('Accept')}</Button>
           <div className="sp12" />
-          <Button variant="secondary" disabled={busy} onClick={() => openSheet('decline')}>{t('Decline')}</Button>
+          <Button variant="secondary" disabled={busy} aria-haspopup="dialog" onClick={() => openSheet('decline')}>{t('Decline')}</Button>
         </>
       )}
       {toClose && (
         <>
-          {started && <Button variant="secondary" onClick={() => openSheet('complete')}>{t('Mark as completed')}</Button>}
-          {canCancel(a) && <Button variant="plainlink" onClick={() => openSheet('cancel')}>{t('Cancel visit')}</Button>}
+          {started && <Button variant="secondary" aria-haspopup="dialog" onClick={() => openSheet('complete')}>{t('Mark as completed')}</Button>}
+          {canCancel(a) && <Button variant="plainlink" aria-haspopup="dialog" onClick={() => openSheet('cancel')}>{t('Cancel visit')}</Button>}
         </>
       )}
 

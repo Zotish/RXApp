@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { bookingDays, canCancel, isUpcoming, joinLink, monthLabel, parseSlot, sortAppointments } from './booking.js';
+import { bookingDays, canCancel, isInPart, isUpcoming, joinLink, monthLabel, parseSlot, sortAppointments } from './booking.js';
 import { awayFromDhaka, dhakaDay, dhakaTime, isDoctorSlot, parseDays, parseHours, sitsOn, slotInstant, slotsFor } from './schedule.js';
 
 const NOW = new Date('2026-12-14T09:00:00+06:00');
@@ -96,4 +96,9 @@ test('a phone on another country\'s clock is away from Bangladesh time, so a vis
   } finally {
     if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone;
   }
+});
+
+test('a part of the day covers its own hours', () => {
+  assert.deepEqual(['10:00', '11:30', '12:00', '17:30', '20:00'].map((time) => isInPart(time, 'morning')), [true, true, false, false, false]);
+  assert.deepEqual([isInPart('12:30', 'noon'), isInPart('16:00', 'afternoon'), isInPart('18:30', 'evening'), isInPart('20:30', 'night'), isInPart('09:00', '')], [true, true, true, true, true]);
 });

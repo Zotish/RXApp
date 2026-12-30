@@ -48,9 +48,11 @@ function controlOf(el) {
     el, name, kind,
     names: unique([label, main, whole.length <= 80 ? whole : '']).flatMap(bothNames),
     row: el.matches(LINES),
+    on: el.getAttribute('aria-pressed') === 'true' || el.getAttribute('aria-checked') === 'true', // ticked already
     disabled: unusable(el), // greyed out: it can be named, and the person is told that it cannot be used now
     // A link only goes somewhere; a button may delete, send or end something, and then the person is asked first.
-    careful: !link && isConsequential(name),
+    // One that only opens a window which asks ("Clear history?") needs no question before it as well.
+    careful: !link && el.getAttribute('aria-haspopup') !== 'dialog' && isConsequential(name),
     byHand: outside || (!link && needsAFinger(name)),
   };
 }
@@ -123,12 +125,32 @@ export function screenTitle() {
   const sheet = document.querySelector('.sheet[role="dialog"]');
   return clean(sheet ? sheet.getAttribute('aria-label') : document.querySelector('.screen h1')?.textContent);
 }
+/** What the form on the screen says is wrong with it, or ''. */
+export const formError = () => clean(document.querySelector('.screen .form-error')?.textContent);
+/** What the page behind an open window is about: its words, and what stands in its boxes. */
+export const textBehind = () => { const page = document.querySelector('.screen'); return page ? clean([page.innerText, ...[...page.querySelectorAll('input:not([type="password"]), textarea')].map((el) => el.value)].join(' ')).slice(0, 1500) : ''; };
 export const openSheetTitle = () => clean(document.querySelector('.sheet[role="dialog"]')?.getAttribute('aria-label'));
 export const toastText = () => clean(document.querySelector('.toast')?.textContent);
 
-/** The words on the screen, to read aloud: its lines in order, without a map's numbers, its credit line or a line said twice. */
+/* A medicine and how it is taken, as one line: said apart, the reading could stop between the two. */
+const medicineLine = (el) => [...el.querySelectorAll('b, span')].map((part) => clean(part.textContent)).filter(Boolean).join(', ');
+/** The medicines on the page of a complaint, each with how it is taken. */
+export const medicineLines = () => [...document.querySelectorAll('.screen .med')].filter(shown).map((el) => `${medicineLine(el)}${/[\u0980-\u09ff]/.test(el.textContent) ? '।' : '.'}`);
+
+/** The words on the screen, to read aloud: its lines in order, without a map's numbers, its credit line, the buttons, or a line said twice. */
 export function screenText() {
   const root = document.querySelector('.sheet[role="dialog"]') || document.querySelector('.screen') || document.body;
-  const lines = String(root.innerText || '').split('\n').map(clean).filter((line) => line && !/^[\d০-৯+−\-\s·]+$/.test(line) && !line.startsWith('©'));
-  return unique(lines);
+  const linesOf = (text) => String(text || '').split('\n').map(clean).filter((line) => line && !/^[\d০-৯+−\-\s·]+$/.test(line) && !line.startsWith('©'));
+  const all = linesOf(root.innerText);
+  // What a plain button is called is not read ("Save to history"): it is there to be tapped. The lines of a list are what the screen says.
+  const buttons = new Set([...root.querySelectorAll('button, a[href]')].filter((el) => !el.matches(LINES) && !el.closest(LINES)).flatMap((el) => linesOf(el.innerText)));
+  const lines = all.filter((line) => !buttons.has(line));
+  // Each medicine in one piece, in the place of its name.
+  const doses = [...root.querySelectorAll('.med')].filter(shown).map((el) => ({ line: medicineLine(el), parts: linesOf(el.innerText) }));
+  const read = lines.flatMap((line) => {
+    const dose = doses.find(({ parts }) => parts.includes(line));
+    if (!dose) return [line];
+    return dose.parts[0] === line ? [dose.line] : [];
+  });
+  return unique(read.length ? read : all);
 }

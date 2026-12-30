@@ -9,9 +9,19 @@ import Sheet from '../../ui/Sheet';
 import { useToast } from '../../ui/ToastContext';
 import useGoBack from '../../ui/useGoBack.js';
 
+/** Puts another profile in use, and opens its health page. */
+function useSwitch() {
+  const { t } = useLang();
+  const { change } = useCare();
+  const navigate = useNavigate();
+  const showToast = useToast();
+  return (id) => { change(store.switchPerson, id); navigate('/my-health'); showToast(t('Profile switched')); };
+}
+
 export function Family() {
   const { t } = useLang();
   const { care } = useCare();
+  const switchTo = useSwitch();
   const note = (p) => {
     if (p.id === care.activePerson) return t('Current profile');
     if (p.id === 'self') return t('Personal profile');
@@ -25,7 +35,11 @@ export function Family() {
       </div>
       <div className="list">
         {care.people.map((p) => (
-          <PersonRow key={p.id} name={t(p.name)} sub={note(p)} tail={p.id === care.activePerson ? 'check' : 'chev'} to={`/family/${p.id}`} />
+          <PersonRow
+            key={p.id} name={t(p.name)} sub={note(p)} tail={p.id === care.activePerson ? 'check' : 'chev'}
+            // Back to oneself is one tap: there is nothing to look at or allow on one's own page.
+            {...(p.id === 'self' && care.activePerson !== 'self' ? { onClick: () => switchTo('self') } : { to: `/family/${p.id}` })}
+          />
         ))}
       </div>
       <Button to="/family/new">{t('Add family profile')}</Button>
@@ -68,7 +82,7 @@ export function FamilyAccess() {
   const { id } = useParams();
   const { t } = useLang();
   const { care, change } = useCare();
-  const navigate = useNavigate();
+  const switchTo = useSwitch();
   const showToast = useToast();
   const goBack = useGoBack('/family');
   const [asking, setAsking] = useState(false);
@@ -76,11 +90,7 @@ export function FamilyAccess() {
   if (!person) return <Navigate to="/family" replace />;
 
   const isSelf = person.id === 'self';
-  const use = () => {
-    change(store.switchPerson, person.id);
-    navigate('/my-health');
-    showToast(t('Profile switched'));
-  };
+  const inUse = person.id === care.activePerson;
   const remove = () => {
     change(store.removePerson, person.id);
     goBack();
@@ -90,7 +100,7 @@ export function FamilyAccess() {
   return (
     <>
       <Title>{t('Family access')}</Title>
-      <PersonTop large name={t(person.name)} sub={t(person.role)} />
+      <PersonTop large name={t(person.name)} sub={[t(person.role), inUse && t('Current profile')].filter(Boolean).join(' · ')} />
       <Detail label={t('Permission')}>{person.access ? t('Access enabled') : t('Not enabled')}</Detail>
       {!isSelf && (
         <>
@@ -101,8 +111,8 @@ export function FamilyAccess() {
         </>
       )}
       <div className="sp12" />
-      <Button disabled={!store.canUse(care, person.id)} onClick={use}>{t('Use this profile')}</Button>
-      {!isSelf && <Button variant="plainlink" onClick={() => setAsking(true)}>{t('Remove profile')}</Button>}
+      {!inUse && <Button disabled={!store.canUse(care, person.id)} onClick={() => switchTo(person.id)}>{t('Use this profile')}</Button>}
+      {!isSelf && <Button variant="plainlink" aria-haspopup="dialog" onClick={() => setAsking(true)}>{t('Remove profile')}</Button>}
 
       {asking && (
         <Sheet title={t('Remove profile?')} onClose={() => setAsking(false)}>

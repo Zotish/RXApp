@@ -64,10 +64,15 @@ export const hears = (list) => { const at = terms(list); return (said) => at(sai
 
 /* ---------- yes and no ---------- */
 /* "ক্যান্সেল করো" and "বাদ দাও" are a no: the word for stopping decides, not the "করো" after it. */
-const NO = hears(['পরে$', 'দাঁড়াও', 'দাঁড়ান', 'থামো', 'থামেন', 'ভুল', 'এখনই না', 'later', 'wait', 'mistake', 'wrong', 'hold on', 'pore koro', 'pore korbo', 'vul', 'bhul', 'না$', 'নাহ$', 'নয়$', 'থাক$', 'বাতিল', 'বাদ দাও', 'বাদ দিন', 'বাদ দে', 'ক্যান্সেল', 'ক্যানসেল', 'দরকার নেই', 'দরকার নাই', 'লাগবে না', 'চাই না', 'এখন না', 'পরে করব', 'পরে করবো',
+const NO = hears(['নায়$', 'থাউক', 'থাকুক$', 'nay', 'thauk', 'পরে$', 'দাঁড়াও', 'দাঁড়ান', 'থামো', 'থামেন', 'ভুল', 'এখনই না', 'later', 'wait', 'mistake', 'wrong', 'hold on', 'pore koro', 'pore korbo', 'vul', 'bhul', 'না$', 'নাহ$', 'নয়$', 'থাক$', 'বাতিল', 'বাদ দাও', 'বাদ দিন', 'বাদ দে', 'ক্যান্সেল', 'ক্যানসেল', 'দরকার নেই', 'দরকার নাই', 'লাগবে না', 'চাই না', 'এখন না', 'পরে করব', 'পরে করবো',
   'no', 'nope', 'nah', 'not', 'don t', 'dont', 'cancel', 'never', 'leave it', 'skip', 'na', 'thak', 'batil', 'bad dao', 'dorkar nai', 'dorkar nei', 'lagbe na']);
-const YES = hears(['হ্যাঁ$', 'হা$', 'জি$', 'জ্বি$', 'হুম$', 'হু$', 'অবশ্যই', 'ঠিক আছে', 'আচ্ছা$', 'ওকে$', 'ওকেই$', 'করো$', 'করুন$', 'করে দাও', 'করে দিন', 'হবে$', 'চাই$', 'চাপো$', 'চাপুন$', 'চাপ দাও', 'চাপ দিন',
-  'yes', 'yeah', 'yep', 'yup', 'ok', 'okay', 'sure', 'go ahead', 'do it', 'confirm', 'proceed', 'please do', 'ha', 'hae', 'hyan', 'ji', 'jee', 'thik ache', 'accha', 'koro', 'oke', 'chapo']);
+/* A yes by itself, in the ways it is said across the country: "হ", "জে", "আইচ্ছা", "ঠিকাছে". */
+const YES_ITSELF = ['হ্যাঁ$', 'হা$', 'হ$', 'হয়ো$', 'অয়$', '^হয়', 'জি$', 'জ্বি$', 'জে$', 'জ্বে$', 'হুম$', 'হু$', 'অবশ্যই', 'ঠিক আছে', 'ঠিক আসে', 'ঠিকাছে', 'ঠিকাসে', 'আচ্ছা$', 'আইচ্ছা$', 'ওকে$', 'ওকেই$',
+  'yes', 'yeah', 'yep', 'yup', 'ok', 'okay', 'sure', 'go ahead', 'do it', 'confirm', 'proceed', 'please do', 'ha', 'haa', 'haan', 'hae', 'hyan', 'hya', 'ho', 'hum', 'hmm', 'ji', 'jee', 'jii', 'thik ache', 'thik ase', 'thikache', 'thikase', 'accha', 'acha', 'aicha', 'aiccha', 'oke'];
+/* A yes that is an order: "করো", "করেন", "দিয়ে দেন". */
+const YES_AS_AN_ORDER = ['করো$', 'করুন$', 'করেন$', 'করে দ', 'কইরা দ', 'করি দ', 'কইরা ফালা', 'করে ফেল', 'দিয়ে দ', 'দিয়া দ', 'হবে$', 'চাই$', 'চাপো$', 'চাপুন$', 'চাপেন$', 'চাপ দ', 'koro', 'koren', 'korun', 'kore dao', 'kore den', 'kore dio', 'koira den', 'koira dao', 'kori deo', 'chapo', 'chapen'];
+const YES = hears([...YES_ITSELF, ...YES_AS_AN_ORDER]);
+const SAYS_YES = hears(YES_ITSELF);
 
 /**
  * 'yes', 'no', or '' when neither was said. A "no" anywhere wins: "জি না", "লগ আউট করো না" and "না, ঠিক আছে" are
@@ -90,10 +95,16 @@ export function plainAnswer(text) {
   if (answer !== 'yes' || said.split(' ').length === 1) return answer;
   const rest = said.replace(ACCHA, ' ').replace(/\s+/g, ' ').trim();
   if (rest !== said && yesNo(rest) !== 'yes') return '';
+  // An order alone is an answer only when nothing else was said with it: "ডাক্তার বুক করো", while the app asks "really
+  // delete this?", is another wish and no yes.
+  if (!SAYS_YES(said)) return said.split(' ').every((word) => IN_AN_ANSWER.has(word)) ? 'yes' : '';
   return said.split(' ').length <= 4 || PLAIN_YES(said.split(' ')[0]) ? 'yes' : '';
 }
-const ACCHA = new RegExp(`(?:^| )(?:${fold('আচ্ছা')}|accha|acha)(?= |$)`, 'g');
-const PLAIN_YES = hears(['হ্যাঁ$', 'হা$', 'জি$', 'জ্বি$', 'yes', 'yeah', 'ok', 'okay', 'sure']);
+/* What stands around a yes that is an order: "তাহলে করে দেন ভাই". */
+const IN_AN_ANSWER = new Set(['করো', 'করুন', 'করেন', 'করে', 'কইরা', 'করি', 'দাও', 'দেন', 'দিন', 'দিয়েন', 'দিও', 'দিয়ে', 'দিয়া', 'ফেলো', 'ফেলেন', 'ফালান', 'ফালাও', 'হবে', 'চাই', 'চাপো', 'চাপুন', 'চাপেন', 'চাপ', 'তাহলে', 'তাইলে', 'এটা', 'এইটা', 'ওইটা', 'ওটা', 'সেটা', 'এখন', 'এখনই', 'তো',
+  'ভাই', 'আপা', 'আপু', 'প্লিজ', 'একটু', 'আমি', 'হ্যাঁ', 'তাই', 'সেটাই', 'এটাই', 'সব', 'koro', 'koren', 'korun', 'kore', 'koira', 'kori', 'dao', 'den', 'dio', 'deo', 'chapo', 'chapen', 'tahole', 'taile', 'eta', 'ota', 'eita', 'oita', 'ekhon', 'to', 'bhai', 'vai', 'apa', 'please', 'plz'].map(fold));
+const ACCHA = new RegExp(`(?:^| )(?:${fold('আচ্ছা')}|${fold('আইচ্ছা')}|accha|acha|aicha|aiccha)(?= |$)`, 'g');
+const PLAIN_YES = hears(['হ্যাঁ$', 'হা$', 'হ$', 'জি$', 'জ্বি$', 'জে$', 'yes', 'yeah', 'ok', 'okay', 'sure', 'ha', 'ho', 'ji']);
 
 /* ---------- numbers said as words ---------- */
 const BANGLA_NUMBERS = [
@@ -130,6 +141,8 @@ const UNIT = new RegExp(`^(${'বছর|বছরের|বৎসর|মাস|�
 /* Half and quarter years, as Bangla says them: দেড় (1½), আড়াই (2½), সাড়ে তিন (3½), পৌনে দুই (1¾), সোয়া দুই (2¼). */
 const WHOLE_HALVES = new Map([['দেড়', 1.5], ['আড়াই', 2.5]].map(([word, value]) => [fold(word), value]));
 const PART_BEFORE = new Map([['সাড়ে', 0.5], ['পৌনে', -0.25], ['সোয়া', 0.25]].map(([word, value]) => [fold(word), value]));
+/* The same typed in English letters, only before a number that is an hour or an age: "sare 12 ta", and not "share 2 reports". */
+const TYPED_PART = new Map([['sare', 0.5], ['share', 0.5], ['saare', 0.5], ['shaare', 0.5], ['sarhe', 0.5], ['sade', 0.5], ['poune', -0.25], ['pone', -0.25], ['ponee', -0.25], ['soya', 0.25], ['sowa', 0.25], ['showa', 0.25], ['shoa', 0.25]]);
 
 /**
  * What was said (folded) with its number words as digits: "দুই বছর" → "2 বছর", "একবছর" → "1 বছর",
@@ -143,7 +156,7 @@ const TYPED_NUMBER = Object.keys(TYPED_NUMBERS).join('|');
 const typedNumbers = (text) => text
   .replace(new RegExp(`(^| )(${TYPED_NUMBER})(?:t|tt)?(?:a|ay|ar|ai)(?= e | a |$| )`, 'g'), (whole, lead, word) => `${lead}${TYPED_NUMBERS[word]} oclock`)
   .replace(new RegExp(`(^| )(${TYPED_NUMBER}) (?=ta |tay |tar |ta$|tay$|bochor|bochhor|bosor|bochorer|bosorer|mash|masher)`, 'g'), (whole, lead, word) => `${lead}${TYPED_NUMBERS[word]} `)
-  .replace(/(\d) ?(?:ta|tay|tar|tai)(?= |$)/g, '$1 oclock');
+  .replace(/(\d) ?(?:ta|tay|tar|tai|tayo|tao|tate|tateo)(?= |$)/g, '$1 oclock');
 
 export function numbersToDigits(folded) {
   const text = typedNumbers(folded)
@@ -159,6 +172,10 @@ export function numbersToDigits(folded) {
     const next = tokens[i + 1];
     const isWord = NUMBER_WORDS.has(token) && (!ALSO_WORDS.has(token) || tokens.length === 1 || UNIT.test(next || '') || next === 'half' || next === 'oclock');
     if (WHOLE_HALVES.has(token)) out.push(WHOLE_HALVES.get(token));
+    else if (TYPED_PART.has(token) && /^\d+$/.test(next || '') && (tokens[i + 2] === 'oclock' || UNIT.test(tokens[i + 2] || ''))) {
+      out.push(Number(next) + TYPED_PART.get(token));
+      i += 1;
+    }
     else if (PART_BEFORE.has(token) && next && (NUMBER_WORDS.has(next) || /^\d+$/.test(next))) {
       out.push((NUMBER_WORDS.get(next) ?? Number(next)) + PART_BEFORE.get(token));
       i += 1;
@@ -179,6 +196,7 @@ export function numbersToDigits(folded) {
    the names of buttons and screens (controls.js), complaints (complaints.js) and first aid (commands.js).
    "বুক" is not here: it is the chest far more often than "book" (see asEnglish). */
 const LOAN = new Map(Object.entries({
+  রিলেশন: 'relationship', রিলেশনশিপ: 'relationship', ফাদার: 'father', মাদার: 'mother', ব্রাদার: 'brother', সিস্টার: 'sister', ডটার: 'daughter', ওয়াইফ: 'wife', হাজব্যান্ড: 'husband', হাজবেন্ড: 'husband', গার্ডিয়ান: 'guardian',
   // what is on a screen
   মাই: 'my', নিউ: 'new', সেভ: 'save', সেট: 'set', অ্যাড: 'add', এড: 'add', ডিলিট: 'delete', রিমুভ: 'remove', ক্লিয়ার: 'clear', ক্যানসেল: 'cancel', ক্যান্সেল: 'cancel', এডিট: 'edit', ক্লোজ: 'close', ব্যাক: 'back',
   নেক্সট: 'next', প্রিভিয়াস: 'previous', সার্চ: 'search', শেয়ার: 'share', ডাউনলোড: 'download', কনফার্ম: 'confirm', বুকিং: 'booking', লগইন: 'login', সাইন: 'sign', ইন: 'in', আউট: 'out', আপ: 'up',

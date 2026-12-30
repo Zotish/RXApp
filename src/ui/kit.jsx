@@ -159,6 +159,16 @@ export function Toggle({ label, on, onChange, disabled = false, alert = false })
 }
 
 /* ---------- forms ---------- */
+/** Over a form that opened with what was typed before and not saved. */
+export function DraftLine({ onClear }) {
+  const { t } = useLang();
+  return (
+    <p className="mutedline">
+      {t('This was not saved last time.')} <button type="button" className="inline-link" onClick={onClear}>{t('Start again')}</button>
+    </p>
+  );
+}
+
 export function SearchBar({ label, value, onChange, onSubmit }) {
   return (
     <form className="search" role="search" onSubmit={(e) => { e.preventDefault(); onSubmit?.(); }}>
@@ -179,13 +189,14 @@ export function FilterButton({ label, name, onClick }) {
   );
 }
 
-/** A labelled input. Pass `as="textarea"` or `as="select"` with <option> children for the other kinds. */
-export function Field({ label, as: As = 'input', hint, className = '', children, ...rest }) {
+/** A labelled input. Pass `as="textarea"` or `as="select"` with <option> children for the other kinds. `action`: a small button inside the box. */
+export function Field({ label, as: As = 'input', hint, action, className = '', children, ...rest }) {
   const id = useId();
+  const box = <As id={id} {...(As === 'textarea' ? { rows: 2 } : {})} {...rest}>{children}</As>;
   return (
     <div className={`field ${As === 'input' ? '' : 'new-field'} ${className}`.replace(/\s+/g, ' ').trim()}>
       <label htmlFor={id}>{label}</label>
-      <As id={id} {...(As === 'textarea' ? { rows: 2 } : {})} {...rest}>{children}</As>
+      {action ? <div className="with-button">{box}{action}</div> : box}
       {hint && <span className="field-hint">{hint}</span>}
     </div>
   );

@@ -2,6 +2,7 @@
 import { useRef, useState } from 'react';
 import { Navigate } from 'react-router-dom';
 import { SAMPLE_DATA, useDemoScreens, useFollowUps } from '../../care/CareContext';
+import { isEmail, phoneNumber } from '../../features/account/contactRules.js';
 import { MIN_NAME_LENGTH } from '../../features/account/passwordRules.js';
 import useChooseLanguage from '../../features/account/useChooseLanguage.js';
 import { useAuth } from '../../context/AuthContext';
@@ -11,7 +12,7 @@ import { useLang } from '../../i18n/LanguageContext';
 import { authAPI } from '../../services/api';
 import { squarePhoto } from '../../utils/photo.js';
 import Icon from '../../ui/Icon';
-import { Button, Field, FormError, Loading, PersonTop, Row, Section, Title } from '../../ui/kit';
+import { Button, Field, FormError, Loading, PasswordField, PersonTop, Row, Section, Title } from '../../ui/kit';
 import { useToast } from '../../ui/ToastContext';
 import useGoBack from '../../ui/useGoBack.js';
 
@@ -69,7 +70,10 @@ function EditForm({ user }) {
   const [form, setForm] = useState({ name: user.name || '', email: user.email || '', phone: user.phone || '' });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
+  const [password, setPassword] = useState('');
+  const set = (key) => (e) => { setForm((f) => ({ ...f, [key]: e.target.value })); setError(''); };
+  const email = form.email.trim();
+  const newEmail = email.toLowerCase() !== (user.email || '').toLowerCase();
 
   const savePhoto = async (avatar) => {
     setError('');
@@ -95,9 +99,13 @@ function EditForm({ user }) {
     setError('');
     if (!form.name.trim()) { setError(t('Enter your name.')); return; }
     if (form.name.trim().length < MIN_NAME_LENGTH) { setError(t('Enter your full name.')); return; }
+    if (!isEmail(email)) { setError(serverText('Please enter a valid email address')); return; }
+    const newPhone = form.phone.trim() !== (user.phone || '');
+    if (newPhone && form.phone.trim() && !phoneNumber(form.phone)) { setError(serverText('Please enter a valid phone number')); return; }
+    if (newEmail && !password) { setError(serverText('Enter your current password to change your email')); return; }
     setBusy(true);
     try {
-      const res = await authAPI.updateProfile({ name: form.name.trim(), email: form.email.trim(), phone: form.phone.trim() });
+      const res = await authAPI.updateProfile({ name: form.name.trim(), ...(newPhone && { phone: form.phone.trim() }), ...(newEmail && { email, currentPassword: password }) });
       updateUser(res.user);
       goBack();
       showToast(t('Profile updated'));
@@ -108,10 +116,16 @@ function EditForm({ user }) {
   };
 
   return (
-    <form onSubmit={save}>
+    <form onSubmit={save} noValidate>
       <Title>{t('Edit profile')}</Title>
       <Field label={t('Name')} value={form.name} maxLength={80} autoComplete="name" onChange={set('name')} />
       <Field label={t('Email')} type="email" value={form.email} autoComplete="email" onChange={set('email')} />
+      {newEmail && isEmail(email) && (
+        <>
+          <p className="smallnote">{t('From now on you sign in with {email}.', { email })}</p>
+          <PasswordField label={t('Current password')} value={password} autoComplete="current-password" onChange={(e) => { setPassword(e.target.value); setError(''); }} />
+        </>
+      )}
       <Field label={t('Mobile number')} type="tel" value={form.phone} autoComplete="tel" placeholder="+880 1XXX XXXXXX" onChange={set('phone')} />
       <div className="person photo-line">
         <div className="avatar">{user.avatar ? <img src={user.avatar} alt="" /> : <Icon name="user" size={24} />}</div>

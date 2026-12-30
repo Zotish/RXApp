@@ -8,6 +8,10 @@ import { firstAidGuides } from '../../data/firstAidGuides.js';
 import { splitStep } from '../../data/guideSteps.js';
 import { getLocalized } from '../../data/medicalData';
 import { useClinicContent } from '../../features/content/useClinicContent.js';
+import { UrgentRows } from '../../features/search/MeantRows';
+import { guideNamed, isEmergency } from '../../features/voice/commands.js';
+import { isBeyondVeda } from '../../features/voice/complaints.js';
+import { fold } from '../../features/voice/words.js';
 import { useLang } from '../../i18n/LanguageContext';
 import { translate } from '../../i18n/translate.js';
 import EmergencySheet from '../../ui/EmergencySheet';
@@ -28,8 +32,11 @@ export function FirstAid() {
   const guides = useGuides();
 
   const titleOf = (g) => getLocalized(g, 'title', language);
-  const typed = query.trim().toLowerCase();
-  const matches = guides.filter((g) => !typed || `${g.title} ${g.translations.bn.title}`.toLowerCase().includes(typed));
+  // By a part of the title, however the keyboard writes "ড়"; and by what happened ("সাপে কেটেছে"), as the voice assistant hears it.
+  const typed = fold(query).trim();
+  const meant = typed && guideNamed(query, { loose: true, added: guides });
+  const matches = guides.filter((g) => !typed || g === meant || fold(`${g.title} ${g.translations?.bn?.title || ''}`).includes(typed));
+  const urgent = typed && (isEmergency(query) || isBeyondVeda(query));
   const visible = showAll || typed ? matches : matches.slice(0, FIRST_SHOWN);
 
   return (
@@ -40,8 +47,9 @@ export function FirstAid() {
         <IconButton name="phone" className="green" label={t('Emergency call')} onClick={() => setCalling(true)} />
       </div>
       <div className="list">
+        {urgent && <UrgentRows urgent />}
         {visible.map((g) => <Row key={g.id} label={titleOf(g)} to={`/first-aid/${g.id}`} />)}
-        {!visible.length && <Empty>{t('No matching guide')}</Empty>}
+        {!visible.length && !urgent && <Empty>{t('No matching guide')}</Empty>}
       </div>
       {!showAll && !typed && <Button variant="plainlink" onClick={() => setShowAll(true)}>{t('View all')}</Button>}
       <div className="list">
@@ -75,7 +83,9 @@ function GuideSteps({ guide }) {
   // Voice: "next" and "previous" read the step aloud, in the language the voice speaks.
   useEffect(() => {
     const onStep = (e) => {
-      const next = e.detail?.action === 'next' ? Math.min(step + 1, steps.length - 1) : Math.max(step - 1, 0);
+      const { action, at } = e.detail || {};
+      // 'at': the step that answers a question ("can I put toothpaste on it?").
+      const next = action === 'at' ? Math.min(at, steps.length - 1) : action === 'next' ? Math.min(step + 1, steps.length - 1) : Math.max(step - 1, 0);
       const spoken = getLocalized(guide, 'steps', voiceLanguage)[next] || steps[next];
       setStep(next);
       speak(translate('Step {n}: {text}', voiceLanguage, { n: next + 1, text: spoken }));

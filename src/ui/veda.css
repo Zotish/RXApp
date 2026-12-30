@@ -247,6 +247,10 @@ body:has(.stage) { overflow: hidden; }
 .countrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 6px 0; }
 .countrow .label { margin: 0; min-width: 0; }
 .phone .countrow .filter { flex: none; max-width: 58%; height: 36px; padding: 0 10px; }
+/* The name that was looked for, on the map, with the cross that takes it away. */
+.phone .searchchip { min-width: 0; height: 36px; margin-left: auto; padding: 0 10px 0 12px; display: inline-flex; align-items: center; gap: 6px; border-radius: 18px; background: var(--sage); color: var(--deep); font-size: 13px; }
+.searchchip > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.countrow:has(.searchchip) .label { flex: none; }
 .credit a { color: inherit; }
 .sp12 { height: 10px; }
 .sp18 { height: 14px; }
@@ -296,6 +300,8 @@ body:has(.stage) { overflow: hidden; }
 .checkrow .copy { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .checkrow .sub { display: block; margin-top: 3px; color: var(--muted); font-size: 12px; }
 .checkrow[aria-pressed="true"] .done-text { color: #567063; }
+/* In a window a tick chooses a line, it does not finish it. */
+.sheet .checkrow[aria-pressed="true"] .done-text { color: inherit; }
 .tickbox { flex: none; width: 21px; height: 21px; display: grid; place-items: center; border: 1.4px solid #9baea0; border-radius: 6px; color: #fff; }
 .checkrow[aria-pressed="true"] .tickbox { border-color: var(--green); background: var(--green); }
 
@@ -480,6 +486,10 @@ body:has(.stage) { overflow: hidden; }
 .phone .voice-bar .voice-command input { background: #fff; }
 /* The card that offers to install the app sits over the same place. While the voice bar is there it waits: the bar says what was heard, or why voice stopped. */
 .phone:has(.voice-bar) .install-card { display: none; }
+/* A window that slides up would cover what was heard and answered: while one is open, the bar is above it. */
+.phone:has(.sheetback) .voice-bar { position: absolute; z-index: 13; top: calc(8px + env(safe-area-inset-top, 0px)); right: 0; left: 0; margin-top: 0; }
+.phone:has(.sheetback) .voice-bar .filter-tabs { display: none; }
+.phone:has(.voice-bar) .sheet { max-height: calc(100% - 132px); }
 @keyframes veda-breathe { 50% { opacity: .5; } }
 
 .alert-preferences.is-disabled { opacity: .58; }
@@ -526,7 +536,11 @@ body:has(.stage) { overflow: hidden; }
 .sheet .smallnote.lead { font-size: 14px; }
 .sheet .label { margin-top: 3px; }
 
-.phone .toast { position: absolute; left: 20px; right: 20px; bottom: calc(85px + env(safe-area-inset-bottom, 0px)); z-index: 20; padding: 13px 15px; display: flex; align-items: center; justify-content: space-between; gap: 12px; border-radius: 10px; background: var(--deep); color: #fff; font-size: 13px; box-shadow: 0 4px 16px #203a2a22; animation: veda-appear .16s ease-out; }
+.toastplace { position: relative; z-index: 20; flex: none; height: 0; }
+/* A window opens over the lower part of the screen: a message that is still there goes to the free part above it. */
+.phone:has(.sheetback) .toastplace { position: absolute; top: calc(12px + env(safe-area-inset-top, 0px)); right: 0; left: 0; }
+.phone:has(.sheetback) .toast { bottom: auto; }
+.phone .toast { position: absolute; left: 20px; right: 20px; bottom: 11px; padding: 13px 15px; display: flex; align-items: center; justify-content: space-between; gap: 12px; border-radius: 10px; background: var(--deep); color: #fff; font-size: 13px; box-shadow: 0 4px 16px #203a2a22; animation: veda-appear .16s ease-out; }
 .phone .toast button { flex: none; color: #cfe5d9; font-weight: 650; }
 .netbar { flex: none; padding: 7px 18px; display: flex; align-items: center; gap: 8px; background: var(--soft); color: var(--deep); font-size: 12px; font-weight: 550; line-height: 1.4; }
 /* A sign-in that ended by itself: said until the person signs in again or puts the line away. */
@@ -534,6 +548,14 @@ body:has(.stage) { overflow: hidden; }
 .netbar.signedout > svg { flex: none; }
 .netbar.signedout span { flex: 1; min-width: 0; }
 .netbar.signedout .inline-link { flex: none; padding: 8px 4px; color: #6b4208; font-weight: 700; text-decoration: underline; }
+.netbar.updatebar { padding-right: 6px; }
+.netbar.updatebar > svg { flex: none; }
+.netbar.updatebar span { flex: 1; min-width: 0; }
+.netbar.reminderbar { padding-right: 6px; }
+.netbar.reminderbar > svg { flex: none; }
+.netbar.reminderbar a { flex: 1; min-width: 0; padding: 6px 0; color: inherit; }
+.netbar.reminderbar b { font-weight: 700; }
+.bardone { flex: none; min-height: 36px; padding: 0 10px; color: var(--green); font-weight: 700; }
 .barclose { flex: none; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 8px; color: inherit; }
 .install-card { position: absolute; left: 12px; right: 12px; bottom: calc(74px + env(safe-area-inset-bottom, 0px)); z-index: 10; padding: 14px 16px; border-radius: 14px; background: #fff; box-shadow: 0 6px 28px #163d2626; animation: veda-appear .2s ease-out; }
 .install-card .person { margin-bottom: 12px; }

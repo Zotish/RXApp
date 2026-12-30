@@ -4,7 +4,7 @@
    into Bangla as the recogniser writes them ("ডক্টর", "ক্লিনিক"), Bangla typed in English letters ("daktar"), and English. */
 import { firstAidGuides } from '../../data/firstAidGuides.js';
 import { AGE_GROUPS, aliasesOf, findExactCondition, nameMatches, norm, searchable, searchConditions } from '../conditions/conditionSearch.js';
-import { complaintSaid } from './complaints.js';
+import { complaintSaid, isBeyondVeda, isNoWound, needsHelpNow } from './complaints.js';
 import { NUMBER_WORDS, asEnglish, fold, hears, numbersToDigits, terms } from './words.js';
 
 /* ---------- screens ---------- */
@@ -79,7 +79,7 @@ export const screenForCommand = (text) => screenIn(text)?.path || null;
    The clinic's doctor should read these two lists once. */
 /* The person asks for the call itself. This comes before everything. */
 const CALL_FOR_HELP = hears([
-  '999$', 'nine nine nine', 'triple nine', 'নয় নয় নয়', 'নাইন নাইন নাইন', 'ট্রিপল নাইন', 'ambulance', 'ambulence', 'ambulans', 'fire service', 'police',
+  'গাড়ি ডাক', 'গাড়ি…নম্বর', 'গাড়ি…নাম্বার', 'gari dak*', 'gari…number', 'gari…nambar', '999$', 'nine nine nine', 'triple nine', 'নয় নয় নয়', 'নাইন নাইন নাইন', 'ট্রিপল নাইন', 'ambulance', 'ambulence', 'ambulans', 'fire service', 'police',
   'অ্যাম্বুলেন্স', 'এম্বুলেন্স', 'এ্যাম্বুলেন্স', 'আম্বুলেন্স', 'বাঁচাও', 'বাঁচান', 'আগুন লেগেছে', 'আগুন ধরেছে', 'ফায়ার সার্ভিস', 'পুলিশ', 'bachao', 'bacao',
 ]);
 /* The person says how bad it is. When an injury that has a first-aid guide is named in the same breath ("সাপে কামড়েছে,
@@ -90,7 +90,7 @@ const SERIOUS = hears([
   'শ্বাস নিতে পারছ', 'নিঃশ্বাস নিতে পারছ', 'নিশ্বাস নিতে পারছ', 'শ্বাস নিতে পারতেছ', 'শ্বাস বন্ধ হয়ে', 'দম নিতে পারছ', 'joruri', 'jaruri', 'shash nite parch*', 'shash nite parte*', 'shash nite pars*',
 ]);
 /** On a first-aid screen "call" can only mean the emergency number. */
-const CALL = hears(['call', 'phone', 'কল', 'ফোন']);
+const CALL = hears(['call', 'phone', 'কল$', 'কলটা', 'ফোন']); // not "কলেজ", "কলেরা"; "মেডিকেল কলেজ" is no call
 const HEAT_STROKE = /heat ?stroke|hit stroke|হিট ?স্ট্রোক/g;
 const withoutHeatStroke = (text) => fold(text).replace(HEAT_STROKE, ' '); // heat stroke has its own guide
 
@@ -100,7 +100,7 @@ export const callsForHelp = (text) => CALL_FOR_HELP(withoutHeatStroke(text));
 /** Words that mean a call for help, not a screen: "ambulance", "999", "emergency". `firstAid`: said on a first-aid screen. */
 export function isEmergency(text, { firstAid = false } = {}) {
   const said = withoutHeatStroke(text);
-  return CALL_FOR_HELP(said) || SERIOUS(said) || (firstAid && CALL(said));
+  return CALL_FOR_HELP(said) || SERIOUS(said) || needsHelpNow(text) || (firstAid && CALL(said));
 }
 
 /* ---------- first aid ---------- */
@@ -108,18 +108,22 @@ export function isEmergency(text, { firstAid = false } = {}) {
    first-aid screen, where the person was asked what happened. Elsewhere "রক্ত পরীক্ষা" is a blood test. */
 const GUIDE_WORDS = {
   choking: {
-    said: ['choke', 'choked', 'choking', 'stuck…throat', 'throat…stuck', 'শ্বাসরোধ', 'চোকিং', 'গলায়…আটক', 'গলাতে…আটক', 'গলায়…বেঁধ', 'গলায়…বিঁধ', 'শ্বাসনালী…আটক', 'খাবার…আটক',
+    said: ['choke', 'choked', 'choking', 'stuck…throat', 'throat…stuck', 'শ্বাসরোধ', 'চোকিং', 'গলায়…আটক', 'গলাতে…আটক', 'গলায়…বেঁধ', 'গলায়…বিঁধ', 'গলায়…কাঁটা', 'গলাত…কাঁটা', 'গলার ভিতর…কাঁটা', 'কাঁটা…গলায়', 'কাঁটা গিল', 'fish bone', 'fishbone', 'golay…kata', 'golai…kata', 'macher kata…gol*', 'শ্বাসনালী…আটক', 'খাবার…আটক',
       'golay…atk*', 'golai…atk*', 'golay…aatk*', 'golai…aatk*', 'gola…atk*', 'golay…badh*'],
     loose: ['দম বন্ধ', 'দম আটকে', 'আটকে গেছে', 'atke geche'],
   },
   bleeding: {
-    said: ['bleeding', 'bleed', 'bleeds', 'রক্তপাত', 'রক্তক্ষরণ', 'রক্ত পড়ছে', 'রক্ত পড়তেছে', 'রক্ত পড়া', 'রক্ত বের', 'রক্ত ঝর', 'রক্ত বন্ধ হচ্ছে না',
+    said: ['কেটে গেলে', 'কাইটা গেলে', 'কাটা গেলে', 'কেটে যায়', 'kete gele', 'kata gele', 'kaita gele', 'gets cut', 'get a cut', 'got a cut', 'bleeding', 'bleed', 'bleeds', 'রক্তপাত', 'রক্তক্ষরণ', 'রক্ত পড়ছে', 'রক্ত পড়তেছে', 'রক্ত পড়া', 'রক্ত বের', 'রক্ত ঝর', 'রক্ত বন্ধ হচ্ছে না',
       'রক্ত…বন্ধ কর', 'রক্তটা…বন্ধ কর', 'stop the blood', 'stop the bleeding', 'stop bleeding', 'blood…stop*', 'cut…blood', 'deep cut', 'cut my finger', 'cut my hand', 'finger…cut', 'রক্ত…বন্ধ হচ্ছে না', 'রক্ত…বন্ধ হয় না', 'রক্ত…থামে না', 'রক্ত…থামতেছে না', 'rokto…bondho', 'rokto…tham*', 'কেটে ফেল', 'কেটে গেছে', 'কেটে গিয়েছে', 'কেটে গেল', 'কেটে রক্ত', 'রক্ত…পড়ছ', 'রক্ত…পড়তেছ', 'রক্ত…ঝর', 'রক্ত…বের হ', 'রক্ত…থামছ', 'অনেক রক্ত', 'ব্লিডিং', 'lot of blood', 'blood…coming', 'rokto porche', 'rokto porse',
       'rokto pore', 'rokto ber', 'roktopat', 'rokto…porch*', 'rokto…porse', 'rokto…porte*', 'kete geche', 'kete gese', 'kete gelo', 'kete gece'],
     loose: ['রক্ত', 'কাটা', 'blood', 'cut', 'rokto'],
   },
   drowning: {
-    said: ['drown', 'drowned', 'drowning', 'পানিতে ডুব', 'পানিতে ডোবা', 'ডুবে গেছে', 'ডুবে গিয়েছে', 'ডুবে যাচ্ছে', 'panite dube', 'panite dub', 'dube geche', 'dube gese'],
+    // A pond, a canal, a bucket: somebody fell in, or was pulled out. "পানিতে পড়ে গেছে" needs the person said with it, or it is the phone.
+    said: ['drown', 'drowned', 'drowning', 'পানিতে ডুব', 'পানিতে ডোবা', 'পানিতে ডুইব', 'ডুবে গেছে', 'ডুবে গিয়েছে', 'ডুবে যাচ্ছে', 'ডুইবা গে', 'ডুইব্যা গে', 'পুকুরে পড়', 'পুকুরে পইড়', 'পুকুরে ডুব', 'পুকুর থেকে তুল', 'পুকুর থেইকা তুল', 'পানি থেকে তুল', 'পানি থেইকা তুল', 'খালে পড়', 'খালে পইড়', 'নদীতে পড়', 'নদীতে পইড়',
+      'ডোবায় পড়', 'ডোবায় পইড়', 'কুয়ায় পড়', 'বালতিতে পড়', 'বালতির পানিতে', 'বাচ্চা…পানিতে পড়', 'বাচ্চা…পানিতে পইড়', 'ছেলে…পানিতে পড়', 'মেয়ে…পানিতে পড়', 'পোলা…পানিতে পইড়', 'মাইয়া…পানিতে পইড়', 'মানুষ…পানিতে পড়', 'panite dube', 'panite dub', 'dube geche', 'dube gese', 'duiba gese', 'pukure por*', 'pukure poi*',
+      'pukur e por*', 'pukure dub*', 'pukur theke tul*', 'khale por*', 'nodite por*', 'baccha…panite por*', 'baccha…panite poi*', 'chele…panite por*', 'meye…panite por*', 'pola…panite poi*', 'fell in the pond', 'fell into the pond', 'fell in a pond', 'fell into a pond', 'fell in the river', 'fell into the river', 'fell in the water', 'fell into the water',
+      'fell into water', 'fell in water', 'fell in the canal', 'pulled…from the water', 'pulled…out of the water', 'pulled…from the pond', 'pulled…out of the pond'],
     loose: ['ডুবে', 'ডোবা', 'dube'],
   },
   electric_shock: {
@@ -138,7 +142,7 @@ const GUIDE_WORDS = {
   seizure: { said: ['seizure', 'seizures', 'fits', 'convulsion', 'convulsions', 'খিঁচুনি', 'মৃগী', 'khichuni', 'kichuni', 'khicuni', 'mrigi'], loose: ['fit'] },
   burns: {
     said: ['burn', 'burns', 'burnt', 'burned', 'scald', 'scalded', 'পোড়া', 'পুড়ে', 'পুড়ছে', 'ঝলসে', 'pure geche', 'pure gese', 'pure gelo', 'pure gache', 'agune pure', 'agune pora'],
-    loose: ['আগুন', 'pora', 'agun'],
+    loose: ['আগুন', 'pora', 'agun', 'ফোসকা', 'ফোস্কা', 'blister', 'blisters', 'foska'],
   },
   fracture: {
     said: ['fracture', 'fractured', 'broken bone', 'broken arm', 'broken leg', 'broken hand', 'arm…broken', 'hand…broken', 'leg…broken', 'bone…broken', 'হাড়$…ভেঙ', 'হাড়$…ভাঙ', 'হাড়ের$…ভেঙ', 'হাত$…ভেঙ', 'হাত$…ভাঙ',
@@ -152,12 +156,57 @@ const GUIDE_WORDS = {
     loose: [],
   },
 };
+/* "রোদে গাড়ি চালাইয়া মাথা ঘুরাইতেছে", "rod e khelte giye pore gese": the sun or the heat, and somebody overcome by it. A headache alone is not enough. */
+const IN_THE_SUN = hears(['রোদ', 'রৌদ্র', 'কড়া গরমে', 'প্রচণ্ড গরমে', 'প্রচন্ড গরমে', 'অতিরিক্ত গরমে', 'বেশি গরমে', 'in the sun', 'under the sun', 'hot sun', 'too much heat', 'rod e', 'rode', 'roude', 'rodre', 'rodde', 'roddur*']);
+const OVERCOME = hears(['মাথা ঘুর', 'মাথা ঘোর', 'মাথা চক্কর', 'মাথাটা ঘুর', 'মাথা…ঘুর', 'চোখে ঝাপসা', 'ঝাপসা দেখ', 'অজ্ঞান', 'জ্ঞান হার', 'বেহুঁশ', 'পড়ে গে', 'পড়ে গি', 'পইড়া গে', 'ঢলে পড়', 'লুটিয়ে', 'ঘাম বন্ধ', 'dizzy', 'fainted', 'faint', 'collapsed', 'collapse', 'passed out', 'unconscious', 'blurred', 'fell down', 'confused',
+  'matha ghur*', 'matha gur*', 'matha…ghur*', 'oggan', 'pore gese', 'pore geche', 'pore gelo', 'poira gese', 'behush', 'jhapsa']);
 const GUIDES = firstAidGuides.map((guide) => {
   const { said = [], loose = [] } = GUIDE_WORDS[guide.id] || {};
   return { guide, said: hears([guide.title, guide.translations.bn.title, ...said]), loose: hears(loose) };
 });
+/* A loose word has another sense beside these: a dog's bite is no snake's, "রক্ত পরীক্ষা" is a test, "গলা ভাঙা" a hoarse voice, "শরীর গরম" a fever. A
+   thorn ("কাঁটা") is folded into the word for a cut, so it is looked for as it was written. */
+const OTHER_SENSE = {
+  snake_bite: hears(['কুকুর', 'কুত্তা', 'কুত্তায়', 'বিড়াল', 'বিলাই', 'বানর', 'বান্দর', 'শিয়াল', 'শেয়াল', 'ইঁদুর', 'বেজি', 'গরু', 'ঘোড়া', 'মানুষ', 'বাচ্চায়', 'পোকা', 'মৌমাছি', 'মউমাছি', 'বোলতা', 'ভিমরুল', 'ভীমরুল', 'পিঁপড়া', 'পিপড়া', 'মশা', 'মাছি', 'বিছা', 'বিচ্ছু', 'জোঁক', 'মাকড়', 'ছারপোকা', 'কেন্নো',
+    'dog', 'dogs', 'cat', 'monkey', 'fox', 'rat', 'human', 'insect', 'insects', 'bee', 'wasp', 'ant', 'ants', 'mosquito', 'mosquitoes', 'scorpion', 'spider', 'bug', 'kukur*', 'kutta*', 'biral*', 'bilai*', 'banor*', 'bandor*', 'shiyal*', 'indur*', 'poka*', 'moumachi*', 'bolta*', 'pipra*', 'mosha*', 'bicchu*']),
+  bleeding: hears(['চাপ', 'রক্তচাপ', 'পরীক্ষা', 'টেস্ট', 'গ্রুপ', 'শূন্য', 'রক্তশূন্য', 'রক্তস্বল্পতা', 'স্বল্পতা', 'কমে গে', 'কম$', 'দান', 'রক্তদান', 'রক্ত দিতে', 'রক্ত দিব', 'রক্ত লাগ', 'চোখ', 'কান$', 'কানে', 'কানের', 'জমছ', 'জমসে', 'জমে', 'জমাট',
+    'pressure', 'sugar', 'test', 'group', 'donate', 'donation', 'count', 'anemia', 'anaemia', 'hair', 'eye', 'ear', 'porikkha', 'porikha', 'chok*', 'chokh*', 'kan', 'kaner', 'kane', 'jomat']),
+  fracture: hears(['গলা', 'ঘুম', 'স্বর', 'মন$', 'মনটা', 'জ্বর', 'voice', 'sleep', 'heart', 'gola', 'ghum', 'mon']),
+  heatstroke: hears(['শরীর', 'শরীল', 'শইল', 'গা$', 'গাও', 'গায়ে', 'কপাল', 'মাথা', 'হাত', 'পেট', 'র‍্যাশ', 'ঘামাচি', 'পানি', 'তেল', 'চা$', 'ভাত', 'rash', 'body', 'forehead', 'burn', 'pad', 'water', 'oil', 'sorir', 'shorir', 'shoril', 'soril', 'ga', 'gaye', 'pani', 'ghamachi']),
+};
+const A_THORN = /কাঁটা/;
+const NOT_LOOSELY = (id, said, text) => Boolean(OTHER_SENSE[id]?.(said)) || (id === 'bleeding' && A_THORN.test(String(text).normalize('NFC')));
+/* "Fits of cough" are no seizure. */
+const NOT_A_SEIZURE = /\bfits? of (?:cough|laugh|sneez|anger|rage|cry)\w*/g;
 /* "প্রস্রাবে জ্বালা পোড়া" is a burning feeling, not a burn, and so are "my chest burns after eating" and "burning when I pass urine". */
 const NOT_A_BURN = new RegExp(`${fold('জ্বালা পোড়া')}|\\b(?:chest|heart|stomach|urine|throat)(?: is| are)? burn\\w*|\\bburn\\w*(?= (?:when|while|after|during|in my|in the|sensation|feeling|urine|urinat\\w*)\\b)|\\bfeel\\w* burn\\w*|\\bburning(?: sensation| feeling| problem)`, 'g');
+
+/* "জ্বরে গা পুড়ে যাচ্ছে" is a high fever, and so is "গা পুড়ে যাচ্ছে" alone: the body, or the forehead, and not a thing that
+   burnt it. With a fire, hot water or hot oil in the sentence it is a burn after all. */
+const FEVER_SAID = hears(['জ্বর', 'জর$', 'জরে$', 'ফিভার', 'টেম্পারেচার', 'তাপমাত্রা', 'fever', 'temperature', 'jor', 'jore', 'jorer', 'jwor', 'jhor', 'jor e']);
+const SOMETHING_HOT = hears(['আগুন', 'গরম পানি', 'গরম তেল', 'গরম চা', 'গরম ভাত', 'গরম ডাল', 'গরম দুধ', 'তেলে', 'চুলা', 'মাড়', 'ইস্ত্রি', 'আয়রন', 'সিলিন্ডার', 'কয়েল', 'সিগারেট', 'এসিড', 'agun', 'gorom pani', 'gorom tel', 'gorom cha', 'chula', 'fire', 'hot water', 'hot oil', 'hot tea', 'boiling', 'stove', 'iron', 'flame', 'acid']);
+/* "হাতে গরম তেল পড়ছে", "গরম পানি ছিটকা লাগছে", "hot tea spilled on her leg": the hot thing, and that it came down on somebody. "গরম পানি খাওয়ার
+   পরে" and "গরম তেল মালিশ" have the first and not the second: "পড়ে" alone is written like "পরে", so it counts only with what follows it. */
+const HOT_THING = hears(['গরম তেল', 'গরম পানি', 'গরম জল', 'গরম চা', 'গরম কফি', 'গরম দুধ', 'গরম ডাল', 'গরম ভাত', 'গরম মাড়', 'গরম ফেন', 'ভাতের মাড়', 'ভাতের ফেন', 'গরম ঝোল', 'গরম তরকারি', 'গরম স্যুপ', 'গরম কড়াই', 'গরম পাতিল', 'গরম পাতিলা', 'গরম ডেকচি', 'গরম খুন্তি',
+  'গরম ইস্ত্রি', 'গরম আয়রন', 'ইস্ত্রি', 'সাইলেন্সার', 'সাইলেন্সর', 'ফুটন্ত', 'ফুটানো', 'এসিড$', 'এসিডে$', 'এসিডটা', 'অ্যাসিড$', 'অ্যাসিডে$', 'gorom tel', 'gorom pani', 'gorom panir', 'gorom cha', 'gorom dudh', 'gorom dal', 'gorom bhat', 'gorom vat', 'gorom mar', 'gorom korai*', 'gorom patil*', 'istri*', 'silencer',
+  'hot oil', 'hot water', 'hot tea', 'hot coffee', 'hot milk', 'hot soup', 'hot food', 'hot pan', 'hot iron', 'boiling water', 'boiling oil', 'boiling', 'acid']);
+const CAME_DOWN = hears(['পড়েছ', 'পড়ছ', 'পড়সে', 'পড়তেছ', 'পড়ে গে', 'পড়ে গি', 'পড়ে যা', 'পড়ে হাত', 'পড়ে পা$', 'পড়ে পু', 'পড়ে জ্ব', 'পড়ে লাল', 'পড়ে ফো', 'পড়লে', 'পড়ল$', 'পড়লো$', 'পড়িছে', 'পড়ি গে', 'পইড়া', 'পইড়্যা', 'পইজ্জে', 'পড়ি গিয়ে', 'ফেলে দি', 'ফালাই', 'ফেলাই', 'উল্টে', 'উল্টায়', 'উল্টাইয়া',
+  'ছিট', 'ছিটা', 'ছলকে', 'ছলকা', 'ঢাইলা', 'ঢেলে পড়', 'ঢাললো', 'লাগছে', 'লাগসে', 'লেগেছে', 'লেগে গে', 'লাইগা', 'লাগি গে', 'ছ্যাকা', 'ছেকা', 'ছ্যাঁকা',
+  'porse', 'porche', 'poreche', 'porece', 'porchhe', 'porlo', 'porle', 'portese', 'pore ge*', 'pore gi*', 'pore hat*', 'pore pa', 'pore jol*', 'pore pur*', 'pore lal', 'poira*', 'poyra', 'poriya', 'chit*', 'chhit*', 'sit ka', 'sitka*', 'dhaila*', 'ulta*', 'lagse', 'lagche', 'legeche', 'legese', 'lege ge*', 'cheka*', 'chheka*', 'chaka*',
+  'splash*', 'spill*', 'spilt', 'fell on', 'fell over', 'fell onto', 'fell all', 'poured', 'dropped', 'touched', 'on my', 'on his', 'on her', 'on the baby']);
+const SCALD = hears(['ছ্যাঁকা খাই', 'ছ্যাঁকা খেয়ে', 'ছ্যাঁকা লাগ', 'ছ্যাঁকা লেগে', 'ছেঁকা খাই', 'ছেঁকা খেয়ে', 'ছেঁকা লাগ', 'ছেঁকা লেগে', 'তেলের ছিটা', 'তেলের ছিটকা', 'তেল ছিটকে', 'তেল ছিটকা', 'তেল ছিইটা', 'teler chit*', 'tel chit*', 'cheka kh*', 'cheka lag*', 'cheka leg*', 'chheka kh*', 'chheka lag*']);
+/* To drink it, to wash or rub with it, or asked for: no burn. */
+const HOT_ON_PURPOSE = hears(['মালিশ', 'মাখ', 'মাখলে', 'সেঁক', 'সেক', 'শেক', 'গার্গল', 'কুলকুচি', 'গোসল', 'ভাপ', 'খাই$', 'খাচ্ছি', 'খাওয়ার', 'খাবো', 'খাব$', 'খেলে', 'খাইলে', 'খেয়ে', 'malish', 'massage', 'gargle', 'gosol', 'shek', 'sek', 'khai', 'khaile', 'khele', 'kheye', 'drink', 'drinking', 'bath']);
+/* "গরম ভাত খেতে ভালো লাগছে না": how it is liked, and not that it touched somebody. */
+const IS_LIKED = new RegExp(`(?:^| )(?:${['ভালো', 'ভাল', 'খারাপ', 'মজা', 'কেমন', 'খেতে', 'খাইতে'].map(fold).join('|')}|valo|bhalo|kharap|moja|kemon|khete|khaite) (?:${fold('লাগ')}|lag|leg)[^ ]*`, 'g');
+const isScald = (said) => SCALD(said) || (HOT_THING(said) && CAME_DOWN(said.replace(IS_LIKED, ' ')) && !HOT_ON_PURPOSE(said));
+const THE_BODY = 'গা|গাও|গায়ে|গাটা|গাডা|শরীর|শরীল|শইল|দেহ|কপাল|মাথা|হাত পা|ga|gaa|gao|gaye|gata|sorir|shorir|shoril|soril|body|matha|kopal|forehead|head';
+const BURNING = 'পুড়ে|পুইড়া|পুড়ি|পুড়ছে|পুড়তেছে|পুড়তাছে|পুড়তেসে|pure|puira|puirra|pura|purtese|purche|purtase|burn|burning|burnt';
+const words = (list) => list.split('|').map(fold).join('|');
+const HOT_BODY = new RegExp(`(?:^| )(?:${words(THE_BODY)})[^ ]*(?: [^ ]+){0,3}? (?:${words(BURNING)})(?= |$)`, 'g');
+const GOING_ON = new RegExp(`(?:^| )(?:${words(THE_BODY)})[^ ]*(?: [^ ]+){0,3}? (?:(?:${words('পুড়ে|পুইড়া|পুড়ি|pure|puira|puirra|pura')}) (?:${words('যা')}|ja|jay|jai)[^ ]*|(?:${words('পুড়ছে|পুড়তেছে|পুড়তাছে|purtese|purche|purtase')}|burning))(?= |$)`, 'g');
+const FEVER_BURNS = /\bburning (?:up|with (?:a )?(?:high )?(?:fever|temperature))\b/g;
+const notAFever = (said) => (SOMETHING_HOT(said) ? said : said.replace(FEVER_BURNS, ' ').replace(FEVER_SAID(said) ? HOT_BODY : GOING_ON, ' '));
 
 /**
  * The first-aid guide these words ask for, or null. `loose`: said on the first-aid screen, where a single everyday
@@ -166,10 +215,13 @@ const NOT_A_BURN = new RegExp(`${fold('জ্বালা পোড়া')}|\\b
 export function guideNamed(text, { loose = false, added = [] } = {}) {
   const folded = fold(text);
   // Read as it was said, and with its English words in English letters: "হাত বার্ন হয়ে গেছে", "হাত ফ্র্যাকচার হইছে".
-  const readings = [...new Set([folded, asEnglish(folded)])].map((reading) => reading.replace(NOT_A_BURN, ' ').replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const readings = [...new Set([folded, asEnglish(folded)])].map((reading) => notAFever(reading.replace(NOT_A_BURN, ' ').replace(NOT_A_SEIZURE, ' ')).replace(/\s+/g, ' ').trim()).filter(Boolean);
   if (!readings.length) return null;
   const said = readings[0];
-  const own = GUIDES.find((g) => readings.some((reading) => g.said(reading))) || (loose ? GUIDES.find((g) => readings.some((reading) => g.loose(reading))) : null);
+  if (readings.some((reading) => IN_THE_SUN(reading) && OVERCOME(reading))) return GUIDES.find((g) => g.guide.id === 'heatstroke').guide;
+  if (isScald(folded)) return GUIDES.find((g) => g.guide.id === 'burns').guide;
+  const guides = isNoWound(text) ? GUIDES.filter((g) => g.guide.id !== 'bleeding') : GUIDES; // "press on the wound" is no answer to a nosebleed
+  const own = guides.find((g) => readings.some((reading) => g.said(reading))) || (loose && !needsHelpNow(text) && !isBeyondVeda(text) ? guides.find((g) => readings.some((reading) => g.loose(reading) && !NOT_LOOSELY(g.guide.id, reading, text))) : null);
   if (own) return own.guide;
   return added.find((g) => hears([g.title, g.translations?.bn?.title].filter(Boolean))(said)) || null;
 }
@@ -209,6 +261,9 @@ export function conditionIn(sentence, database) {
   return conditionNamed(sentence, database) || mentioned(sentence, database)?.condition || null;
 }
 
+const BOIL_WORDS = ['ফোঁড়া', 'ফোড়া', 'ফোঁড়া', 'বিষফোঁড়া', 'boil', 'boils', 'abscess', 'phora', 'fora', 'fura', 'bishfora', 'bishphora'];
+const A_BOIL = hears(BOIL_WORDS);
+const A_BOIL_AT = terms(BOIL_WORDS);
 /**
  * For speech: the condition a person named and where in their words, or null. Its name, or another word for it, alone
  * or inside a sentence. Unlike a typed search it does not guess from the start of a word: "না" is not "নাক দিয়ে পানি".
@@ -216,6 +271,8 @@ export function conditionIn(sentence, database) {
 export function conditionSaid(text, database) {
   const exact = findExactCondition(text, database);
   if (exact) return { condition: exact, at: 0 };
+  const boil = A_BOIL(fold(text)) || A_BOIL(asEnglish(fold(text))) ? searchable(database).find((c) => (c.family || c.id) === 'abscess_boil') : null;
+  if (boil) return { condition: boil, at: Math.max(0, A_BOIL_AT(fold(text))) }; // "পিঠে একটা ফোঁড়া উঠছে, বহুত ব্যথা" is no pain in the back
   const named = plainWords(norm(text)).length >= 3 ? nameMatches(text, database) : [];
   if (named.length === 1) return { condition: named[0], at: 0 };
   const found = mentioned(text, database);
@@ -245,14 +302,36 @@ export function alsoNamed(text, first, database) {
 const AGE_LABELS = new Map(AGE_GROUPS.flatMap((group) => [[norm(group.en), group.id], [norm(group.bn), group.id]]));
 const YEARS = `years?|yrs?|yo|bochor|bochhor|bosor|bochorer|bosorer|${['বছর', 'বছরের', 'বৎসর', 'ইয়ার', 'ইয়ার্স', 'ইয়ারস'].map(fold).join('|')}`;
 const MONTHS = `months?|mash|masher|${['মাস', 'মাসের', 'মান্থ', 'মান্থস'].map(fold).join('|')}`;
+const DAYS = `days?|weeks?|din|diner|shoptaho|soptaho|sopta|hopta|${['দিন', 'দিনের', 'সপ্তাহ', 'সপ্তাহের', 'হপ্তা', 'হপ্তার', 'উইক'].map(fold).join('|')}`;
+/* How long something has lasted, or how long ago it was, is not how old the person is: "আমার পাঁচ বছর ধরে গ্যাস্ট্রিক", "তিন দিন
+   ধরে বাচ্চার জ্বর", "gastric for 5 years". A dose depends on the age, so these are taken out before one is looked for. */
+const COUNTED = '(?:\\d+(?:\\.\\d+)? )*\\d+(?:\\.\\d+)?'; // "দুই তিন দিন" is one stretch of time
+const ANY_TIME = `(?:${YEARS}|${MONTHS}|${DAYS})`;
+const SINCE = ['ধরে', 'ধইরা', 'ধইরে', 'ধরি', 'ধরিয়া', 'যাবত', 'যাবৎ', 'থেকে', 'থেইকা', 'থাইকা', 'থিকা', 'হতে', 'আগে', 'আগের', 'dhore', 'dhoira', 'dhoria', 'dore', 'theke', 'thaika', 'theika', 'jabot', 'age', 'agey', 'ago', 'now', 'already'].map(fold).join('|');
+const A_PERSON_AFTER = '(?! (?:old|of age|child|baby|boy|girl|kid|son|daughter))';
+const HOW_LONG = new RegExp(`(?:^| )(?:${COUNTED} ?${ANY_TIME}(?: ${fold('বয়স')})? (?:${SINCE})(?= |$)|(?:for|since|last|past|${['গত', 'বিগত', 'লাস্ট'].map(fold).join('|')}|goto)(?: the)?(?: last| past)? ${COUNTED} ?${ANY_TIME}(?= |$)${A_PERSON_AFTER})`, 'g');
+/* "পাঁচ বছর হইছে গ্যাস্ট্রিক", "বাচ্চার জ্বর তিন দিন হলো": said by itself this may be an age, inside a sentence it is how long. */
+const HAS_LASTED = new RegExp(`(?:^| )${COUNTED} ?${ANY_TIME} (?:${['হলো', 'হল', 'হইলো', 'হইল', 'হইছে', 'হইসে', 'হয়েছে', 'হয়ে গেছে', 'হয়', 'holo', 'hoilo', 'hoise', 'hoiche', 'hoyeche', 'hoy'].map(fold).join('|')})(?= |$)`, 'g');
+/* "পাঁচ বছরের গ্যাস্ট্রিক", "৩ মাসের কাশি": the years are the illness's. A child of five has a fever, but nobody a fever of five years, so
+   with years this holds for what lasts for years; with months, weeks and days for any complaint. */
+const LASTS_FOR_YEARS = ['গ্যাস', 'গেস', 'এসিড', 'অ্যাসিড', 'ব্যথা', 'ব্যাথা', 'বাত', 'হাঁপানি', 'শ্বাসকষ্ট', 'মাইগ্রেন', 'এলার্জি', 'অ্যালার্জি', 'ডায়াবেটিস', 'প্রেসার', 'সমস্যা', 'রোগ', 'অসুখ', 'চুলকানি', 'কোমর', 'হাঁটু', 'পিঠ', 'মাথা', 'ঘুম', 'টেনশন', 'কোষ্ঠ', 'পুরান', 'পুরনো', 'পুরোনো', 'gas', 'asthma', 'hapani', 'migraine', 'allergy', 'diabet', 'pressure',
+  'problem', 'somossa', 'komor', 'back', 'knee', 'pain', 'betha', 'batha', 'puran', 'old gas', 'old pain'].map(fold).join('|');
+const ANY_ILLNESS = `${LASTS_FOR_YEARS}|${['জ্বর', 'কাশি', 'সর্দি', 'ঠান্ডা', 'ডায়রিয়া', 'পাতলা', 'বমি', 'পেট', 'গলা', 'fever', 'jor', 'cough', 'kashi', 'cold', 'sordi', 'diarrh', 'loose', 'vomit', 'bomi', 'pet', 'gola', 'throat', 'stomach'].map(fold).join('|')}`;
+const OF_AN_ILLNESS = new RegExp(`(?:^| )(?:${COUNTED} ?(?:${YEARS}) (?=${LASTS_FOR_YEARS})|${COUNTED} ?(?:${MONTHS}|${DAYS}) (?=${ANY_ILLNESS}))`, 'g');
+const AGE_SAID = hears(['বয়স', 'বয়েস', 'age', 'aged', 'old', 'boyosh', 'boyos', 'boyes']);
 const WITH_UNIT = new RegExp(`(?:^| )(\\d+(?:\\.\\d+)?) ?(${YEARS}|${MONTHS})(?= |$)`);
 /* Bangla letters in a pattern are written the way `norm` writes them, or "য়" would not be found. */
 const AFTER_CUE = new RegExp(String.raw`(?:^| )(?:বয়স|বয়েস|এজ|age|aged|boyosh|boyos|boyes)(?: [^\d ]+){0,2} (\d+(?:\.\d+)?)(?= |$)`.normalize('NFC'));
 /* "১৮ প্লাস", "আঠারোর বেশি", "over 18": the way the last age group is written on the screen ("18+ years") is read aloud. */
-const AND_OVER = new RegExp(String.raw`(?:^| )(\d{2})(?:র|এর| এর| er)? (?:plus|প্লাস|বেশি|উপরে|ওপরে|উর্ধ্বে|ঊর্ধ্বে|beshi|upore)(?= |$)|(?:^| )(?:over|above) (\d{2})(?= |$)`.normalize('NFC'));
+const AND_OVER = new RegExp(String.raw`(?:^| )(\d{2})(?:র|এর| এর| er)? (?:plus|প্লাস|বেশি|উপরে|ওপরে|উর্ধ্বে|ঊর্ধ্বে|পার|beshi|upore|par)(?= |$)|(?:^| )(?:over|above) (\d{2})(?= |$)`.normalize('NFC'));
+/* "নয়ের মতো হবে", "দশের কাছাকাছি": a number with the ending that goes with "about". "আঠারোর বেশি" keeps its "বেশি". */
+const ABOUT = new RegExp(`(^| )(\\S+?)(?:ের|র)? (${['মতো', 'মত', 'মতন', 'কাছাকাছি', 'বেশি', 'উপরে', 'ওপরে', 'moto', 'mto'].map(fold).join('|')})(?= |$)`);
+const MORE_THAN = new Set(['বেশি', 'উপরে', 'ওপরে'].map(fold));
+const MAY_BE = new RegExp(` (?:${['হবে', 'হইব', 'হইবো', 'হতে পারে', 'বোধহয়', 'মনে হয়', 'hobe', 'hoibo'].map(fold).join('|')})$`);
 const LAST_NUMBER = /(?:^| )(\d+(?:\.\d+)?)$/;
-const DAYS_OLD = /(?:^| )\d+ ?(?:days?|weeks?|দিন|দিনের|সপ্তাহ|সপ্তাহের)(?= |$)/;
-const A_BABY = hears(['baby', 'infant', 'newborn', 'old', 'age', 'বয়স', 'বাচ্চা', 'শিশু', 'বেবি', 'নবজাতক']);
+const DAYS_OLD = new RegExp(`(?:^| )\\d+ ?(?:${DAYS})(?= |$)`);
+const ONLY_DAYS = new RegExp(`^\\d+ ?(?:${DAYS})$`);
+const A_BABY = hears(['baby', 'infant', 'newborn', 'old', 'age', 'বয়স', 'বাচ্চা', 'শিশু', 'বেবি', 'নবজাতক', 'baccha', 'bacha', 'babu', 'বাবু', 'boyosh', 'boyos']);
 const TEMPERATURE_WORD = hears(['temperature', 'temp', 'fever', 'degree', 'degrees', 'fahrenheit', 'celsius', 'জ্বর', 'তাপমাত্রা', 'তাপ', 'ডিগ্রি', 'টেম্পারেচার', 'ফারেনহাইট', 'jor']);
 const AGE_WORDS = [
   [hears(['newborn', 'নবজাতক']), 'newborn'],
@@ -260,7 +339,7 @@ const AGE_WORDS = [
   [hears(['adult', 'adults', 'grown', 'senior', 'elder', 'elderly', 'প্রাপ্তবয়স্ক', 'বয়স্ক', 'বড় মানুষ', 'বড়দের', 'বড়রা', '^বড়', 'বৃদ্ধ', 'boro manush']), 'adult'],
   // A baby may be under 7 months, for whom Veda has nothing, so the months are asked.
   [hears(['baby', 'babies', 'infant', 'toddler', 'বেবি', 'কোলের']), 'which-baby'],
-  [hears(['child', 'children', 'kid', 'kids', 'son', 'daughter', 'শিশু', 'বাচ্চা', 'ছেলে', 'মেয়ে', 'baccha', 'bacha']), 'which-child'],
+  [hears(['child', 'children', 'kid', 'kids', 'son', 'daughter', 'শিশু', 'বাচ্চা', 'ছেলে', 'মেয়ে', 'baccha*', 'bacha*', 'chele', 'cheler', 'meye', 'meyer', 'shishu', 'shishur']), 'which-child'],
 ];
 const groupOf = (months) => {
   if (months > 120 * 12) return '';
@@ -287,16 +366,20 @@ export function isTemperature(text) {
 export function ageIn(text, { bare = true } = {}) {
   const label = AGE_LABELS.get(norm(text));
   if (label) return label;
-  const said = numbered(text);
+  const about = fold(text).replace(MAY_BE, '').replace(ABOUT, (whole, lead, word, than) => (NUMBER_WORDS.has(word) || /^\d+$/.test(word) ? `${lead}${NUMBER_WORDS.get(word) ?? word}${MORE_THAN.has(than) ? ` ${than}` : ''}` : whole));
+  let said = numbersToDigits(about).replace(HOW_LONG, ' ');
+  // Not the answer to "how old?", and no word for age in it: then "তিন দিন হলো" and "পাঁচ বছরের গ্যাস্ট্রিক" are how long, too.
+  if (!AGE_SAID(said)) said = said.replace(OF_AN_ILLNESS, ' ').replace(bare ? /$^/ : HAS_LASTED, ' ');
+  said = said.replace(/\s+/g, ' ').trim();
   const unit = said.match(WITH_UNIT);
   // Two numbers in a row are not one age ("3 8 years"): better to ask again than to take the second.
   if (unit && /\d$/.test(said.slice(0, unit.index))) return '';
   if (unit) return groupOf(Number(unit[1]) * (new RegExp(`^(${MONTHS})$`).test(unit[2]) ? 1 : 12));
   const cue = said.match(AFTER_CUE);
   if (cue) return groupOf(Number(cue[1]) * 12);
-  const over = said.replace(/(\S+?)(?:ের|র) (?=বেশি|উপরে|ওপরে)/, (whole, word) => (NUMBER_WORDS.has(word) ? `${NUMBER_WORDS.get(word)} ` : whole)).match(AND_OVER);
+  const over = said.match(AND_OVER);
   if (over && Number(over[1] || over[2]) >= 18) return 'adult';
-  if (DAYS_OLD.test(said) && A_BABY(said)) return 'newborn';
+  if ((DAYS_OLD.test(said) && A_BABY(said)) || (bare && ONLY_DAYS.test(said))) return 'newborn';
   const last = said.match(LAST_NUMBER);
   if (bare && last && !last[1].includes('.') && Number(last[1]) < 95 && !TEMPERATURE_WORD(said)) return groupOf(Number(last[1]) * 12);
   return AGE_WORDS.find(([has]) => has(said))?.[1] || '';

@@ -51,12 +51,11 @@ export const savedById = (id) => {
   const match = bangladeshHospitals.find((h) => `bd-${h.id}` === id);
   return match ? savedEntry(match) : null;
 };
-export function savedMatching(words) {
-  const q = words.toLowerCase();
-  return bangladeshHospitals
-    .filter((h) => [h.district, h.address, h.name, HOSPITAL_NAMES_BN[h.id]].some((field) => field?.toLowerCase().includes(q)))
-    .map(savedEntry);
-}
+/** All of Veda's own hospitals. `also`: what a search may find them by besides the name and the area. */
+export const savedPlaces = () => bangladeshHospitals.map((h) => ({ ...savedEntry(h), also: `${h.address || ''} ${h.district || ''}` }));
+/** A place's own page. The address names the division its file is in, so a link sent to somebody opens without
+    looking through the whole country (useHospitals findPlace). */
+export const placePath = (place) => `/nearby/${encodeURIComponent(place.id)}${place.division ? `?in=${encodeURIComponent(place.division)}` : ''}`;
 
 async function overpass(query, signal) {
   const res = await fetch(`${OVERPASS}?data=${encodeURIComponent(query)}`, { signal });

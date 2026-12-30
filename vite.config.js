@@ -18,7 +18,8 @@ export default defineConfig({
     react(),
     fullAddresses,
     VitePWA({
-      registerType: 'autoUpdate',
+      // Not 'autoUpdate': that reloads the page by itself, some seconds after it was opened (src/pwa.js says when a new version is taken).
+      registerType: 'prompt',
       injectRegister: 'auto',
       includeAssets: [
         'favicon.svg',
@@ -119,6 +120,7 @@ export default defineConfig({
         // phone does not fetch and keep them with the rest of the app.
         globIgnores: ['**/node_modules/**/*', 'og*.png'],
         cleanupOutdatedCaches: true,
+        clientsClaim: true, // the first visit is kept for offline use too, without opening Veda a second time
         importScripts: ['/booking-alerts.js'],
         // Opening an API address in the browser shows the API's answer, not the app.
         navigateFallbackDenylist: [/^\/api\//, /^\/robots\.txt$/],

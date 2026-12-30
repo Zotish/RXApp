@@ -7,7 +7,6 @@
    Bangla unless the person chooses English: Veda is for Bangladesh, and many people who read English screens speak Bangla. */
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { DIVISIONS } from '../data/divisions.js';
 import { firstAidGuides } from '../data/firstAidGuides.js';
 import { agesAvailableFor, getLocalized } from '../data/medicalData.js';
 import useChooseLanguage from '../features/account/useChooseLanguage.js';
@@ -17,10 +16,12 @@ import { useClinicContent } from '../features/content/useClinicContent.js';
 import { doctorTypeShort, kindOfDoctor } from '../features/doctors/doctorTypes.js';
 import { doctorsNamed } from '../features/doctors/spoken.js';
 import { knownDoctors } from '../features/doctors/useDoctors';
-import { chooseArea, chooseQuery, namedPlace, retryLocation, showNamed } from '../features/nearby/useHospitals.js';
-import { boxToWriteIn, controlFor, timeSaid, valueFor } from '../features/voice/controls.js';
+import { boxToWriteIn, controlFor, valueFor } from '../features/voice/controls.js';
+import { DEEDS, afterWriting } from '../features/voice/deeds.js';
+import { nameTold, takesAName } from '../features/voice/forms.js';
 import { reply } from '../features/voice/replies.js';
-import { closeSheet, goBack, lookAtScreen, openSheetTitle, screenText, screenTitle, scrollScreen, tap, toastText, write } from '../features/voice/screen.js';
+import { formError, closeSheet, goBack, lookAtScreen, openSheetTitle, screenText, screenTitle, scrollScreen, tap, textBehind, toastText, write } from '../features/voice/screen.js';
+import { dayAheadSaid, timeSaid, weekdaySaid } from '../features/voice/times.js';
 import { pickHeard, placeOf, understand } from '../features/voice/understand.js';
 import { formatDay, formatTime, translate } from '../i18n/translate.js';
 
@@ -41,8 +42,12 @@ const SAID_WHEN_LOST = 2;
 /* The questions the assistant asks itself and waits on, and what counts as an answer to each. */
 const ANSWERS = {
   logout: ['logout-yes', 'logout-no'], language: ['language'], age: ['age', 'age-child', 'age-unclear'],
-  tap: ['tap-yes', 'tap-no'], write: ['write', 'write-no'],
+  tap: ['tap-yes', 'tap-no'], write: ['write', 'write-no', 'remind'], time: ['remind', 'write-no'], gone: ['line-gone', 'no-line', 'write-no'],
 };
+/* What the talk is about goes on for this long: "ar calcium dupur 2 tay" a minute after a reminder is one more reminder.
+   These leave it as it is; anything else the person asks for ends it. */
+const TOPIC_MS = 3 * 60_000;
+const SAME_TOPIC = ['tap-yes', 'tap-no', 'write', 'write-no', 'fill', 'repeat', 'read', 'scroll', 'help', 'back', 'close'];
 /* The recogniser first reaches its server, and reports nothing until it has. On a slow connection that takes long, or
    never happens: after this long the person is told, and it is tried again; after a few tries voice turns itself off
    and says why. Without this the microphone looks on and nothing is heard, with no word of explanation. */
@@ -58,6 +63,8 @@ const LISTEN_AFTER_SPEECH_MS = 150;
 const SCREEN_OPENS_MS = 2500;
 /* How long the app waits to see what a tap did (a message, another screen, a sheet) before it says so. */
 const AFTER_A_TAP_MS = 450;
+/* How long a form takes to draw what it was told, before its button is tapped. */
+const REDRAWN_MS = 120;
 /* How much of a screen is read aloud at once: the microphone is off meanwhile. */
 const READ_AT_ONCE = 380;
 /* Why a box could not be written in (controls.js valueFor), as the line that says so. */
@@ -85,8 +92,9 @@ const recogniser = () => window.SpeechRecognition || window.webkitSpeechRecognit
    it does not ask "what kind of doctor?" or say "showing…" when there are none. `then` gets the list, or null when
    it has not come in time. */
 const DOCTORS_WAIT_MS = 1500;
-function whenDoctorsKnown(then) {
-  const until = Date.now() + DOCTORS_WAIT_MS;
+const DOCTORS_NEEDED_MS = 5000; // when the answer is about the doctors themselves (a fee, a booking)
+function whenDoctorsKnown(then, ms = DOCTORS_WAIT_MS) {
+  const until = Date.now() + ms;
   const look = () => {
     const doctors = knownDoctors();
     if (doctors || Date.now() >= until) then(doctors);
@@ -117,10 +125,13 @@ export function VoiceProvider({ children }) {
   const heardRef = useRef(''); // the last thing the person said, as it was acted on
   const askedRef = useRef(null); // 'logout' | 'language' | 'age' | 'tap' | 'write': a question of the assistant's own that waits for its answer
   const askedLineRef = useRef(''); // that question, to ask it again after a word that answers nothing
+  const askedAtRef = useRef(0); // when it was asked
+  const movedRef = useRef(0); // when another screen last opened
   const childAgeRef = useRef(''); // for the question "a child or an adult?": the children's age that was heard
   const pendingRef = useRef(null); // for "really tap this?" and "what goes into this box?": the button or the box
+  const topicRef = useRef(null); // what the talk is about: { kind: 'remind', at }
   const readingRef = useRef({ of: '', lines: [], at: 0 }); // a screen being read aloud, and how far
-  const waitingRef = useRef(null); // a screen asked for one answer itself (a name on the sign-up form): the function that takes it
+  const waitingRef = useRef(null); // the sign-up form asked for a name itself: the function that takes it
   const activeRef = useRef(0); // when something was last understood
   const lostRef = useRef(0); // how many times in a row nothing was understood
   const failsRef = useRef(0); // how many times in a row the recogniser failed
@@ -272,10 +283,20 @@ export function VoiceProvider({ children }) {
 
   /* ---------- what was meant, carried out ---------- */
   /** Where the person is and what is in front of them, read once for each thing they say. */
-  const where = () => ({
-    path: location.pathname, search: location.search, asked: askedRef.current, added: clinic.conditions, guides: clinic.guides, screen: lookAtScreen(),
-    pending: askedRef.current === 'tap' && pendingRef.current?.names ? { names: pendingRef.current.names } : null, // "really tap this?": naming it again is a yes
-  });
+  const where = () => {
+    const screen = lookAtScreen();
+    // A question belongs to the screen it was asked on. Once the person has moved on by hand, a "yes" is no answer to it any more.
+    if (askedRef.current && movedRef.current - askedAtRef.current > AFTER_A_TAP_MS) { askedRef.current = null; pendingRef.current = null; }
+    const asked = askedRef.current;
+    const waiting = pendingRef.current?.names && ['tap', 'write'].includes(asked) ? pendingRef.current : null;
+    return {
+      path: location.pathname, search: location.search, asked, added: clinic.conditions, guides: clinic.guides, screen,
+      doctors: knownDoctors() || [], sheetTitle: openSheetTitle(), behind: screen.sheet ? textBehind() : '',
+      topic: topicRef.current && Date.now() - topicRef.current.at < TOPIC_MS ? topicRef.current : null,
+      // "Really tap this?": naming it again is a yes. "What goes into this box?": which box that is.
+      pending: waiting && { names: waiting.names, index: asked === 'write' ? screen.fields.findIndex((field) => field.el === waiting.el) : -1 },
+    };
+  };
   const here = `${location.pathname}${location.search}`;
   const addressNow = () => `${window.location.pathname}${window.location.search}`;
   /** Whether the screen that is open now says its own line when it opens (the effect below), so nothing is said on top of it. */
@@ -284,7 +305,7 @@ export function VoiceProvider({ children }) {
     return window.location.pathname === '/login' || (place !== 'menu' && place !== 'hospital');
   };
   /** Asks something and waits for its answer. */
-  const ask = (about, line) => { askedRef.current = about; askedLineRef.current = line; return respond(line); };
+  const ask = (about, line) => { askedRef.current = about; askedAtRef.current = Date.now(); askedLineRef.current = line; return respond(line); };
   const forget = () => { askedRef.current = null; pendingRef.current = null; };
 
   /** A name said back as the answer: "পরিবার।". One that ends a sentence itself ("ইতিহাস মুছবেন?") is said as it is. */
@@ -310,6 +331,7 @@ export function VoiceProvider({ children }) {
         else if (keyOf(addressNow()) === keyOf(from)) { if (control.kind === 'link') handlers.current.announce(true); else respond(named(control.name)); }
       }
       else if (openSheetTitle() && openSheetTitle() !== sheet) respond(named(openSheetTitle()));
+      else if (control.kind === 'button' && formError()) respond(formError()); // "write something first": why the button did nothing
       else if ((control.kind === 'switch' || control.kind === 'check') && control.el.isConnected) {
         const on = control.el.getAttribute(state) === 'true';
         respond(reply(control.kind === 'switch' ? (on ? 'switchedOn' : 'switchedOff') : (on ? 'checked' : 'unchecked'), language, { name: control.name }));
@@ -322,7 +344,7 @@ export function VoiceProvider({ children }) {
   const put = (field, said, { more = false } = {}) => {
     const language = languageRef.current;
     if (field.disabled) return reply('cannotUse', language, { name: field.name });
-    const made = valueFor(field, said);
+    const made = valueFor(field, (takesAName(field) && nameTold(said)) || said);
     if (made.why) return reply(NOT_WRITTEN[made.why], language, { name: field.name, choices: field.options.slice(0, 6).map((option) => option.names[0]).join(', ') });
     // What is dictated is added to a note; a box of one line is replaced, also when it came with something in it.
     const before = more && field.type === 'textarea' ? field.el.value.trim() : '';
@@ -330,7 +352,17 @@ export function VoiceProvider({ children }) {
     const shown = field.type === 'date' ? formatDay(made.value, language) : field.type === 'time' ? formatTime(made.value, language) : made.shown || made.value;
     return reply('filled', language, { name: field.name, value: shown });
   };
-  const fill = (field, said, options) => respond(put(field, said, options));
+  /** Turns a switch on or off, and says how it stands. */
+  const flip = (control, wanted) => {
+    const isOn = () => control.el.getAttribute('aria-checked') === 'true';
+    const say = (key) => respond(reply(key, languageRef.current, { name: control.name }));
+    if (control.disabled) { say('cannotUse'); return; }
+    if (isOn() !== wanted) tap(control.el);
+    setTimeout(() => {
+      // Some switches ask the phone for a permission, and a phone gives that only to a finger.
+      if (control.el.isConnected) say(isOn() !== wanted ? 'tapYourself' : wanted ? 'switchedOn' : 'switchedOff');
+    }, AFTER_A_TAP_MS);
+  };
   /** The index of the box that has the cursor, for "write …" with no box named. */
   const focusedBox = (fields) => fields.findIndex((field) => field.el === document.activeElement);
   /** Does `then` once the screen at `path` is open and has something on it, or gives up quietly. */
@@ -346,7 +378,7 @@ export function VoiceProvider({ children }) {
   };
   const conditionOnScreen = () => (location.pathname === '/symptom-checker' ? conditionById(new URLSearchParams(location.search).get('id')) : null);
   /** Goes to a screen whose line the assistant says itself, so the screen's own question is not asked on top of it. */
-  const go = (to, options) => { announcedRef.current = keyOf(to); if (to !== here) navigate(to, options); };
+  const go = (to, options) => { announcedRef.current = keyOf(to); if (to !== addressNow()) navigate(to, options); };
 
   /** A first-aid guide just opened: its name and its first step, which is what the person needs to hear. "Next" reads on from there. */
   const guideLine = (guide, language) => {
@@ -379,23 +411,95 @@ export function VoiceProvider({ children }) {
     return respond(named ? `${name}${language === 'bn' ? '।' : '.'} ${about}` : about);
   };
 
+  /** "সকাল ৮:০০ ও রাত ৯:০০". */
+  const timesShown = (times, language) => {
+    const shown = times.map((time) => formatTime(time, language));
+    return shown.length < 2 ? shown.join('') : `${shown.slice(0, -1).join(', ')} ${language === 'bn' ? 'ও' : 'and'} ${shown.at(-1)}`;
+  };
+  /**
+   * "Remind me to take Napa at 8": the reminder form is opened and filled, and asks for what is missing. The person is asked
+   * before it is saved, because a time that was misheard is worse than one more "yes", unless they said "save it" themselves.
+   * `before`: what is said first, about the reminder before this one.
+   */
+  const remind = (action, before = '') => {
+    const language = languageRef.current;
+    const about = ({ name, times }) => ({ name, time: timesShown(times, language) });
+    const fillIn = () => {
+      const { now, kept } = tell('voice-reminder', { name: action.name, times: action.times, also: action.also, instead: action.instead });
+      if (!now) return; // the form did not open
+      const start = kept ? `${reply('remindSaved', language, about(kept))} ` : before ? `${before} ` : '';
+      if (!now.name) { ask('write', start + reply(now.times.length ? 'remindWhat' : 'remindWhatFor', language, about(now))); return; }
+      if (!now.times.length) { ask('time', start + reply('remindWhen', language, about(now))); return; }
+      const done = () => {
+        const line = reply('remindSaved', language, about(now));
+        const [next, ...more] = action.more || [];
+        // "কমেট সকাল আটটায় আর নাপা রাত নয়টায়": the second one of the sentence, now that the first is saved.
+        if (next) remind({ ...next, more, save: action.save }, line); else respond(line);
+      };
+      setTimeout(() => {
+        const { controls } = lookAtScreen();
+        const save = controlFor('save', controls, '');
+        if (!save) return;
+        if (action.save) { forget(); tap(controls[save.index].el); setTimeout(done, AFTER_A_TAP_MS); return; }
+        pendingRef.current = { ...controls[save.index], done };
+        ask('tap', `${start}${action.long ? `${reply('remindNoEnd', language)} ` : ''}${reply('remindAsk', language, about(now))}`);
+      }, REDRAWN_MS);
+    };
+    if (window.location.pathname === '/reminders/new') { fillIn(); return; }
+    // The list is what the form goes back to once the reminder is saved: there the person sees it.
+    if (!window.location.pathname.startsWith('/reminders')) go('/reminders');
+    go('/reminders/new');
+    onceOpen('/reminders/new', fillIn);
+  };
+
   /** Carries out what understand.js made of the words. `on`: where they were said (`where()`). Returns the kind, so a typed command can say when nothing was understood. */
   const act = (action, { typed = false, follow = false, on = where() } = {}) => {
     const language = languageRef.current;
     const say = (key, values) => respond(reply(key, language, values));
     const place = placeOf(on);
-    const onNearby = location.pathname === '/nearby';
     const onDoctors = location.pathname === '/teleconsultation';
 
     /* Nothing understood: the line for this screen. A typed command gets a toast instead (VoiceControl). */
     const lost = (key) => {
       if (follow) return; // the second half of a sentence that the first half already answered
       lostRef.current += 1;
-      const line = reply(key, language);
+      const beyond = on.topic?.kind === 'beyond' && key !== 'thanks' && key !== 'greeting' ? on.topic.line : '';
+      const line = reply(beyond || key, language);
       // A typed command is answered in writing, like a spoken one: a bare "not understood" tells the person nothing.
       if (typed || lostRef.current > SAID_WHEN_LOST) show(line); else respond(line);
     };
     const nothing = () => lost({ age: 'noAge', 'first-aid': 'firstAidUnknown', hospitals: 'hospitalsUnknown', body: 'bodyUnknown' }[place] || 'nothing');
+
+    /** What the screen says. "Read on" (`more`) goes on where the last reading stopped, as long as the same screen is open. */
+    const readOut = (more = false) => {
+      if (!more || readingRef.current.of !== addressNow()) readingRef.current = { of: addressNow(), lines: screenText(), at: 0 };
+      const reading = readingRef.current;
+      let text = '';
+      while (reading.at < reading.lines.length && (!text || text.length + reading.lines[reading.at].length <= READ_AT_ONCE)) {
+        const line = reading.lines[reading.at];
+        text += `${line}${/[।.!?:,]$/.test(line) ? '' : /[\u0980-\u09ff]/.test(line) ? '।' : '.'} `;
+        reading.at += 1;
+      }
+      if (!text) say(more && reading.lines.length ? 'readEnd' : 'nothingToRead');
+      else respond(reading.at < reading.lines.length ? `${text}${reply('readOn', language)}` : text.trim());
+    };
+
+    /** What deeds.js works with. */
+    const kit = {
+      language, on, say, respond, ask, nothing, go, press, put, flip, onceOpen, tell, named, speaksForItself, addressNow,
+      follow: (text) => handlers.current.follow(text),
+      wait: (control) => { pendingRef.current = control; },
+      later: (then) => setTimeout(then, AFTER_A_TAP_MS),
+      /** The doctors, or [] when Veda has none. Only the doctors' screens load them, so elsewhere that screen is opened first. */
+      withDoctors: (then) => {
+        if (!knownDoctors() && !location.pathname.startsWith('/teleconsultation')) go('/teleconsultation');
+        whenDoctorsKnown((doctors) => { if (doctors) then(doctors); else say('doctorsNotLoaded'); }, DOCTORS_NEEDED_MS);
+      },
+      contact: import.meta.env.VITE_SUPPORT_CONTACT || '',
+      /** What the talk was about until now, and what it is about from here on: the doctor whose fee was asked, so that "the last time tomorrow" is that doctor's. */
+      talk: on.topic || null,
+      about: (topic) => { topicRef.current = { ...topicRef.current, ...topic, at: Date.now() }; },
+    };
 
     const unclear = action.kind === 'nothing' || action.kind === 'chat';
     // A question that waits ("log out?") is asked again after a word that answers nothing, and dropped by a real command.
@@ -403,7 +507,20 @@ export function VoiceProvider({ children }) {
       if (unclear) { respond(askedLineRef.current); return action.kind; }
       forget();
     }
-    if (!unclear) { activeRef.current = Date.now(); lostRef.current = 0; }
+    if (!unclear) {
+      activeRef.current = Date.now();
+      lostRef.current = 0;
+      if (action.kind === 'remind') topicRef.current = { kind: 'remind', at: Date.now() };
+      // "robibar khali ase?" – "12 tar ta den": the day holds for the hour that is said next.
+      else if (action.kind === 'doctor-hours' || (action.kind === 'book' && action.only)) {
+        const words = action.text || action.words;
+        topicRef.current = { kind: 'visit', doctor: on.topic?.doctor || '', weekday: weekdaySaid(words), date: dayAheadSaid(words), at: Date.now() };
+      }
+      // What is told further about something Veda has nothing for gets the same answer, and not "I didn't get that".
+      else if (action.kind === 'hospital-near' && !action.about) topicRef.current = { kind: 'nearest', clinic: Boolean(action.clinic), at: Date.now() }; // named next: "the first one, phone it"
+      else if (action.kind === 'not-in-veda') topicRef.current = { kind: 'beyond', line: action.urgent ? 'notInVedaUrgent' : 'notInVeda', at: Date.now() };
+      else if (!SAME_TOPIC.includes(action.kind)) topicRef.current = null;
+    }
 
     switch (action.kind) {
       case 'stop': { const line = reply('stop', language); turnOff(); speak(line); break; }
@@ -411,7 +528,10 @@ export function VoiceProvider({ children }) {
       case 'repeat': if (saidRef.current) respond(saidRef.current); else say('nothingToRepeat'); break;
       case 'help': say('help'); break;
       case 'menu': say('menu'); break;
-      case 'here': handlers.current.announce(true); break;
+      // The page that is asked for is open. One with a question of its own asks it again; any other is read out.
+      case 'here':
+        if (on.path !== '/' && !PLACE_LINES[place] && place !== 'guide' && !conditionOnScreen()) readOut(); else handlers.current.announce(true);
+        break;
 
       case 'ask-language':
         // Typed while voice is off: the Language screen answers it better than a question in writing.
@@ -437,7 +557,7 @@ export function VoiceProvider({ children }) {
           const open = keyOf(action.path) === keyOf(here);
           navigate(action.path, { replace: open });
           if (open) handlers.current.announce(true);
-        } else { go(action.path); if (!action.then) say('opened'); } // with something to do there, that is what is said
+        } else { go(action.path); if (!action.then && !action.quiet) say('opened'); } // with something to do there, that is what is said
         // What was asked for on that screen, once it is open: to add something there, or the rest of the sentence.
         if (action.then) {
           onceOpen(action.path, (screen) => {
@@ -446,7 +566,13 @@ export function VoiceProvider({ children }) {
             const button = controlFor(action.then, controls, '');
             if (button) press(controls[button.index]); else say('opened');
           });
-        } else if (action.next) onceOpen(action.path, () => handlers.current.follow(action.next));
+        } else if (action.next) {
+          onceOpen(action.path, () => {
+            const kind = handlers.current.follow(action.next);
+            // Nothing there to do it with: an empty page says so itself ("nothing saved yet"), instead of silence.
+            if (action.quiet && ['nothing', 'chat'].includes(kind)) { if (document.querySelector('.screen .empty')) readOut(); else say('opened'); }
+          });
+        }
         break;
       case 'condition': openCondition(action.condition, action.age, true, action.also); break;
       case 'age-mine': say('whichMine'); break;
@@ -469,39 +595,11 @@ export function VoiceProvider({ children }) {
         respond(guideLine(guide, language));
         break;
       }
-      case 'step': tell('voice-first-aid-step', { action: action.action }); break; // the guide reads the step aloud
+      case 'step': tell('voice-first-aid-step', { action: action.action, at: action.at }); break; // the guide reads the step aloud
 
-      case 'hospital-near':
-        chooseQuery('');
-        chooseArea('near-5');
-        retryLocation();
-        if (!onNearby) go('/nearby');
-        say('hospitalsNear');
-        break;
-      case 'hospital-division': {
-        const division = DIVISIONS.find((d) => d.id === action.division);
-        chooseQuery('');
-        chooseArea(division.id);
-        if (!onNearby) go('/nearby');
-        say('hospitalsDivision', { name: language === 'bn' ? division.bn : division.en });
-        break;
-      }
-      case 'hospital-place':
-        // A hospital was plainly asked for ("… মেডিকেল"), or the words are a name Veda has. Anything else on this screen is not a search.
-        if (!action.sure && !namedPlace(action.words)) { nothing(); break; }
-        go('/nearby?view=list', { replace: onNearby });
-        say('hospitalsNamed', { words: showNamed(action.words) });
-        break;
       case 'hospital-view': go(action.view === 'list' ? '/nearby?view=list' : '/nearby', { replace: true }); say(action.view === 'list' ? 'hospitalList' : 'hospitalMap'); break;
-      case 'hospital-open': { const { name } = tell('voice-hospital-open'); if (name) say('hospitalOpened', { name }); else say('hospitalNone'); break; }
-      case 'hospital-call': {
-        // A place with no number listed has a greyed-out call button: saying "tap the number" there would be untrue.
-        const call = on.screen.controls.find((control) => /^(?:call|কল)$/i.test(control.name));
-        say(call?.disabled ? 'noNumber' : 'hospitalCall');
-        break;
-      }
       case 'directions':
-        if (place !== 'hospital' && !onNearby) go('/nearby');
+        if (place !== 'hospital' && location.pathname !== '/nearby') go('/nearby');
         say('directionsHow');
         break;
 
@@ -512,6 +610,7 @@ export function VoiceProvider({ children }) {
         // Only what is true is said: that kind is shown, there is none of it, or Veda has no doctors at all yet.
         whenDoctorsKnown((doctors) => {
           if (doctors && !doctors.length) say('doctorsNone');
+          else if (action.near) say('factOnlyVideo'); // "near me": the doctors here are seen by video
           else if (!action.id) say('doctorAll');
           else if (!doctors) say('doctorKindShown', { name });
           else say(doctors.some((d) => kindOfDoctor(d) === action.id) ? 'doctorKind' : 'doctorKindNone', { name });
@@ -526,7 +625,6 @@ export function VoiceProvider({ children }) {
         say(found.length === 1 ? 'doctorNamed' : 'doctorSeveral', { name: found[0].name });
         break;
       }
-      case 'book': { const { name } = tell('voice-book-appointment'); if (name) say('book', { name }); else say('bookNone'); break; }
 
       case 'body-area': tell('voice-body-area', { area: action.area }); say('bodyArea', { name: translate(bodyArea(action.area).label, language) }); break;
       case 'body-continue': tell('voice-body-continue'); break;
@@ -537,46 +635,37 @@ export function VoiceProvider({ children }) {
         if (!control?.el.isConnected) nothing();
         else if (control.disabled) say('cannotUse', { name: control.name });
         else if (control.byHand) say('tapYourself', { name: control.name });
-        // Before something that deletes, sends or ends, the person is asked, as anyone tapping for them would ask.
-        else if (control.careful) { pendingRef.current = control; ask('tap', reply('tapAsk', language, { name: control.name })); } else press(control);
+        else if (action.tick && control.el.getAttribute('aria-pressed') === 'true') say('checked', { name: control.name }); // "the first one is done": it is, already
+        // Before something that deletes, sends or ends, the person is asked, as anyone tapping for them would ask. A sheet that asks it already ("Clear history?") has asked.
+        else if ((control.careful || action.ask) && !(on.screen.sheet && /\?$/.test(on.sheetTitle))) { pendingRef.current = control; ask('tap', reply('tapAsk', language, { name: control.name })); } else press(control);
         break;
       }
-      case 'tap-yes': { const control = pendingRef.current; forget(); if (control?.el.isConnected) press(control); else nothing(); break; }
+      case 'tap-yes': {
+        const control = pendingRef.current;
+        forget();
+        if (!control?.el.isConnected) nothing();
+        else if (control.run) control.run();
+        else if (control.done) { tap(control.el); setTimeout(control.done, AFTER_A_TAP_MS); } else press(control);
+        break;
+      }
       case 'tap-no': forget(); say('tapNo'); break;
       case 'no-line': say('noSuchLine'); break;
-      case 'switch': {
-        const control = on.screen.controls[action.index];
-        const isOn = () => control.el.getAttribute('aria-checked') === 'true';
-        if (control.disabled) { say('cannotUse', { name: control.name }); break; }
-        if (isOn() !== action.on) tap(control.el);
-        setTimeout(() => {
-          if (!control.el.isConnected) return;
-          // Some switches ask the phone for a permission, and a phone gives that only to a finger.
-          if (isOn() !== action.on) say('tapYourself', { name: control.name }); else say(action.on ? 'switchedOn' : 'switchedOff', { name: control.name });
-        }, AFTER_A_TAP_MS);
+      case 'switch': flip(on.screen.controls[action.index], action.on); break;
+      case 'fill': { const field = on.screen.fields[action.index]; afterWriting(kit, put(field, action.value), { field, value: action.value }); break; }
+      // Several boxes in one sentence: each is written, and all of it is said back together.
+      case 'fill-many': {
+        const note = action.fills.find(({ index }) => on.screen.fields[index].type === 'textarea');
+        afterWriting(kit, action.fills.map(({ index, value }) => put(on.screen.fields[index], value)).join(' '), { press: action.press !== undefined, ...(note ? { field: on.screen.fields[note.index], value: note.value } : {}) });
         break;
       }
-      case 'fill': fill(on.screen.fields[action.index], action.value); break;
-      // Several boxes in one sentence: each is written, and all of it is said back together.
-      case 'fill-many': respond(action.fills.map(({ index, value }) => put(on.screen.fields[index], value)).join(' ')); break;
-      case 'remind': {
-        // "Remind me to take Napa at 8": the form is opened and filled, and the person is asked before it is saved,
-        // because a time that was misheard is worse than one more "yes".
-        const fillIn = (screen) => {
-          const what = screen.fields.find((field) => field.type === 'text' && !field.disabled);
-          const when = screen.fields.find((field) => field.type === 'time' && !field.disabled);
-          if (!when) return;
-          write(when.el, action.time);
-          const time = formatTime(action.time, language);
-          if (!action.name || !what) { if (what) { pendingRef.current = what; ask('write', reply('remindWhat', language, { time })); } return; }
-          write(what.el, action.name);
-          const save = controlFor('save', screen.controls, '');
-          if (!save) { respond(reply('filled', language, { name: what.name, value: `${action.name}, ${time}` })); return; }
-          pendingRef.current = screen.controls[save.index];
-          ask('tap', reply('remindAsk', language, { name: action.name, time }));
-        };
-        if (location.pathname === '/reminders/new') fillIn(on.screen);
-        else { go('/reminders/new'); onceOpen('/reminders/new', fillIn); }
+      case 'remind': remind(action); break;
+      case 'quiet': {
+        const path = '/settings/voice-alerts';
+        go(path);
+        onceOpen(path, () => {
+          const { now } = tell('voice-quiet-hours', { from: action.from, to: action.to });
+          if (now) say(now.spoken ? 'quietSet' : 'quietOff', { from: formatTime(now.from, language), to: formatTime(now.to, language) });
+        });
         break;
       }
       case 'focus': {
@@ -589,10 +678,10 @@ export function VoiceProvider({ children }) {
       case 'write': {
         const field = pendingRef.current?.el?.isConnected && pendingRef.current.type ? pendingRef.current : boxToWriteIn(on.screen.fields, focusedBox(on.screen.fields));
         forget();
-        if (field) fill(field, action.value, { more: true }); else say('noField'); // dictation adds to a note; a box of one line is replaced
+        if (field) afterWriting(kit, put(field, action.value, { more: true }), { field, value: action.value }); else say('noField'); // dictation adds to a note; a box of one line is replaced
         break;
       }
-      case 'write-no': forget(); say('writeNo'); break;
+      case 'write-no': forget(); say(action.of === 'gone' ? 'goneNo' : 'writeNo'); break;
       case 'back': {
         const from = addressNow();
         goBack();
@@ -601,20 +690,7 @@ export function VoiceProvider({ children }) {
       }
       case 'scroll': scrollScreen(action.to); break;
       case 'close': if (closeSheet()) say('closed'); else nothing(); break;
-      case 'read': {
-        // "Read on" goes on where the last reading stopped, as long as the same screen is open.
-        if (!action.more || readingRef.current.of !== addressNow()) readingRef.current = { of: addressNow(), lines: screenText(), at: 0 };
-        const reading = readingRef.current;
-        let text = '';
-        while (reading.at < reading.lines.length && (!text || text.length + reading.lines[reading.at].length <= READ_AT_ONCE)) {
-          const line = reading.lines[reading.at];
-          text += `${line}${/[।.!?:,]$/.test(line) ? '' : /[\u0980-\u09ff]/.test(line) ? '।' : '.'} `;
-          reading.at += 1;
-        }
-        if (!text) say(action.more && reading.lines.length ? 'readEnd' : 'nothingToRead');
-        else respond(reading.at < reading.lines.length ? `${text}${reply('readOn', language)}` : text.trim());
-        break;
-      }
+      case 'read': readOut(action.more); break;
 
       // Said for two conditions alike: the person says which, and that is then understood on its own.
       case 'either': { const [a, b] = action.options.map((id) => conditionName(conditionById(id), language)); say('either', { a, b }); break; }
@@ -630,6 +706,7 @@ export function VoiceProvider({ children }) {
         break;
       }
       case 'which-complaint': say('whichComplaint'); break;
+      case 'which-trouble': say('whichTrouble'); break;
       // A time that the screen does not offer: the person hears which it does, instead of "I didn't get that".
       case 'time-not-offered': {
         const offered = on.screen.controls.filter((control) => /^\d{1,2}:\d{2}/.test(control.name) && !control.disabled).slice(0, 5).map((control) => control.name).join(', ');
@@ -641,7 +718,7 @@ export function VoiceProvider({ children }) {
       }
 
       case 'chat': lost(action.about); break;
-      default: nothing();
+      default: if (DEEDS[action.kind]) DEEDS[action.kind](action, kit); else nothing();
     }
     return action.kind;
   };
@@ -656,7 +733,7 @@ export function VoiceProvider({ children }) {
     return act(understand(words, on), { ...options, on });
   };
   /** The rest of a sentence, once the screen its first half asked for is open. Nothing is said when it means nothing there. */
-  handlers.current.follow = (text) => { const on = where(); act(understand(text, on), { follow: true, on }); };
+  handlers.current.follow = (text) => { const on = where(); return act(understand(text, on), { follow: true, on }); };
 
   /* ---------- the recogniser's events ---------- */
   handlers.current.result = (event) => {
@@ -666,12 +743,13 @@ export function VoiceProvider({ children }) {
     failsRef.current = 0;
     const on = where();
     const waiting = waitingRef.current;
-    // A screen asked for this answer itself. A call for help, or "stop", is still never taken for a name.
-    if (waiting && !['stop', 'emergency'].includes(understand(guesses[0], on).kind)) {
+    // The sign-up form asked for a name itself, and gets the name alone. Anything else that was said is done, and the form goes on waiting.
+    const name = waiting ? nameTold(guesses[0], understand(guesses[0], on).kind) : '';
+    if (name) {
       waitingRef.current = null;
       activeRef.current = Date.now();
       setHeard(guesses[0]);
-      waiting(guesses[0]);
+      waiting(name);
       return;
     }
     const { text, action } = pickHeard(guesses, on);
@@ -748,6 +826,7 @@ export function VoiceProvider({ children }) {
 
   // A screen opened by a tap asks its question too. One the assistant opened itself has been answered for already.
   const screenKey = keyOf(here);
+  useEffect(() => { movedRef.current = Date.now(); }, [screenKey]);
   useEffect(() => {
     if (!voiceEnabled) { announcedRef.current = screenKey; return; }
     if (announcedRef.current !== screenKey) handlers.current.announce();
@@ -759,7 +838,7 @@ export function VoiceProvider({ children }) {
   /** The microphone was tapped: listen now. */
   const startListening = useCallback(() => { activeRef.current = Date.now(); listen(); }, [listen]);
 
-  /** A screen asks one thing itself and gets the answer: listenForResponse('Your name?', (text) => …). */
+  /** A form asks for somebody's name itself and gets the name alone: listenForResponse('Your name?', (name) => …). */
   const listenForResponse = useCallback((prompt, callback) => {
     waitingRef.current = typeof callback === 'function' ? callback : null;
     return speak(prompt);
